@@ -129,6 +129,12 @@ Constantes (SM `game.js` `gameLoop`, GH `gh-play.html` `tick`):
 
 Importante: este fix funciona sobre canciones ya en biblioteca (no requiere regenerar) porque actúa en runtime sobre el chart filtrado de la dificultad activa, no sobre el WAV exportado. Complementa el `auto-trim outro` del autostepper (que sigue siendo útil para reducir tamaño de archivo cuando los onsets crudos del fin son escasos).
 
+### Anti-parpadeo: el resize no debe limpiar el canvas (2026-05-29, v92)
+
+Síntoma reportado: "a mitad de partida, flash rápido de la pista y vuelve a la normalidad" (a veces acompañado de "salen líneas, no flechas"). Causa raíz: en `resizeCanvas` (`game.js`), reasignar `canvas.width`/`canvas.height` **borra el canvas a transparente aunque el valor no cambie**, y lo deja en blanco hasta el siguiente frame de `rAF` (~16 ms). Cualquier evento `resize` del navegador a mitad de partida (muchos llegan con las MISMAS dimensiones: foco, scrollbar, repaint del compositor) producía ese flash; además `recomputePlayfieldSize → buildArrowSprites` limpia el caché de sprites, de ahí el glimpse de líneas sin flechas (Síntoma A y B eran el MISMO evento).
+
+Fix (sin regenerar nada, actúa en runtime): `resizeCanvas` ahora (1) hace early-return si `newW===canvasW && newH===canvasH` (resize no-op → no toca canvas ni sprites) y (2) cuando las dimensiones SÍ cambian, repinta el último frame conocido (`gameState.lastAudioTime`, memorizado en `gameLoop`) en la misma tarea síncrona, para que el navegador nunca componga el canvas en blanco. NO confundir con el guard anti-parpadeo del SW (v91), que arreglaba un reload espurio distinto en el primer arranque.
+
 ---
 
 ## Constantes canónicas (resumen)
@@ -180,7 +186,7 @@ Para tests: `pnpm install` → `pnpm test` (~450ms, 167 tests). Ver sección Tes
 - **Script**: `bash scripts/deploy.sh` (curl, cero deps). Lee `.env.local` y sube **todos los archivos versionados en git** excepto los que matchean `EXCLUDE_REGEX` (docs `.md`, `LICENSE`, `package.json` / `pnpm-lock.yaml` / `vitest.config.mjs`, scripts `*.py`, fuentes `*.png`, y dirs no-prod: `scripts/`, `tests/`, `design-system/`, `stepmania-5_1-new/`, `.claude/`, `.husky/`, `node_modules/`).
 - **Ventaja**: añadir un asset nuevo solo requiere `git add` + commit — el deploy lo recoge automáticamente.
 - **Anti-leak**: si añades un archivo cuyo path matchea un prefijo excluido (p.ej. `notas.md` en raíz, `.py` en raíz), NO se sube.
-- **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-05-29: `'sincro-v91'`.
+- **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-05-29: `'sincro-v92'`.
 
 ---
 

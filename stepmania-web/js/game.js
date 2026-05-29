@@ -283,9 +283,25 @@ function resizeCanvas() {
   // Sin esto las notas que aún no han llegado al receptor (viven en la mitad
   // inferior del canvas mientras caen) se ocultarían tras el footer.
   const HUD_FOOTER_H = 52;
-  canvasW = canvas.width = window.innerWidth;
-  canvasH = canvas.height = Math.max(200, window.innerHeight - HUD_FOOTER_H);
+  const newW = window.innerWidth;
+  const newH = Math.max(200, window.innerHeight - HUD_FOOTER_H);
+  // Guard anti-parpadeo (2026-05-29): reasignar canvas.width/height SIEMPRE
+  // limpia el canvas a transparente — aunque el valor no cambie — y lo deja en
+  // blanco hasta el siguiente frame de rAF (~16ms). A mitad de partida eso es
+  // un "flash" visible. Muchos eventos 'resize' del navegador llegan con las
+  // MISMAS dimensiones (cambios de foco, toggles de scrollbar, repaints del
+  // compositor). Si no cambió nada, no tocamos el canvas ni el caché de sprites.
+  if (newW === canvasW && newH === canvasH) return;
+  canvasW = canvas.width = newW;
+  canvasH = canvas.height = newH;
   recomputePlayfieldSize();
+  // Si hay partida en curso, repintamos YA el último frame conocido en la misma
+  // tarea síncrona: así el navegador nunca llega a componer el canvas en blanco
+  // que dejó la reasignación de arriba, eliminando el flash también cuando el
+  // resize SÍ cambia dimensiones (window resize real, cambio de DPI/monitor).
+  if (gameState && typeof gameState.lastAudioTime === 'number') {
+    render(gameState.lastAudioTime);
+  }
 }
 window.addEventListener('resize', resizeCanvas);
 
@@ -866,6 +882,11 @@ function gameLoop() {
   if (isPaused) { requestAnimationFrame(gameLoop); return; }
   // audioTime adjusted by user calibration (positive globalOffset = user hits late = subtract)
   const audioTime = (audioCtx.currentTime - gameState.startTime) - settings.globalOffset / 1000;
+  // Memorizamos el último audioTime renderizado para que resizeCanvas pueda
+  // repintar el frame actual sin esperar al siguiente rAF (anti-flash al
+  // redimensionar a mitad de partida). No se actualiza durante la pausa (el
+  // loop hace return antes de aquí), así conserva el frame congelado correcto.
+  gameState.lastAudioTime = audioTime;
   const T = gameState.timing;
 
   // Apply per-time #ATTACKS by overriding activeMods. Reset to baseMods first
