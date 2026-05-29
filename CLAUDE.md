@@ -180,7 +180,7 @@ Para tests: `pnpm install` → `pnpm test` (~450ms, 167 tests). Ver sección Tes
 - **Script**: `bash scripts/deploy.sh` (curl, cero deps). Lee `.env.local` y sube **todos los archivos versionados en git** excepto los que matchean `EXCLUDE_REGEX` (docs `.md`, `LICENSE`, `package.json` / `pnpm-lock.yaml` / `vitest.config.mjs`, scripts `*.py`, fuentes `*.png`, y dirs no-prod: `scripts/`, `tests/`, `design-system/`, `stepmania-5_1-new/`, `.claude/`, `.husky/`, `node_modules/`).
 - **Ventaja**: añadir un asset nuevo solo requiere `git add` + commit — el deploy lo recoge automáticamente.
 - **Anti-leak**: si añades un archivo cuyo path matchea un prefijo excluido (p.ej. `notas.md` en raíz, `.py` en raíz), NO se sube.
-- **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-05-12: `'sincro-v25'`.
+- **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-05-29: `'sincro-v91'`.
 
 ---
 
@@ -224,7 +224,8 @@ Hasta v87 el SW se auto-activaba en segundo plano (`skipWaiting` + `clients.clai
 1. `pwa-bootstrap.js` detecta `updatefound` o un `reg.waiting` existente al cargar y dispara `sincro-pwa-update-available`.
 2. Muestra un toast bottom-right persistente "✨ Nueva versión disponible · [Actualizar ahora]". **No se puede descartar** — adrede, evita que el usuario quede en versión antigua sin enterarse.
 3. Al pulsar: `swRegistration.waiting.postMessage({type:'SKIP_WAITING'})` → SW activa → dispara `controllerchange` → `location.reload()` controlado.
-4. Si la página corre dentro del shell SPA (iframe), suprime su propio toast y su propio listener de `controllerchange` — el shell padre gestiona ambos para evitar doble reload.
+4. Si la página corre dentro del shell SPA (iframe, `inShell=true`), suprime su propio toast y su propio listener de `controllerchange`. El que gestiona el reload es el contexto **top-level** (app.html, o cualquier HTML abierto directo, `inShell=false`) vía su **propia instancia** de `pwa-bootstrap.js` — **no hay handler separado en app.html**. Así solo queda un único listener activo y no hay doble reload.
+5. **Guard anti-parpadeo (2026-05-29, v91)**: el listener de `controllerchange` solo recarga si ya había controlador al cargar (`hadController`) o si el usuario pulsó "Actualizar ahora" (`userTriggeredUpdate`, marcado en `applyUpdate` ANTES del `SKIP_WAITING`). `sw.js` mantiene `self.clients.claim()` en `activate`; en la PRIMERA instalación eso dispara un `controllerchange` espontáneo que, sin este guard, provocaba un `location.reload()` involuntario al abrir la PWA por primera vez (el "parpadeo"). v88 quitó `skipWaiting` pero NO `clients.claim`, dejando vivo ese reload.
 
 API pública: `window.SincroPWA.applyUpdate()` por si algún HTML quiere ofrecer un botón propio.
 

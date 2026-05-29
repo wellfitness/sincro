@@ -130,10 +130,25 @@
   // página corre dentro del shell SPA (iframe), dejamos que el shell padre
   // sea quien dispare el reload — al recargar el padre, el iframe se recarga
   // solo, evitando parpadeo doble.
+  // `hadController` distingue el PRIMER claim (instalación inicial del SW, o
+  // tras evicción de caché) de un update REAL pedido por el usuario. Al cargar:
+  //   - primera visita / página cargada SIN controlar → controller === null → false
+  //   - revisita normal (SW ya activo controlando)     → controller !== null → true
+  // sw.js llama self.clients.claim() en su handler 'activate'; en la primera
+  // instalación eso dispara un 'controllerchange' ESPONTÁNEO sobre una página
+  // que cargó sin controlador. Sin este guard, ese claim disparaba un
+  // location.reload() involuntario = el "parpadeo" al abrir la PWA por primera
+  // vez (bug detectado 2026-05-29; v88 quitó skipWaiting pero dejó clients.claim).
+  // El flujo de update SÍ debe recargar: ahí o bien ya había controlador
+  // (hadController=true), o el usuario pulsó "Actualizar ahora"
+  // (userTriggeredUpdate=true, marcado en applyUpdate antes del SKIP_WAITING).
+  var hadController = supportsSW && !!navigator.serviceWorker.controller;
+  var userTriggeredUpdate = false;
   var reloadingForUpdate = false;
   if (supportsSW && !inShell) {
     navigator.serviceWorker.addEventListener('controllerchange', function () {
-      if (reloadingForUpdate) return;
+      if (reloadingForUpdate) return;                    // ya estamos recargando
+      if (!hadController && !userTriggeredUpdate) return; // primer claim espontáneo → NO recargar
       reloadingForUpdate = true;
       location.reload();
     });
@@ -141,6 +156,11 @@
 
   function applyUpdate() {
     if (!swRegistration) return;
+    // Marca intención explícita ANTES del postMessage: garantiza que el
+    // controllerchange resultante recargue aunque sea la primera sesión
+    // (hadController=false), p.ej. un deploy nuevo aparecido mientras la
+    // usuaria sigue en su primera visita y pulsa "Actualizar ahora".
+    userTriggeredUpdate = true;
     var btn = document.getElementById('sincro-update-btn');
     if (btn) { btn.disabled = true; btn.textContent = 'Actualizando…'; }
     if (swRegistration.waiting) {
