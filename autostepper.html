@@ -826,7 +826,7 @@ let scheduledClicks = [];
 // ============================================================
 function log(msg, cls='') {
   const el = document.getElementById('analyzeLog');
-  el.innerHTML += `<span class="${cls}">${msg}</span>\n`;
+  el.innerHTML += `<span class="${cls}">${escapeHtml(String(msg))}</span>\n`;
   el.scrollTop = el.scrollHeight;
 }
 

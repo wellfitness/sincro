@@ -1064,7 +1064,7 @@ function clearQueue() {
 function log(msg, cls='') {
   const el = document.getElementById('log');
   const ts = new Date().toTimeString().slice(0,8);
-  el.innerHTML += `<span class="${cls}">[${ts}] ${msg}</span>\n`;
+  el.innerHTML += `<span class="${cls}">[${ts}] ${escHtml(String(msg))}</span>\n`;
   el.scrollTop = el.scrollHeight;
 }
 

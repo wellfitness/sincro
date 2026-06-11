@@ -881,7 +881,14 @@ function renderTagChips() {
   const tags = selectedSong.tags || [];
   el.innerHTML = tags.length === 0
     ? '<span style="color:var(--gris-500);font-size:0.85em;font-style:italic">sin tags</span>'
-    : tags.map(t => `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;background:rgba(0,190,200,0.18);color:var(--turquesa-400);border-radius:10px;font-size:0.8em">${escapeHtml(t)} <button onclick="removeSongTag('${t.replace(/'/g, "\\'")}')" style="background:none;border:none;color:var(--rosa-500);cursor:pointer;font-weight:700;padding:0 0 0 2px;font-size:1em" title="Quitar tag">×</button></span>`).join('');
+    : tags.map(t => `<span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;background:rgba(0,190,200,0.18);color:var(--turquesa-400);border-radius:10px;font-size:0.8em">${escapeHtml(t)} <button data-tag="${escapeHtml(t)}" class="tag-remove-btn" style="background:none;border:none;color:var(--rosa-500);cursor:pointer;font-weight:700;padding:0 0 0 2px;font-size:1em" title="Quitar tag">×</button></span>`).join('');
+  if (!el._tagRemoveBound) {
+    el._tagRemoveBound = true;
+    el.addEventListener('click', e => {
+      const btn = e.target.closest('.tag-remove-btn');
+      if (btn && btn.dataset.tag) removeSongTag(btn.dataset.tag);
+    });
+  }
   const input = document.getElementById('tagInput');
   if (input && !input._tagBound) {
     input._tagBound = true;

@@ -1559,59 +1559,18 @@ const SUSTAIN_POINTS_PER_SEC = 25; // mientras se mantiene el sustain
 const AXIS_STRUM_FIRE   = 0.85;
 const AXIS_NEUTRAL_ZONE = 0.30;
 
-// ============================================================================
-// DIAG TEMPORAL — instrumentación de volumen (2026-05-15).
-// Inserta un AnalyserNode passthrough entre src y destination, loguea RMS +
-// peak + rango rolling 5s cada 1s a la consola. Si Δ > 6 dB marca ⚠️INESTABLE.
-// El AnalyserNode no modifica la señal (es passthrough). Quitar tras detectar
-// la causa del "volumen variable durante playback".
-// ============================================================================
-function _instrumentAudio(src, ctx, label) {
-  // Cadena: src → gain → analyser → destination. Gain intermedio para fadear
-  // el audio cuando la dificultad activa se queda sin notas pero el WAV
-  // sigue (paridad con stepmania-web/js/game.js — fix de "música sin notas").
+// Conecta src → gain → destination. El GainNode permite fadear el audio al
+// final de la dificultad activa (paridad con game.js — fix de "música sin notas").
+function _wireAudio(src, ctx) {
   const gain = ctx.createGain();
   gain.gain.value = 1;
-  const analyser = ctx.createAnalyser();
-  analyser.fftSize = 2048;
   src.connect(gain);
-  gain.connect(analyser);
-  analyser.connect(ctx.destination);
-  const buf = new Float32Array(analyser.fftSize);
-  const window5s = [];
-  let logCounter = 0;
-  const interval = setInterval(() => {
-    analyser.getFloatTimeDomainData(buf);
-    let sumSq = 0, peak = 0;
-    for (let i = 0; i < buf.length; i++) {
-      const v = buf[i];
-      sumSq += v * v;
-      const a = v < 0 ? -v : v;
-      if (a > peak) peak = a;
-    }
-    const rms = Math.sqrt(sumSq / buf.length);
-    const now = ctx.currentTime;
-    window5s.push({ t: now, rms });
-    while (window5s.length && now - window5s[0].t > 5) window5s.shift();
-    let minR = window5s[0].rms, maxR = window5s[0].rms;
-    for (const x of window5s) { if (x.rms < minR) minR = x.rms; if (x.rms > maxR) maxR = x.rms; }
-    const toDB = v => 20 * Math.log10(Math.max(v, 1e-9));
-    const delta = toDB(maxR) - toDB(minR);
-    if (++logCounter % 2 === 0) {
-      const alert = delta > 6 ? '  ⚠️INESTABLE' : '';
-      console.log(
-        `[SINCRO-AUDIO] ${label} t=${now.toFixed(1)}s rms=${toDB(rms).toFixed(1)}dB peak=${toDB(peak).toFixed(1)}dB ` +
-        `roll5s ${toDB(minR).toFixed(1)} → ${toDB(maxR).toFixed(1)} (Δ=${delta.toFixed(1)}dB)${alert}`
-      );
-    }
-  }, 500);
+  gain.connect(ctx.destination);
   return {
     gain,
     cleanup() {
-      clearInterval(interval);
       try { src.disconnect(gain); } catch(e){}
-      try { gain.disconnect(analyser); } catch(e){}
-      try { analyser.disconnect(ctx.destination); } catch(e){}
+      try { gain.disconnect(ctx.destination); } catch(e){}
     }
   };
 }
@@ -3246,9 +3205,8 @@ async function startGame(diffOverride) {
   }
   game.audioSource = ctx.createBufferSource();
   game.audioSource.buffer = song.audioBuffer;
-  // DIAG TEMPORAL — instrumenta el output (analyser passthrough + log RMS).
-  game._diag = _instrumentAudio(game.audioSource, ctx, 'GH');
-  game.audioGain = game._diag.gain;
+  game._wire = _wireAudio(game.audioSource, ctx);
+  game.audioGain = game._wire.gain;
   // La música arranca YA al pulsar Iniciar y el countdown 5→1 corre EN
   // PARALELO durante NOTE_DELAY_SEC=5s. La primera nota llega al receptor
   // justo cuando el countdown desaparece. Antes: countdown silencioso 5s +
@@ -3416,8 +3374,7 @@ function togglePause() {
       game.audioSource.onended = null;
       try { game.audioSource.stop(); } catch(e){}
     }
-    // DIAG TEMPORAL — parar log durante la pausa (silencio = ruido en el log).
-    if (game._diag) { game._diag.cleanup(); game._diag = null; }
+    if (game._wire) { game._wire.cleanup(); game._wire = null; }
     // Focus en "Reanudar" para que ENTER lo dispare (atajo natural). El
     // atributo HTML autofocus no funciona en elementos revelados via toggle
     // de clase — hay que forzarlo manualmente al mostrar el overlay.
@@ -3429,9 +3386,8 @@ function togglePause() {
     game.audioStartTime += pauseDuration;
     game.audioSource = ctx.createBufferSource();
     game.audioSource.buffer = song.audioBuffer;
-    // DIAG TEMPORAL — reinstrumentar el nuevo source tras la pausa.
-    game._diag = _instrumentAudio(game.audioSource, ctx, 'GH');
-    game.audioGain = game._diag.gain;
+    game._wire = _wireAudio(game.audioSource, ctx);
+    game.audioGain = game._wire.gain;
     // El audio arranca NOTE_DELAY_SEC ANTES que el reloj de juego (game.audio
     // StartTime es el cero del gameClock, no del audio). Para reanudar:
     //   - audioRealOffset = dónde está la canción ahora en segundos absolutos
@@ -3468,8 +3424,7 @@ function restartSong() {
     game.audioSource.onended = null;
     try { game.audioSource.stop(); } catch(e) {}
   }
-  // DIAG TEMPORAL — parar el log periódico al reiniciar.
-  if (game._diag) { game._diag.cleanup(); game._diag = null; }
+  if (game._wire) { game._wire.cleanup(); game._wire = null; }
   if (rafId) cancelAnimationFrame(rafId);
   game = null;
   // Limpiar UI residual: combo meter, countdown, pause overlay. Mismo
@@ -3491,8 +3446,7 @@ function quitGame() {
     game.audioSource.onended = null;
     try { game.audioSource.stop(); } catch(e){}
   }
-  // DIAG TEMPORAL — parar el log periódico al salir.
-  if (game && game._diag) { game._diag.cleanup(); game._diag = null; }
+  if (game && game._wire) { game._wire.cleanup(); game._wire = null; }
   if (rafId) cancelAnimationFrame(rafId);
   game = null;
   // Oculta combo meter si quedó visible al salir (pausa/quit antes del fin
@@ -3771,8 +3725,24 @@ function resizeCanvas() {
   // hit zone (canvasH*0.88 ≈ 950px en 1080p) acabaría parcialmente tapado
   // por el footer y los receptores quedarían escondidos.
   const HUD_FOOTER_H = 52;
-  canvasW = canvas.width = window.innerWidth;
-  canvasH = canvas.height = Math.max(200, window.innerHeight - HUD_FOOTER_H);
+  const newW = window.innerWidth;
+  const newH = Math.max(200, window.innerHeight - HUD_FOOTER_H);
+  // Guard anti-parpadeo (paridad con game.js v92): reasignar canvas.width/height
+  // SIEMPRE borra el canvas a transparente, aunque el valor no cambie. Muchos
+  // eventos 'resize' del navegador llegan con las mismas dimensiones (foco,
+  // scrollbar, repaints del compositor) — en esos casos hacemos early-return.
+  if (newW === canvasW && newH === canvasH) return;
+  canvasW = newW;
+  canvasH = newH;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width  = Math.round(newW * dpr);
+  canvas.height = Math.round(newH * dpr);
+  canvas.style.width  = newW + 'px';
+  canvas.style.height = newH + 'px';
+  ctx2d.scale(dpr, dpr);
+  // Repintado síncrono del último frame para que el navegador nunca componga
+  // el canvas en blanco entre la reasignación y el siguiente tick().
+  if (game && typeof game._lastTickT === 'number') render(game._lastTickT);
 }
 
 const FRET_COLORS = ['#10b981', '#ef4444', '#facc15', '#3b82f6', '#f97316'];
@@ -4179,8 +4149,7 @@ async function finishGame() {
     game.audioSource.onended = null;
     try { game.audioSource.stop(); } catch(e){}
   }
-  // DIAG TEMPORAL — parar el log periódico al fin natural.
-  if (game._diag) { game._diag.cleanup(); game._diag = null; }
+  if (game._wire) { game._wire.cleanup(); game._wire = null; }
   if (rafId) cancelAnimationFrame(rafId);
 
   const total = game.notes.length;
