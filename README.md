@@ -159,13 +159,14 @@ if (typeof module !== 'undefined' && module.exports) {
 
 ## Despliegue
 
-Despliegue por FTP a `play.movimientofuncional.app`. Credenciales en `.env.local` (no versionado, formato: `FTP_HOST`, `FTP_USER`, `FTP_PASS`, `FTP_REMOTE_DIR`).
+Despliegue por FTPS (FTP sobre TLS con el certificado verificado) a `play.movimientofuncional.app`. Credenciales en `.env.local` (no versionado, formato: `FTP_HOST`, `FTP_USER`, `FTP_PASS`, `FTP_REMOTE_DIR` y, opcional, `FTP_TLS_NAME`).
 
 ```bash
-bash scripts/deploy.sh
+bash scripts/deploy.sh --check   # solo prueba la conexión, no sube nada
+bash scripts/deploy.sh           # despliegue completo
 ```
 
-El script sube **todos los archivos versionados en git** (`git ls-files`) excepto los que matchean el regex de exclusión (docs `.md`, `package.json`, `tests/`, `scripts/`, `.env.*`, `design-system/`, `stepmania-5_1-new/`, `YARG-master/`, etc.). Al cierre de este README son **38 archivos productivos**. Ventaja clave: añadir un asset nuevo (HTML, imagen, módulo JS) solo requiere `git add` + commit — el deploy lo recoge automáticamente. Cero dependencias (solo `bash` + `curl` con `--ssl-allow-beast -k` para sortear el SChannel-strict OCSP de Windows).
+El script sube **todos los archivos versionados en git** (`git ls-files`) excepto los que matchean el regex de exclusión (docs `.md`, `package.json`, `tests/`, `scripts/`, `.env.*`, `design-system/`, `stepmania-5_1-new/`, `YARG-master/`, etc.). Al cierre de este README son **38 archivos productivos**. Ventaja clave: añadir un asset nuevo (HTML, imagen, módulo JS) solo requiere `git add` + commit — el deploy lo recoge automáticamente. Cero dependencias (solo `bash` + `curl`). La conexión va cifrada y con el certificado verificado; el comentario de cabecera de `scripts/deploy.sh` explica por qué se usa el nombre `hstgr.io`.
 
 **Importante:** después de cualquier cambio en archivos del precache, bumpear `CACHE_VERSION` en `sw.js` (p.ej. `sincro-v33` → `sincro-v34`) para que los clientes con SW antiguo detecten la nueva versión.
 
@@ -221,7 +222,7 @@ stepmania-web/
 │   ├── scores.test.mjs
 │   └── audio-metadata.test.mjs
 ├── scripts/
-│   └── deploy.sh                 Deploy FTP (bash + curl, lee git ls-files)
+│   └── deploy.sh                 Deploy FTPS (bash + curl, lee git ls-files)
 ├── package.json                  Scripts pnpm + Vitest
 ├── vitest.config.mjs             Config de tests
 ├── CLAUDE.md                     Documentación técnica profunda (interno)
