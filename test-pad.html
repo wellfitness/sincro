@@ -1313,6 +1313,64 @@ const FRET_META = {
 
 const GUITAR_KEY = 'guitar-mapping';
 
+// Escapa texto para poder meterlo en innerHTML. test-pad.html no carga
+// core.js (va standalone), así que lleva su propia copia. Existe porque la
+// calibración de la guitarra puede venir de una copia de seguridad importada
+// (gh-backup.js) y ese valor se pinta en la tabla de calibración.
+function escapeHtmlText(s) {
+  return String(s == null ? '' : s).replace(/[<>&"']/g, c => ({ '<':'&lt;', '>':'&gt;', '&':'&amp;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+
+// Roles que el calibrador escribe en 'guitar-mapping'. La lista es cerrada a
+// propósito: un rol inventado rompe la tabla de calibración (FRET_META[role]
+// no existe) y un rol con HTML se colaría en el atributo data-role que luego
+// se usa como selector.
+const GUITAR_MAPPING_BUTTON_ROLES = [
+  'fretGreen', 'fretRed', 'fretYellow', 'fretBlue', 'fretOrange',
+  'strumDown', 'strumUp', 'tilt', 'starPower', 'select', 'start'
+];
+// Rol con forma propia: índice del eje de la palanca (entero 0-15).
+const GUITAR_MAPPING_AXIS_ROLE = 'whammyAxis';
+// Lecturas crudas de la palanca: reposo y "a fondo". Son flotantes con
+// signo y el motor las necesita para normalizar el eje (gh-play.html →
+// normalizeWhammy). Si se pierden, la palanca vuelve al normalizador
+// legacy y la calibración guardada deja de valer.
+const GUITAR_MAPPING_WHAMMY_KEYS = ['whammyRest', 'whammyActive'];
+
+// Filtra lo que sale de localStorage. Solo se aceptan los valores que el
+// propio calibrador escribe: un índice de botón (entero 0-255), una spec de
+// eje ({axis, dir}) o una lectura de la palanca (flotante en [-1, 1]).
+// Cualquier otra cosa se descarta. Sin este filtro, un backup manipulado
+// dejaba en storage un texto que se pintaba tal cual en la tabla de
+// calibración.
+function sanitizeGuitarMappingShape(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [role, v] of Object.entries(raw)) {
+    if (GUITAR_MAPPING_WHAMMY_KEYS.includes(role)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= -1.01 && v <= 1.01) out[role] = v;
+      continue;
+    }
+    if (role === GUITAR_MAPPING_AXIS_ROLE) {
+      if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 15) out[role] = v;
+      continue;
+    }
+    if (!GUITAR_MAPPING_BUTTON_ROLES.includes(role)) continue;
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 255) {
+      out[role] = v;
+      continue;
+    }
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const axis = Number(v.axis);
+      const dir = Number(v.dir);
+      if (Number.isInteger(axis) && axis >= 0 && axis <= 15 && (dir === 1 || dir === -1)) {
+        out[role] = { axis, dir };
+      }
+    }
+  }
+  return out;
+}
+
 // Misma política que loadMatMapping: no mezclar defaults. La UX de "Borrar
 // mapping" requiere que la tabla quede VACÍA tras pulsar borrar. Para el
 // motor de Guitar Hero (gh-play.html), si no hay mapping en storage la
@@ -1323,7 +1381,7 @@ function loadGuitarMapping() {
   try {
     const stored = localStorage.getItem(GUITAR_KEY);
     if (!stored) return {};
-    return JSON.parse(stored) || {};
+    return sanitizeGuitarMappingShape(JSON.parse(stored));
   } catch (e) {
     return {};
   }
@@ -2542,7 +2600,7 @@ function renderCalibMappingObj(map) {
     const hint = (role === 'whammyAxis')
       ? '<span class="hint">clic para detectar el eje</span>'
       : '';
-    row.innerHTML = `<span class="name">${label} ${hint}</span><span class="val ${isUnset?'unset':''}">${display}</span>`;
+    row.innerHTML = `<span class="name">${escapeHtmlText(label)} ${hint}</span><span class="val ${isUnset?'unset':''}">${escapeHtmlText(display)}</span>`;
     // Affordance accesible: cada fila es un botón. Click + Enter/Space funcionan.
     // whammyAxis usa flujo de detección de eje (sample-all-axes); el resto, captura de botón.
     row.setAttribute('role', 'button');

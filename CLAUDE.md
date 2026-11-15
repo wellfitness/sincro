@@ -101,6 +101,8 @@ Landing (`index.html`) bloquea con modal `#req-modal` enlaces al motor si viewpo
 
 `src.start()` ANTES de `await runCountdown`, así la música suena durante todo el countdown. `LEAD_IN_SEC = 5.0` (= duración countdown). Pasos numéricos `5 → 4 → 3 → 2 → 1` (sin palabras), beep ascendente 660→740→820→900→1320 Hz. Aplicado simétrico en SM (`game.js`) y GH (`gh-play.html`).
 
+**Reloj de juego = posición del audio (14-nov-2026, C-01).** El reloj de juego ES la posición del audio: en baile `gameState.startTime = audioStartAt` (en guitarra `game.audioStartTime = audioRealStartAt`), de modo que `audioTime` vale 0 en el primer sample del WAV. La cuenta atrás se pinta mientras `audioTime < LEAD_IN_SEC`, es decir durante los primeros 5 s de música, y las notas con `time < LEAD_IN_SEC` se descartan al construir la partida (no son jugables y no cuentan en resultados). Antes el cero del reloj se fijaba `LEAD_IN_SEC` segundos DESPUÉS del arranque del audio, con lo que una nota del segundo `t` se juzgaba cuando la música iba por `t+5` y las notas de los últimos 5 s no se juzgaban nunca.
+
 ### Aviso de salto de volumen en la biblioteca (2026-05-15)
 
 `audio-pipeline.js → detectLevelJump(audioBuffer, opts?)` calcula RMS en ventanas de 1s con paso 0.5s, devuelve el mayor salto absoluto entre ventanas consecutivas si supera el umbral (default **10 dB**, configurable). Ignora ventanas con RMS < -40 dB (evita el falso positivo del "silencio → música" en intros). Devuelve `{ hasLevelJump, tSec, deltaDb }` — `deltaDb` con signo (positivo = sube, negativo = baja).

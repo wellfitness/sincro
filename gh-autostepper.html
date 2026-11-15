@@ -1075,6 +1075,10 @@ function log(msg, cls='') {
 // bpmSegments: [{timeSec, bpm}] en tiempo absoluto del audio.
 // offsetSec: instante del primer downbeat = tick 0 del chart.
 // Devuelve [{startRelSec, bpm, startTick}] ordenado por startRelSec.
+//
+// OJO: estos ticks cuentan desde el PRIMER PULSO FUERTE, no desde el inicio
+// del audio. El desfase se suma al escribir el archivo (buildChartFile
+// calcula `shift` y lo aplica a SyncTrack, Star Power y notas).
 function buildTickTimeline(bpmSegments, offsetSec, chartResolution) {
   const tl = [];
   let cumTick = 0;
@@ -1203,6 +1207,17 @@ function pickNextFret(last, range) {
 function buildChartFile(meta, charts) {
   const lines = [];
 
+  // Desfase inicial. Los ticks internos cuentan desde el PRIMER PULSO FUERTE
+  // (relSec = sec - offsetSec), así que el tick 0 no es el comienzo del
+  // audio: hay `offsetSec` segundos de audio antes. Como el chart se escribe
+  // con `Offset = 0`, ese desfase tiene que ir DENTRO de los ticks: si
+  // no, todas las notas llegan `offsetSec` segundos adelantadas (C-04).
+  // Se convierte a ticks con el tempo del primer segmento y se suma a cada
+  // marca de SyncTrack, a las frases de Star Power y a cada nota. La duración
+  // de los sustains no cambia.
+  const tl = meta.tickTimeline || [{ startTick: 0, bpm: meta.bpm }];
+  const shift = Math.max(0, Math.round((meta.offsetSec || 0) / (60 / tl[0].bpm) * CHART_RESOLUTION));
+
   // [Song]
   lines.push('[Song]');
   lines.push('{');
@@ -1224,12 +1239,14 @@ function buildChartFile(meta, charts) {
 
   // [SyncTrack] — un marcador B por segmento de BPM detectado.
   // CH usa milibeats: `B 120000` = 120.000 BPM → multiplicar BPM × 1000.
+  // El primer segmento se queda en el tick 0 (marca el inicio del compás);
+  // los siguientes se desplazan con el desfase inicial.
   lines.push('[SyncTrack]');
   lines.push('{');
   lines.push(`  0 = TS 4`);
-  const tl = meta.tickTimeline || [{ startTick: 0, bpm: meta.bpm }];
   for (const seg of tl) {
-    lines.push(`  ${seg.startTick} = B ${Math.round(seg.bpm * 1000)}`);
+    const segTick = seg.startTick > 0 ? seg.startTick + shift : 0;
+    lines.push(`  ${segTick} = B ${Math.round(seg.bpm * 1000)}`);
   }
   lines.push('}');
 
@@ -1248,7 +1265,7 @@ function buildChartFile(meta, charts) {
   const spLen    =  8 * CHART_RESOLUTION;  // duración de cada frase
   const totalTicks = Math.round(meta.duration * meta.bpm / 60 * CHART_RESOLUTION);
   for (let t = spPeriod; t + spLen < totalTicks; t += spPeriod) {
-    spMarkers.push(`  ${t} = S 2 ${spLen}`);
+    spMarkers.push(`  ${t + shift} = S 2 ${spLen}`);
   }
 
   // Una sección por dificultad
@@ -1257,7 +1274,7 @@ function buildChartFile(meta, charts) {
     lines.push('{');
     for (const n of c.notes) {
       for (const f of n.frets) {
-        lines.push(`  ${n.tick} = N ${f} ${n.sustain}`);
+        lines.push(`  ${n.tick + shift} = N ${f} ${n.sustain}`);
       }
     }
     for (const sp of spMarkers) lines.push(sp);
@@ -1563,6 +1580,7 @@ function buildZipForSong(q) {
     charter,
     bpm: r.bpm,
     tickTimeline: r.tickTimeline,
+    offsetSec: r.offsetSec,
     duration: r.duration,
     audioFilename: r.audioFilename,
     genre,
@@ -1642,6 +1660,7 @@ async function saveOneToLibrary(id) {
       artist: q.artist || 'Unknown',
       charter: charterName,
       bpm: q.result.bpm,
+      offsetSec: q.result.offsetSec,
       duration: q.result.duration,
       audioFilename, genre, diffGuitar: 4
     };
@@ -1712,7 +1731,7 @@ function downloadAllZip() {
       const slug = slugify((q.artist ? q.artist + ' - ' : '') + q.title) || `song-${q.id}`;
       const chartText = buildChartFile({
         name: q.title, artist: q.artist, charter: document.getElementById('charter').value,
-        bpm: q.result.bpm, duration: q.result.duration,
+        bpm: q.result.bpm, offsetSec: q.result.offsetSec, duration: q.result.duration,
         audioFilename: `song.${audioExt}`, genre: document.getElementById('genre').value,
         diffGuitar: 4
       }, q.result.charts);

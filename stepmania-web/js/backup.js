@@ -1,97 +1,99 @@
 // ============================================================================
 //  BACKUP / RESTORE — export full library (songs + scores + settings) as a
-//  single ZIP, and import it back. Ships its own minimal ZIP encoder/decoder
-//  in "store" mode (sin compresión), igual que los autosteppers standalone
-//  (autostepper.html, gh-autostepper.html). Mantener los tres encoders ZIP
-//  alineados si se tocan headers o end-of-central-directory.
+//  single ZIP, and import it back. El codificador y el lector ZIP viven en
+//  "zip.js" (modo "store", sin compresión), con los nombres marcados como
+//  UTF-8 para que los títulos con tilde o ñ se restauren igual. Los
+//  autosteppers standalone (autostepper.html, gh-autostepper.html) siguen
+//  con su codificador propio: mantenerlos alineados si se tocan headers o
+//  end-of-central-directory.
 // ============================================================================
 
 async function exportBackupZip() {
   const status = document.getElementById('backupStatus');
-  status.textContent = 'Empaquetando librería...';
-  const songs = await dbAll();
-  const enc = new TextEncoder();
-  const files = [];
-  // Per-song dump: audio + ssc + runs (puntuaciones arcade).
-  // version=2 introduce el array `runs` (reemplaza al antiguo `scores` que
-  // tenía 1 entry por chart sin nombre de jugador). Backups v1 siguen
-  // importables — el reader ignora `scores` y deja la canción sin ranking.
-  const meta = {
-    version: 2,
-    exportedAt: new Date().toISOString(),
-    settings: { ...settings },
-    songs: []
-  };
-  for (const s of songs) {
-    const folder = safeFn(s.title) + '_' + s.id;
-    const audioName = folder + '/' + safeFn(s.title) + getExt(s.audioName || s.title + '.mp3');
-    const sscName = folder + '/chart.ssc';
-    const audioBytes = new Uint8Array(await s.audioBlob.arrayBuffer());
-    files.push({ name: audioName, data: audioBytes });
-    files.push({ name: sscName,  data: enc.encode(s.sscText) });
-    // Solo runs SM — la DB es compartida con GH; si exportamos sin filtrar
-    // metemos runs de guitarra en el backup de stepmania.
-    const runs = filterRunsByGame(await dbRunsForSong(s.id), 'sm');
-    // Strip campos regenerables al importar (id viene del autoincrement nuevo,
-    // chartId y playerLower se recalculan en función del nuevo songId).
-    meta.songs.push({
-      id: s.id, title: s.title, artist: s.artist,
-      audioPath: audioName, sscPath: sscName, audioName: s.audioName,
-      bpm: s.bpm, offsetSec: s.offsetSec, duration: s.duration,
-      sampleStart: s.sampleStart, charts: s.charts, addedAt: s.addedAt,
-      runs: runs.map(({ id, songId, chartId, playerLower, ...rest }) => rest)
-    });
+  status.textContent = 'Empaquetando biblioteca...';
+  try {
+    const songs = await dbAll();
+    const enc = new TextEncoder();
+    const files = [];
+    // Per-song dump: audio + ssc + runs (puntuaciones arcade).
+    // version=2 introduce el array `runs` (reemplaza al antiguo `scores` que
+    // tenía 1 entry por chart sin nombre de jugador). Backups v1 siguen
+    // importables — el reader ignora `scores` y deja la canción sin ranking.
+    const meta = {
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      settings: { ...settings },
+      songs: []
+    };
+    for (const s of songs) {
+      const folder = safeFn(s.title) + '_' + s.id;
+      const audioName = folder + '/' + safeFn(s.title) + getExt(s.audioName || s.title + '.mp3');
+      const sscName = folder + '/chart.ssc';
+      const audioBytes = new Uint8Array(await s.audioBlob.arrayBuffer());
+      files.push({ name: audioName, data: audioBytes });
+      files.push({ name: sscName,  data: enc.encode(s.sscText) });
+      // Solo runs SM — la DB es compartida con GH; si exportamos sin filtrar
+      // metemos runs de guitarra en el backup de stepmania.
+      const runs = filterRunsByGame(await dbRunsForSong(s.id), 'sm');
+      // Strip campos regenerables al importar (id viene del autoincrement nuevo,
+      // chartId y playerLower se recalculan en función del nuevo songId).
+      meta.songs.push({
+        id: s.id, title: s.title, artist: s.artist,
+        audioPath: audioName, sscPath: sscName, audioName: s.audioName,
+        bpm: s.bpm, offsetSec: s.offsetSec, duration: s.duration,
+        sampleStart: s.sampleStart, charts: s.charts, addedAt: s.addedAt,
+        runs: runs.map(({ id, songId, chartId, playerLower, ...rest }) => rest)
+      });
+    }
+    files.push({ name: 'metadata.json', data: enc.encode(JSON.stringify(meta, null, 2)) });
+    const zipBytes = makeZip(files);
+    const blob = new Blob([zipBytes], { type: 'application/zip' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `stepmania-web-backup-${new Date().toISOString().slice(0,10)}.zip`;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    status.innerHTML = `<span style="color:var(--color-success)">✓ Backup descargado (${(blob.size/1024/1024).toFixed(1)} MB · ${songs.length} canciones)</span>`;
+  } catch (e) {
+    console.error('exportBackupZip:', e);
+    status.innerHTML = '<span style="color:var(--color-error)">No se pudo crear la copia de seguridad. ' + escapeHtml(e.message || String(e)) + '</span>';
   }
-  files.push({ name: 'metadata.json', data: enc.encode(JSON.stringify(meta, null, 2)) });
-  const zipBytes = makeZip(files);
-  const blob = new Blob([zipBytes], { type: 'application/zip' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `stepmania-web-backup-${new Date().toISOString().slice(0,10)}.zip`;
-  document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  status.innerHTML = `<span style="color:var(--color-success)">✓ Backup descargado (${(blob.size/1024/1024).toFixed(1)} MB · ${songs.length} canciones)</span>`;
 }
 
-// ----- Minimal ZIP reader (store mode only) ---------------------------------
-// Reads the End of Central Directory at the end of the buffer, then walks the
-// central directory to find each file's local header offset. Only supports
-// uncompressed entries (compression method 0) — sufficient for backups
-// created by our own makeZip.
-function readZip(uint8) {
-  const dv = new DataView(uint8.buffer, uint8.byteOffset, uint8.byteLength);
-  // Find EOCD: scan backwards from end (max 64KB comment per spec)
-  let eocdOffset = -1;
-  for (let i = uint8.length - 22; i >= Math.max(0, uint8.length - 65557); i--) {
-    if (dv.getUint32(i, true) === 0x06054b50) { eocdOffset = i; break; }
-  }
-  if (eocdOffset === -1) throw new Error('ZIP inválido: EOCD no encontrado');
-  const numEntries = dv.getUint16(eocdOffset + 10, true);
-  const cdSize     = dv.getUint32(eocdOffset + 12, true);
-  const cdOffset   = dv.getUint32(eocdOffset + 16, true);
-  const dec = new TextDecoder();
-  const out = [];
-  let p = cdOffset;
-  for (let i = 0; i < numEntries; i++) {
-    if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('ZIP corrupto: entrada CD inválida');
-    const method  = dv.getUint16(p + 10, true);
-    const sizeC   = dv.getUint32(p + 20, true);
-    const sizeU   = dv.getUint32(p + 24, true);
-    const nameLen = dv.getUint16(p + 28, true);
-    const extLen  = dv.getUint16(p + 30, true);
-    const cmtLen  = dv.getUint16(p + 32, true);
-    const lhOff   = dv.getUint32(p + 42, true);
-    const name    = dec.decode(uint8.subarray(p + 46, p + 46 + nameLen));
-    if (method !== 0) throw new Error(`ZIP: ${name} usa compresión no soportada (método ${method})`);
-    // Local header has its own variable-length name+extra fields
-    const lhNameLen = dv.getUint16(lhOff + 26, true);
-    const lhExtLen  = dv.getUint16(lhOff + 28, true);
-    const dataStart = lhOff + 30 + lhNameLen + lhExtLen;
-    out.push({ name, data: uint8.subarray(dataStart, dataStart + sizeU) });
-    p += 46 + nameLen + extLen + cmtLen;
-  }
-  return out;
+// Normaliza los campos de una canción importada. El metadata.json es un
+// fichero que elige la usuaria, así que sus valores llegan sin validar: un
+// `bpm` no numérico o un `charts` que no es array rompen el render de la
+// Biblioteca de forma persistente (la canción queda ya en IndexedDB y no se
+// puede borrar desde la interfaz). Además, la clave de dificultad se filtra a
+// caracteres seguros porque se intercala dentro de un atributo `onclick`.
+function normalizeImportedCharts(charts) {
+  if (!Array.isArray(charts)) return [];
+  return charts.map((c) => {
+    const src = (c && typeof c === 'object') ? c : {};
+    const rating = Number(src.rating);
+    const count = Number(src.count);
+    const numLanes = Number(src.numLanes);
+    const name = typeof src.name === 'string' ? src.name : 'Edit';
+    const key = typeof src.key === 'string' ? src.key : 'edit';
+    return {
+      name,
+      key: key.replace(/[^a-z0-9_-]/gi, ''),
+      rating: Number.isFinite(rating) ? Math.max(0, Math.min(15, rating)) : 1,
+      count: Number.isFinite(count) ? Math.max(0, count) : 0,
+      stepType: typeof src.stepType === 'string' ? src.stepType : 'dance-single',
+      numLanes: Number.isFinite(numLanes) && numLanes > 0 ? Math.round(numLanes) : 4
+    };
+  });
 }
+
+// El grade de un run se pinta dentro de un atributo `class`. La normalización
+// vive en scores.js (normalizeImportedGrade) y la comparten las tres rutas de
+// importación: copia de seguridad de baile, copia de seguridad de guitarra y
+// JSON de puntuaciones.
+
+// ----- Minimal ZIP reader (store mode only) ---------------------------------
+// La función readZip vive ahora en "zip.js" (módulo propio y testeable).
+// Aquí se sigue usando como global: zip.js se carga antes que backup.js.
 
 // Restauración de ZIPs sin metadata.json — formato pack StepMania / autostepper:
 // cada canción en su carpeta con un .ssc (preferido) o .sm + un audio. Misma
@@ -186,13 +188,47 @@ async function _smImportSscPackLayout(entries, status) {
   if (typeof refreshLibrary === 'function' && typeof currentScreen !== 'undefined' && currentScreen === 'library') refreshLibrary();
 }
 
+// Valida la forma del metadata.json de una copia de seguridad. Es una función
+// pura a propósito: el metadata.json lo elige la usuaria y su forma se
+// comprueba ANTES de tocar nada (ajustes, biblioteca). Un `songs` que no fuese
+// un array (5, {}, null) reventaba el for...of fuera del try/catch por
+// canción, dejaba el estado congelado en "Leyendo ZIP..." y, como los ajustes
+// se restauraban antes del bucle, los ajustes de la usuaria ya había quedado
+// sustituidos por los del fichero manipulado.
+function validateBackupMeta(meta) {
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) {
+    return { ok: false, message: '✗ metadata.json malformado' };
+  }
+  if (!Array.isArray(meta.songs)) {
+    return { ok: false, message: '✗ metadata.json malformado: la lista de canciones no es válida.' };
+  }
+  return { ok: true, meta };
+}
+
 async function importBackupZip(file) {
   const status = document.getElementById('backupStatus');
   status.textContent = 'Leyendo ZIP...';
+  // Todo el cuerpo va protegido: nada de lo que haga el fichero elegido por
+  // la usuaria puede dejar la importación a medias con el estado congelado en
+  // "Leyendo ZIP...". El catch final pinta el motivo y deja el estado claro.
+  try {
+    await _importBackupZip(file, status);
+  } catch (e) {
+    console.error('importBackupZip:', e);
+    status.innerHTML = '<span style="color:var(--rosa-500)">✗ No se pudo restaurar la copia de seguridad. ' + escapeHtml(e.message || String(e)) + '</span>';
+  }
+}
+
+async function _importBackupZip(file, status) {
   const buf = new Uint8Array(await file.arrayBuffer());
   let entries;
   try { entries = readZip(buf); }
-  catch (e) { status.innerHTML = `<span style="color:var(--rosa-500)">✗ ${e.message}</span>`; return; }
+  // Dos capas sobre el mensaje de error. Una, readZip ya no intercala el
+  // nombre de la entrada del ZIP (viene del archivo que elige la usuaria), así
+  // que el texto es fijo. Dos, por si algún lector futuro vuelve a incluirlo,
+  // el mensaje pasa por escapeHtml antes de pintarse en la página: sin esto,
+  // un ZIP manipulado inyectaba HTML y con él script.
+  catch (e) { status.innerHTML = `<span style="color:var(--rosa-500)">✗ ${escapeHtml(e.message || String(e))}</span>`; return; }
   const dec = new TextDecoder();
   const metaEntry = entries.find(e => e.name === 'metadata.json');
   // Fallback: si no hay metadata.json, podría ser un ZIP del autostepper, un
@@ -201,59 +237,131 @@ async function importBackupZip(file) {
   let meta;
   try { meta = JSON.parse(dec.decode(metaEntry.data)); }
   catch (e) { status.innerHTML = '<span style="color:var(--rosa-500)">✗ metadata.json malformado</span>'; return; }
-  // Restore settings (overwrite — backup is source of truth)
-  if (meta.settings) {
-    Object.assign(settings, meta.settings);
+  // El metadata.json lo elige la usuaria, así que se comprueba su forma ANTES
+  // de tocar nada (ver validateBackupMeta).
+  const check = validateBackupMeta(meta);
+  if (!check.ok) {
+    status.innerHTML = `<span style="color:var(--rosa-500)">${check.message}</span>`;
+    return;
+  }
+  // Restore settings (overwrite — backup is source of truth). Solo se copian
+  // las claves y valores que el motor sabe usar: un `settings` manipulado
+  // dejaba los ajustes corruptos en localStorage y rompía el cuadro de
+  // Ajustes (un string donde el motor espera un número).
+  const importedSettings = sanitizeImportedSettings(meta.settings);
+  if (Object.keys(importedSettings).length) {
+    Object.assign(settings, importedSettings);
     saveSettings();
   }
   let imported = 0;
-  for (const songMeta of meta.songs || []) {
-    const audioEntry = entries.find(e => e.name === songMeta.audioPath);
-    const sscEntry   = entries.find(e => e.name === songMeta.sscPath);
-    if (!audioEntry || !sscEntry) continue;
-    const audioBlob = new Blob([audioEntry.data]);
-    const sscText = dec.decode(sscEntry.data);
-    // Insert as new row (autoIncrement); ignore the original id to avoid
-    // collisions. New id is what dbAdd returns.
-    const newId = await dbAdd({
-      title: songMeta.title, artist: songMeta.artist,
-      audioBlob, audioName: songMeta.audioName,
-      sscText,
-      bpm: songMeta.bpm, offsetSec: songMeta.offsetSec,
-      duration: songMeta.duration, sampleStart: songMeta.sampleStart,
-      charts: songMeta.charts, addedAt: songMeta.addedAt || Date.now()
-    });
-    // Restaurar puntuaciones — formato v2 usa `runs[]`. Backups v1 traen
-    // `scores[]` (sin nombre de jugador): los ignoramos por decisión del
-    // producto (wipe limpio en la migración a v4). Si en el futuro se quiere
-    // revivirlos, aquí va el loop convirtiendo cada score a un run con
-    // playerName='Anónimo'.
-    if (Array.isArray(songMeta.runs)) {
-      for (const run of songMeta.runs) {
-        const playerName = run.playerName || 'Anónimo';
-        await dbRunAdd({
-          ...run,
-          gameType: 'sm',  // backup SM solo importa runs SM
-          songId: newId,
-          chartId: chartIdOf(newId, run.chartKey),
-          playerName,
-          playerLower: playerName.toLowerCase()
-        });
+  let runsSkipped = 0;
+  let songsSkipped = 0;
+  for (const songMeta of meta.songs) {
+    // Una canción corrupta no puede tumbar la importación entera: el error se
+    // anota y se sigue con la siguiente. Antes, una excepción salía del
+    // `importBackupZip` sin que nadie la capturara (el listener del input no
+    // hace await ni catch), dejando la biblioteca a medias y el estado
+    // congelado en "Leyendo ZIP...".
+    try {
+      const audioEntry = entries.find(e => e.name === songMeta.audioPath);
+      const sscEntry   = entries.find(e => e.name === songMeta.sscPath);
+      // Si al ZIP le faltan los archivos de la canción, esta no se puede
+      // restaurar. Se cuenta para que el mensaje final no prometa una
+      // restauración completa que no lo es.
+      if (!audioEntry || !sscEntry) { songsSkipped++; continue; }
+      const audioBlob = new Blob([audioEntry.data]);
+      const sscText = dec.decode(sscEntry.data);
+      // Insert as new row (autoIncrement); ignore the original id to avoid
+      // collisions. New id is what dbAdd returns.
+      const newId = await dbAdd({
+        // El título, el artista y el nombre del audio llegan de un fichero que
+        // elige la usuaria: se normalizan a texto acotado. Sin esto, un
+        // `title` que fuese un objeto se guardaba tal cual en IndexedDB y
+        // reventaba el render de la biblioteca, dejando la canción sin poder
+        // borrar desde la interfaz.
+        title: normalizeImportedText(songMeta.title),
+        artist: normalizeImportedText(songMeta.artist, 80),
+        audioBlob, audioName: normalizeImportedText(songMeta.audioName, 120),
+        sscText,
+        bpm: Number.isFinite(+songMeta.bpm) ? +songMeta.bpm : 120,
+        offsetSec: Number.isFinite(+songMeta.offsetSec) ? +songMeta.offsetSec : 0,
+        duration: Number.isFinite(+songMeta.duration) ? +songMeta.duration : 0,
+        sampleStart: Number.isFinite(+songMeta.sampleStart) ? +songMeta.sampleStart : 30,
+        charts: normalizeImportedCharts(songMeta.charts),
+        addedAt: songMeta.addedAt || Date.now()
+      });
+      // Restaurar puntuaciones — formato v2 usa `runs[]`. Backups v1 traen
+      // `scores[]` (sin nombre de jugador): los ignoramos por decisión del
+      // producto (wipe limpio en la migración a v4). Si en el futuro se quiere
+      // revivirlos, aquí va el loop convirtiendo cada score a un run con
+      // playerName='Anónimo'.
+      if (Array.isArray(songMeta.runs)) {
+        for (const run of songMeta.runs) {
+          // Cada run va protegido: un run con datos inválidos no puede dejar sin
+          // puntuaciones al resto ni abortar la importación.
+          try {
+            // El `id` del backup se descarta. El store de runs usa autoincrement,
+            // así que un id repetido hace fallar `add` con ConstraintError.
+            const { id: _discardedRunId, ...runData } = run;
+            const playerName = sanitizePlayerName(runData.playerName);
+            await dbRunAdd({
+              ...runData,
+              grade: normalizeImportedGrade(runData.grade),
+              // Los numéricos se coaccionan: llegan de un fichero que elige la
+              // usuaria y se pintan sin escapar en la Biblioteca y los rankings.
+              score:    Number.isFinite(+runData.score)    ? Math.round(+runData.score)    : 0,
+              accuracy: Number.isFinite(+runData.accuracy) ? +runData.accuracy             : 0,
+              maxCombo: Number.isFinite(+runData.maxCombo) ? Math.round(+runData.maxCombo) : 0,
+              gameType: 'sm',  // backup SM solo importa runs SM
+              songId: newId,
+              chartId: chartIdOf(newId, runData.chartKey),
+              playerName,
+              playerLower: playerName.toLowerCase()
+            });
+          } catch (runErr) {
+            runsSkipped++;
+            console.warn('Puntuación no restaurada de "' + (songMeta.title || '?') + '":', runErr);
+          }
+        }
+      } else if (Array.isArray(songMeta.scores) && songMeta.scores.length) {
+        console.info(`backup v1: descartando ${songMeta.scores.length} scores antiguos de "${songMeta.title}" (sin nombre de jugador, ya no compatibles)`);
       }
-    } else if (Array.isArray(songMeta.scores) && songMeta.scores.length) {
-      console.info(`backup v1: descartando ${songMeta.scores.length} scores antiguos de "${songMeta.title}" (sin nombre de jugador, ya no compatibles)`);
+      imported++;
+      status.textContent = `Restaurando ${imported}/${meta.songs.length}...`;
+    } catch (songErr) {
+      songsSkipped++;
+      console.warn('Canción no restaurada de la copia de seguridad:', songErr);
     }
-    imported++;
-    status.textContent = `Restaurando ${imported}/${(meta.songs||[]).length}...`;
   }
-  status.innerHTML = `<span style="color:var(--color-success)">✓ ${imported} canciones restauradas</span>`;
+  const avisos = [];
+  if (songsSkipped) avisos.push(`${songsSkipped} canción${songsSkipped === 1 ? '' : 'es'} no restaurada${songsSkipped === 1 ? '' : 's'}`);
+  if (runsSkipped) avisos.push(`${runsSkipped} puntuación${runsSkipped === 1 ? '' : 'es'} sin restaurar`);
+  const avisoTxt = avisos.length ? ` · ${avisos.join(' · ')}` : '';
+  status.innerHTML = `<span style="color:${avisos.length ? 'var(--color-warning)' : 'var(--color-success)'}">✓ ${imported} canciones restauradas${avisoTxt}</span>`;
   // Refresh UI if we're on library
   if (typeof refreshLibrary === 'function' && currentScreen === 'library') refreshLibrary();
 }
 
 // Bind hidden file input for import
-document.getElementById('backupRestoreInput')?.addEventListener('change', e => {
-  const f = e.target.files[0];
-  if (f) importBackupZip(f);
-  e.target.value = '';
-});
+// El guard `typeof document` deja el módulo importable desde Node (las
+// pruebas de Vitest), donde no existe DOM. En el navegador se comporta igual
+// que antes.
+if (typeof document !== 'undefined') {
+  document.getElementById('backupRestoreInput')?.addEventListener('change', e => {
+    const f = e.target.files[0];
+    // `importBackupZip` ya captura sus propios errores, pero el .catch evita
+    // que una promesa rechazada quede sin manejar.
+    if (f) importBackupZip(f).catch(err => console.error('importBackupZip:', err));
+    e.target.value = '';
+  });
+}
+
+// ----- Doble export CJS para tests (Vitest) ---------------------------------
+// Solo las funciones puras: la lectura del ZIP, los accesos a IndexedDB y el
+// DOM no son testeables en Node.
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    normalizeImportedCharts,
+    validateBackupMeta
+  };
+}

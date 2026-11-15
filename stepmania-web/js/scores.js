@@ -131,6 +131,77 @@ function sanitizePlayerName(s) {
   return cleaned || 'Anónimo';
 }
 
+// Normaliza un texto libre que viene de un fichero elegido por la usuaria
+// (título, artista, nombre de audio). Se usa al importar copias de seguridad:
+// sin esto, un `title` que fuese un objeto o un array se guardaba tal cual en
+// IndexedDB y reventaba el render de la biblioteca (`(s.title||'')
+// .toLowerCase()`), dejando la canción sin poder borrar desde la interfaz.
+// Solo se admite texto o un número finito; cualquier otra cosa se vacía.
+function normalizeImportedText(raw, maxLen = 120) {
+  let s = raw;
+  if (typeof s === 'number') {
+    if (!Number.isFinite(s)) return '';
+    s = String(s);
+  }
+  if (typeof s !== 'string') return '';
+  return s
+    .replace(/[\x00-\x1f\x7f]/g, ' ')   // control chars (incluye DEL)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+// Normaliza el grade de un run importado. El grade se pinta dentro de
+// atributos `class` en la Biblioteca y en los rankings, así que solo se
+// admiten caracteres alfanuméricos (los del motor son AAA/AA/A/B/C/D en
+// baile y S/A/B/C/D/F en guitarra).
+function normalizeImportedGrade(grade) {
+  if (grade == null) return '';
+  return String(grade).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 8);
+}
+
+// Ajustes que una copia de seguridad puede restaurar. Solo se aceptan las
+// claves y los valores que el motor sabe usar: el `settings` de un ZIP
+// manipulado se copiaba tal cual sobre los ajustes reales y, con un string
+// donde va un número, el cuadro de Ajustes reventaba al llamar a `.toFixed`
+// y los ajustes corruptos quedaban guardados en localStorage. Al copiar
+// solo claves conocidas de una lista blanca tampoco se puede inyectar
+// `__proto__` ni ninguna otra propiedad ajena al motor.
+// Ajustes que una copia de seguridad puede restaurar, con el rango que el
+// propio cuadro de Ajustes permite (stepmania-play.html: globalOffset -200..200,
+// scrollSpeed 0.5..3, cmodBPM y mmodBPM 100..700). El rango importa: sin él,
+// un `scrollSpeed: 0` deja la pista quieta y la partida es injugable, y un
+// `cmodBPM: 0` deja la velocidad constante a cero.
+const IMPORTED_SETTINGS_NUMBERS = {
+  globalOffset: { min: -200, max: 200 },
+  scrollSpeed:   { min: 0.5,  max: 3 },
+  cmodBPM:       { min: 100,  max: 700 },
+  mmodBPM:       { min: 100,  max: 700 }
+};
+const IMPORTED_SETTINGS_ENUMS = {
+  speedMode: ['xmod', 'cmod', 'mmod'],
+  timingWindow: ['j4', 'j5', 'j6', 'j7']
+};
+function sanitizeImportedSettings(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [key, range] of Object.entries(IMPORTED_SETTINGS_NUMBERS)) {
+    const v = raw[key];
+    // Solo se acepta un número o un texto que lo sea. `Number()` por sí solo
+    // convierte null, '', [] y false en 0, y 0 es un número finito: por eso
+    // el tipo se comprueba antes de coercionar.
+    if (typeof v !== 'number' && typeof v !== 'string') continue;
+    if (typeof v === 'string' && v.trim() === '') continue;
+    const n = Number(v);
+    if (!Number.isFinite(n)) continue;
+    out[key] = Math.min(range.max, Math.max(range.min, n));
+  }
+  for (const [key, allowed] of Object.entries(IMPORTED_SETTINGS_ENUMS)) {
+    if (allowed.includes(raw[key])) out[key] = raw[key];
+  }
+  return out;
+}
+
 function rankRuns(runs) {
   return runs.slice().sort((a, b) => {
     if (b.score !== a.score) return b.score - a.score;
@@ -215,22 +286,45 @@ async function importRunsJson(file) {
       req.onerror = () => rej(req.error);
     })
   ]);
-  let imported = 0, skipped = 0;
+  let imported = 0, skipped = 0, failed = 0;
   for (const run of payload.runs) {
+    // Una entrada que no es un objeto (null, un número, un string) no se puede
+    // leer. Antes estas dos líneas estaban FUERA del try y un `null` dentro
+    // del array abortaba la importación entera sin importar ni una run
+    // válida. Ahora se cuentan como fallidas y se sigue.
+    if (!run || typeof run !== 'object') { failed++; continue; }
     const gameType = run.gameType || 'sm';
     const validIds = gameType === 'gh' ? ghIds : smIds;
     if (!validIds.has(run.songId)) { skipped++; continue; }
-    const playerName = run.playerName || 'Anónimo';
-    await dbRunAdd({
-      ...run,
-      chartId: chartIdOf(run.songId, run.chartKey),
-      playerName,
-      playerLower: playerName.toLowerCase(),
-      gameType
-    });
-    imported++;
+    // Cada run va protegido: un run con datos inválidos no puede abortar la
+    // importación entera y dejar la puntuaciones a medias sin avisar.
+    try {
+      // El `id` se descarta: el store usa autoincrement y un id repetido
+      // hace fallar `add` con ConstraintError.
+      const { id: _discardedRunId, ...runData } = run;
+      const playerName = sanitizePlayerName(runData.playerName);
+      await dbRunAdd({
+        ...runData,
+        // Los numéricos se coaccionan: llegan de un fichero que elige la
+        // usuaria y se pintan sin escapar en los rankings.
+        score:    Number.isFinite(+runData.score)    ? Math.round(+runData.score)    : 0,
+        accuracy: Number.isFinite(+runData.accuracy) ? +runData.accuracy             : 0,
+        maxCombo: Number.isFinite(+runData.maxCombo) ? Math.round(+runData.maxCombo) : 0,
+        // El grade solo admite caracteres alfanuméricos (los del motor son
+        // AAA/AA/A/B/C/D en baile y S/A/B/C/D/F en guitarra).
+        grade: normalizeImportedGrade(runData.grade),
+        chartId: chartIdOf(runData.songId, runData.chartKey),
+        playerName,
+        playerLower: playerName.toLowerCase(),
+        gameType
+      });
+      imported++;
+    } catch (e) {
+      failed++;
+      console.warn('Puntuación no importada:', e);
+    }
   }
-  return { imported, skipped, total: payload.runs.length };
+  return { imported, skipped, failed, total: payload.runs.length };
 }
 
 // ----- Doble export CJS para tests (Vitest) ---------------------------------
@@ -240,6 +334,9 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     chartIdOf,
     sanitizePlayerName,
+    normalizeImportedText,
+    normalizeImportedGrade,
+    sanitizeImportedSettings,
     rankRuns,
     bestRunPerPlayer,
     filterRunsByGame

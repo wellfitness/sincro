@@ -128,8 +128,8 @@ function renderSongList() {
 
   // AND lógico entre los dos filtros — dejar uno vacío equivale a "cualquiera".
   let songs = _allSongsCache.filter(s =>
-    (!qTitle  || (s.title  || '').toLowerCase().includes(qTitle)) &&
-    (!qArtist || (s.artist || '').toLowerCase().includes(qArtist))
+    (!qTitle  || String(s.title  || '').toLowerCase().includes(qTitle)) &&
+    (!qArtist || String(s.artist || '').toLowerCase().includes(qArtist))
   );
 
   if (tagFilter) songs = songs.filter(s => (s.tags || []).includes(tagFilter));
@@ -182,7 +182,7 @@ function renderSongList() {
       const champ = s._bestGrade;
       leaderHtml = `<div class="lib-row-champion-col compact" title="Líder">
         👑 <strong>${escapeHtml(champ.playerName || 'Anónimo')}</strong>
-        <span class="grade-pill grade-${champ.grade}">${escapeHtml(champ.grade)}</span>
+        <span class="grade-pill grade-${escapeHtml(champ.grade)}">${escapeHtml(champ.grade)}</span>
       </div>`;
     } else {
       leaderHtml = '<span style="color:#444">—</span>';
@@ -198,8 +198,8 @@ function renderSongList() {
       </div>
       <div onclick="selectSong(${s.id})">
         <div style="font-weight:700">${escapeHtml(s.title)}${audioFlagBadge(s.audioFlags)}</div>
-        <div style="color:var(--gris-400);font-size:0.82em">${escapeHtml(s.artist||'—')} · ${s.charts.length} dif.</div></div>
-      <div onclick="selectSong(${s.id})">${s.bpm.toFixed(0)}</div>
+        <div style="color:var(--gris-400);font-size:0.82em">${escapeHtml(s.artist||'—')} · ${(s.charts || []).length} dif.</div></div>
+      <div onclick="selectSong(${s.id})">${Number.isFinite(+s.bpm) ? Math.round(+s.bpm) : '?'}</div>
       <div onclick="selectSong(${s.id})">${formatTime(s.duration)}</div>
       <div onclick="selectSong(${s.id})">${leaderHtml}</div>
       <div onclick="event.stopPropagation()">
@@ -317,10 +317,14 @@ async function renderDiffScreen() {
     // Pill compacto: "AAA · Elena" + contador "(N partidas)" debajo en tenue.
     // El nombre se sanea con escapeHtml — viene de input de usuario.
     const gradeCell = champ
-      ? `<span class="grade-pill grade-${champ.grade}" title="Mejor: ${escapeHtml(champ.playerName || 'Anónimo')} con ${(champ.score||0).toLocaleString()} puntos">${champ.grade} · ${escapeHtml(champ.playerName || 'Anónimo')}</span><div class="chart-row-plays">${count} partida${count === 1 ? '' : 's'}</div>`
+      ? `<span class="grade-pill grade-${escapeHtml(champ.grade)}" title="Mejor: ${escapeHtml(champ.playerName || 'Anónimo')} con ${escapeHtml(String((champ.score||0).toLocaleString()))} puntos">${escapeHtml(champ.grade)} · ${escapeHtml(champ.playerName || 'Anónimo')}</span><div class="chart-row-plays">${count} partida${count === 1 ? '' : 's'}</div>`
       : '<span class="chart-row-empty">—</span>';
+    // La clave de dificultad va dentro de una cadena JS en un atributo HTML.
+    // Se filtra a caracteres seguros: un `'` en la clave rompería el atributo
+    // y permitiría inyectar marcado (el dato llega de una copia importada).
+    const safeChartKey = String(chart.key || '').replace(/[^a-z0-9_-]/gi, '');
     const scoresBtn = count > 0
-      ? `<button class="icon-btn" title="Ver puntuaciones de esta dificultad" onclick="event.stopPropagation();openChartScoresModal('${chart.key}')">🏆</button>`
+      ? `<button class="icon-btn" title="Ver puntuaciones de esta dificultad" onclick="event.stopPropagation();openChartScoresModal('${safeChartKey}')">🏆</button>`
       : '';
     const ratingNum = Math.max(0, Math.min(15, chart.rating || 0));
     // Resaltar el chart que coincide con la dificultad global elegida (última
@@ -328,11 +332,11 @@ async function renderDiffScreen() {
     const isMatch = chart.name === _globalDiffKey;
     if (isMatch) el.classList.add('selected');
     el.innerHTML = `
-      <div class="chart-row-name"><strong>${diffLabel(chart.name)}</strong>${isMatch ? ' <span style="color:var(--turquesa-400);font-size:0.78em">← última</span>' : ''}</div>
+      <div class="chart-row-name"><strong>${escapeHtml(diffLabel(chart.name))}</strong>${isMatch ? ' <span style="color:var(--turquesa-400);font-size:0.78em">← última</span>' : ''}</div>
       <div class="chart-row-rating" title="Dificultad ${ratingNum}/15">
         <span class="chart-row-stars">★</span> ${ratingNum}
       </div>
-      <div class="chart-row-meta">${chart.count} pasos</div>
+      <div class="chart-row-meta">${Number.isFinite(+chart.count) ? +chart.count : 0} pasos</div>
       <div class="chart-row-grade">${gradeCell}</div>
       <div class="chart-row-action">${scoresBtn}</div>
     `;
@@ -631,8 +635,8 @@ async function openChartScoresModal(chartKey) {
             <li class="ranking-row">
               <span class="rank-num">#${i + 1}</span>
               <span class="rank-name">${escapeHtml(r.playerName || 'Anónimo')}</span>
-              <span class="rank-grade g-${(r.grade || '').toLowerCase()}">${escapeHtml(r.grade || '—')}</span>
-              <span class="rank-score">${(r.score || 0).toLocaleString()}</span>
+              <span class="rank-grade g-${escapeHtml((r.grade || '').toLowerCase())}">${escapeHtml(r.grade || '—')}</span>
+              <span class="rank-score">${escapeHtml(String((r.score || 0).toLocaleString()))}</span>
             </li>`).join('') : '<li class="ranking-empty">Sin puntuaciones todavía</li>'}
         </ol>
       </div>
@@ -643,8 +647,8 @@ async function openChartScoresModal(chartKey) {
             <li class="ranking-row" data-run-id="${r.id}">
               <span class="rank-date">${r.playedAt ? new Date(r.playedAt).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</span>
               <span class="rank-name">${escapeHtml(r.playerName || 'Anónimo')}</span>
-              <span class="rank-grade g-${(r.grade || '').toLowerCase()}">${escapeHtml(r.grade || '—')}</span>
-              <span class="rank-score">${(r.score || 0).toLocaleString()}</span>
+              <span class="rank-grade g-${escapeHtml((r.grade || '').toLowerCase())}">${escapeHtml(r.grade || '—')}</span>
+              <span class="rank-score">${escapeHtml(String((r.score || 0).toLocaleString()))}</span>
               <button class="icon-btn danger run-delete-btn" title="Eliminar esta partida" data-run-id="${r.id}">×</button>
             </li>`).join('') || '<li class="ranking-empty">Sin partidas</li>'}
         </ol>
@@ -1160,7 +1164,7 @@ function updateResultsForSession(lastResult) {
     const summary = playSession.scores.map(r => {
       const tag = r.playerName ? `<span class="player-tag">${escapeHtml(r.playerName)}</span>` : '';
       return `<div class="row"><span>${escapeHtml(r.title)} <small style="color:var(--gris-500)">· ${escapeHtml(diffLabel(r.chartName))}</small>${tag}</span>` +
-        `<span><span class="grade-pill grade-${r.grade}">${r.grade}</span> ${(r.accuracy||0).toFixed(0)}%</span></div>`;
+        `<span><span class="grade-pill grade-${escapeHtml(r.grade)}">${escapeHtml(r.grade)}</span> ${(r.accuracy||0).toFixed(0)}%</span></div>`;
     }).join('');
     resultsContent.insertAdjacentHTML('afterbegin',
       `<div class="session-summary">

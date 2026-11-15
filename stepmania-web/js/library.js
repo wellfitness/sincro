@@ -101,8 +101,8 @@ function renderLibraryFromCache() {
   const qTitle  = (document.getElementById('librarySearchTitle')?.value || '').toLowerCase().trim();
   const qArtist = (document.getElementById('librarySearchArtist')?.value || '').toLowerCase().trim();
   const songs = allSongs.filter(s =>
-    (!qTitle  || (s.title  || '').toLowerCase().includes(qTitle)) &&
-    (!qArtist || (s.artist || '').toLowerCase().includes(qArtist))
+    (!qTitle  || String(s.title  || '').toLowerCase().includes(qTitle)) &&
+    (!qArtist || String(s.artist || '').toLowerCase().includes(qArtist))
   );
 
   _visibleLibraryIds = songs.map(s => s.id);
@@ -137,8 +137,8 @@ function renderLibraryFromCache() {
       championHtml = `<div class="lib-row-champion-col" title="${escapeHtml(tip)}">
         👑 <strong>${escapeHtml(champ.playerName || 'Anónimo')}</strong>
         <span class="champ-sep">·</span><span class="champ-diff">${escapeHtml(diffLabel(champ.chartKey))}</span>
-        <span class="champ-sep">·</span><span class="champ-grade g-${(champ.grade || '').toLowerCase()}">${escapeHtml(champ.grade || '')}</span>
-        <span class="champ-score">${(champ.score || 0).toLocaleString()}</span>
+        <span class="champ-sep">·</span><span class="champ-grade g-${escapeHtml((champ.grade || '').toLowerCase())}">${escapeHtml(champ.grade || '')}</span>
+        <span class="champ-score">${escapeHtml(String((champ.score || 0).toLocaleString()))}</span>
       </div>`;
     } else {
       championHtml = `<div class="lib-row-champion-col empty">— Sin partidas</div>`;
@@ -151,7 +151,7 @@ function renderLibraryFromCache() {
         aria-label="Marcar ${escapeHtml(s.title || 'canción')}">
       <div style="flex:1;min-width:0">
         <div style="color:#fff;font-weight:600">${escapeHtml(s.title || 'Sin título')}${audioFlagBadge(s.audioFlags)}</div>
-        <div style="color:var(--gris-400);font-size:0.85em">${escapeHtml(s.artist || 'Unknown')} · ${s.bpm ? s.bpm.toFixed(1) + ' BPM' : '? BPM'} · ${dur} · ${chartCount} chart${chartCount === 1 ? '' : 's'}</div>
+        <div style="color:var(--gris-400);font-size:0.85em">${escapeHtml(s.artist || 'Unknown')} · ${Number.isFinite(+s.bpm) ? (+s.bpm).toFixed(1) + ' BPM' : '? BPM'} · ${dur} · ${chartCount} chart${chartCount === 1 ? '' : 's'}</div>
       </div>
       ${championHtml}
       <div style="display:flex;gap:6px">
@@ -566,8 +566,8 @@ async function openSongScoresModal(songId) {
       <li class="ranking-row">
         <span class="rank-num">#${i + 1}</span>
         <span class="rank-name">${escapeHtml(r.playerName || 'Anónimo')}</span>
-        <span class="rank-grade g-${(r.grade || '').toLowerCase()}">${escapeHtml(r.grade || '—')}</span>
-        <span class="rank-score">${(r.score || 0).toLocaleString()}</span>
+        <span class="rank-grade g-${escapeHtml((r.grade || '').toLowerCase())}">${escapeHtml(r.grade || '—')}</span>
+        <span class="rank-score">${escapeHtml(String((r.score || 0).toLocaleString()))}</span>
       </li>`).join('');
     return `
       <details class="scores-modal-chart" open>

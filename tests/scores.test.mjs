@@ -7,7 +7,7 @@
 
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/scores.js';
-const { chartIdOf, sanitizePlayerName, rankRuns, bestRunPerPlayer } = pkg;
+const { chartIdOf, sanitizePlayerName, normalizeImportedText, normalizeImportedGrade, sanitizeImportedSettings, rankRuns, bestRunPerPlayer } = pkg;
 
 describe('chartIdOf', () => {
   it('produce string compuesto songId:chartKey', () => {
@@ -174,5 +174,140 @@ describe('bestRunPerPlayer', () => {
 
   it('array vacío devuelve array vacío', () => {
     expect(bestRunPerPlayer([])).toEqual([]);
+  });
+});
+
+// La normalización del grade es la ÚNICA barrera que impide que un grade con
+// comillas o angle brackets llegue a los atributos `class` de la Biblioteca y
+// de los rankings. Si esta función se toca, la tiene que romper una prueba.
+describe('normalizeImportedGrade', () => {
+  it('deja intactos los grades que genera el motor', () => {
+    expect(normalizeImportedGrade('AAA')).toBe('AAA');
+    expect(normalizeImportedGrade('AA')).toBe('AA');
+    expect(normalizeImportedGrade('D')).toBe('D');
+    expect(normalizeImportedGrade('S')).toBe('S');
+    expect(normalizeImportedGrade('F')).toBe('F');
+  });
+
+  it('descarta comillas y angle brackets que romperían el atributo class', () => {
+    // El grade se acota a 8 caracteres, así que "Aonclickx" queda en "Aonclick".
+    expect(normalizeImportedGrade('A" onclick="x')).toBe('Aonclick');
+    expect(normalizeImportedGrade('<img src=x onerror=alert(1)>')).toBe('imgsrcxo');
+    expect(normalizeImportedGrade("'")).toBe('');
+  });
+
+  it('null y undefined dan cadena vacía', () => {
+    expect(normalizeImportedGrade(null)).toBe('');
+    expect(normalizeImportedGrade(undefined)).toBe('');
+  });
+
+  it('acota la longitud a 8 caracteres', () => {
+    expect(normalizeImportedGrade('ABCDEFGHIJK')).toBe('ABCDEFGH');
+  });
+});
+
+// Los ajustes llegan de un fichero que elige la usuaria. Si se copian tal cual,
+// un string donde el motor espera un número rompe el cuadro de Ajustes y deja
+// los ajustes corruptos en localStorage.
+describe('sanitizeImportedSettings', () => {
+  it('acepta los valores válidos del motor', () => {
+    const out = sanitizeImportedSettings({
+      globalOffset: 25, scrollSpeed: 1.5, speedMode: 'cmod',
+      cmodBPM: 300, mmodBPM: 450, timingWindow: 'j6'
+    });
+    expect(out).toEqual({
+      globalOffset: 25, scrollSpeed: 1.5, speedMode: 'cmod',
+      cmodBPM: 300, mmodBPM: 450, timingWindow: 'j6'
+    });
+  });
+
+  it('descarta un string donde el motor espera un número', () => {
+    const out = sanitizeImportedSettings({ scrollSpeed: 'muy rápido' });
+    expect(out.scrollSpeed).toBeUndefined();
+  });
+
+  it('descarta un enum que no existe', () => {
+    const out = sanitizeImportedSettings({ speedMode: 'xmod2', timingWindow: 'j9' });
+    expect(out.speedMode).toBeUndefined();
+    expect(out.timingWindow).toBeUndefined();
+  });
+
+  it('descarta claves desconocidas y no inyecta __proto__', () => {
+    const out = sanitizeImportedSettings({ '__proto__': { polluted: true }, inventada: 1, scrollSpeed: 2 });
+    expect(Object.keys(out)).toEqual(['scrollSpeed']);
+    expect({}.polluted).toBeUndefined();
+  });
+
+  it('entradas que no son objeto plano devuelven vacío', () => {
+    expect(sanitizeImportedSettings(null)).toEqual({});
+    expect(sanitizeImportedSettings(undefined)).toEqual({});
+    expect(sanitizeImportedSettings(5)).toEqual({});
+    expect(sanitizeImportedSettings([1, 2])).toEqual({});
+  });
+});
+
+// El título y el artista llegan de un fichero que elige la usuaria. Si se
+// guardan tal cual, un `title` que fuese un objeto reventaba el render de la
+// biblioteca (`(s.title||'').toLowerCase()`) y dejaba la canción sin poder
+// borrar desde la interfaz.
+describe('normalizeImportedText', () => {
+  it('conserva el texto tal cual, con tildes y eñes', () => {
+    expect(normalizeImportedText('Prueba Auditoría ñ')).toBe('Prueba Auditoría ñ');
+  });
+
+  it('vacia lo que no es texto ni número', () => {
+    expect(normalizeImportedText({ evil: true })).toBe('');
+    expect(normalizeImportedText(['a'])).toBe('');
+    expect(normalizeImportedText(null)).toBe('');
+    expect(normalizeImportedText(undefined)).toBe('');
+    expect(normalizeImportedText(true)).toBe('');
+  });
+
+  it('acepta un número finito y descarta Infinity y NaN', () => {
+    expect(normalizeImportedText(42)).toBe('42');
+    expect(normalizeImportedText(Infinity)).toBe('');
+    expect(normalizeImportedText(NaN)).toBe('');
+  });
+
+  it('limpia caracteres de control y colapsa espacios', () => {
+    expect(normalizeImportedText('Canción \x07 con   espacios')).toBe('Canción con espacios');
+  });
+
+  it('acota la longitud', () => {
+    expect(normalizeImportedText('x'.repeat(500)).length).toBe(120);
+    expect(normalizeImportedText('x'.repeat(500), 10).length).toBe(10);
+  });
+});
+
+// `Number()` convierte null, '', [] y false en 0, y 0 es un número finito: sin
+// esta comprobación, un backup manipulado dejaba `scrollSpeed: 0` (la pista no
+// se mueve y la partida es injugable) o `cmodBPM: 0`.
+describe('sanitizeImportedSettings — coerción numérica y rango', () => {
+  it('descarta null, cadena vacía, array y booleano en las claves numéricas', () => {
+    const out = sanitizeImportedSettings({
+      globalOffset: null, scrollSpeed: '', cmodBPM: [], mmodBPM: false
+    });
+    expect(out).toEqual({});
+  });
+
+  it('acepta un texto numérico y descarta un texto no numérico', () => {
+    expect(sanitizeImportedSettings({ scrollSpeed: '1.5' }).scrollSpeed).toBe(1.5);
+    expect(sanitizeImportedSettings({ scrollSpeed: 'pronto' }).scrollSpeed).toBeUndefined();
+  });
+
+  it('acota los valores al rango del cuadro de Ajustes', () => {
+    const out = sanitizeImportedSettings({
+      globalOffset: 99999, scrollSpeed: 99, cmodBPM: 0, mmodBPM: 100000
+    });
+    expect(out.globalOffset).toBe(200);
+    expect(out.scrollSpeed).toBe(3);
+    expect(out.cmodBPM).toBe(100);
+    expect(out.mmodBPM).toBe(700);
+  });
+
+  it('descarta Infinity y NaN', () => {
+    const out = sanitizeImportedSettings({ scrollSpeed: Infinity, globalOffset: NaN });
+    expect(out.scrollSpeed).toBeUndefined();
+    expect(out.globalOffset).toBeUndefined();
   });
 });
