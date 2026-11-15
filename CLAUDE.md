@@ -2,6 +2,8 @@
 
 > 📄 Detalles técnicos profundos (algoritmos paso a paso, mapeos físicos completos, historial de decisiones, constantes canónicas con extractos, tests): ver [PROJECT-DETAILS.md](./PROJECT-DETAILS.md)
 
+> ⚠️ **`DESIGN.md` NO aplica a Sincro** (Elena, 15-nov-2026). Es el sistema de diseño general de Movimiento Funcional y Odisea (mobile-first a 360 px, cero emojis en la interfaz). Sincro es solo de escritorio, bloquea el móvil a propósito y usa emojis en su interfaz. No se «corrige» Sincro para cumplir `DESIGN.md`; mandan los estilos que ya usa cada página.
+
 Suite de juego rítmico en navegador para alfombra de baile (RedOctane USB Pad VID 1430 / PID 8888 + cualquier mat genérico calibrable) y guitarra Guitar Hero (PS2 vía receptor USB Sony-emulado VID 054C/PID 0268, recalibrable). Marca paraguas: **Sincro**. Compatible con el formato `.ssc/.sm` de StepMania 5 (instalado opcionalmente en `C:\Games\StepMania 5`).
 
 ## Archivos
@@ -205,7 +207,7 @@ Para tests: `pnpm install` → `pnpm test` (~1,6 s, 249 tests). Ver sección Tes
 
 - **Dominio**: `play.movimientofuncional.app` (subdominio MF). El antiguo `stepmania.movimientofuncional.app` se retiró tras el rebrand.
 - **Credenciales FTP**: en `.env.local` (raíz). **Nunca commitear** — ignorado por `.gitignore`.
-- **Script**: `bash scripts/deploy.sh` (curl, cero deps). Lee `.env.local` y sube **todos los archivos versionados en git** excepto los que matchean `EXCLUDE_REGEX` (docs `.md`, `LICENSE`, `package.json` / `pnpm-lock.yaml` / `vitest.config.mjs`, scripts `*.py`, fuentes `*.png`, y dirs no-prod: `scripts/`, `tests/`, `design-system/`, `stepmania-5_1-new/`, `.claude/`, `.husky/`, `node_modules/`).
+- **Script**: `bash scripts/deploy.sh` (curl, cero deps). Lee `.env.local` y sube **todos los archivos versionados en git** excepto los que matchean `EXCLUDE_REGEX` (**todos los `.md`** en cualquier carpeta, incluidos `README.md`, `CLAUDE.md`, `PROJECT-DETAILS.md`, `DESIGN.md`, `PLAN-*.md` y `docs/`, desde el 15-nov-2026; `LICENSE`, `package.json` / `pnpm-lock.yaml` / `vitest.config.mjs`, scripts `*.py`, fuentes `*.png`, y dirs no-prod: `scripts/`, `tests/`, `design-system/`, `stepmania-5_1-new/`, `.claude/`, `.husky/`, `node_modules/`).
 - **Conexión FTPS verificada (2026-10-29)**: el script usa FTP explícito sobre TLS (`--ssl-reqd`) y valida el certificado del servidor. Hostinger presenta su comodín `*.hstgr.io` y no un certificado de nuestro dominio, así que la URL usa `FTP_TLS_NAME` (opcional en `.env.local`, por defecto `hstgr.io`) y `--connect-to` dirige la conexión a `FTP_HOST`. Las credenciales llegan a curl por la entrada estándar (`-K -`) y nunca como argumento. **Prohibido volver a añadir `-k`**. Antes tapaba un error de nombre de certificado (no de OCSP, como decía el comentario) mientras la contraseña viajaba en claro.
 - **`bash scripts/deploy.sh --check`**: prueba la conexión (TLS, certificado, login y listado remoto) sin subir nada. El deploy normal hace la misma prueba antes de empezar y se para si falla, indicando si el problema es de certificado, de credenciales o de red.
 - **Ventaja**: añadir un asset nuevo solo requiere `git add` + commit — el deploy lo recoge automáticamente.

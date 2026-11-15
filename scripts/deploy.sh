@@ -113,8 +113,9 @@ upload_file() {
 # Construir lista de archivos a subir
 # ──────────────────────────────────────────────
 # Patrones EXCLUIDOS (no van a producción):
-#   - Docs/configs locales: *.md, .gitignore, LICENSE, package.json,
-#     pnpm-lock.yaml, vitest.config.mjs
+#   - Docs/configs locales: TODOS los *.md (en cualquier carpeta: README,
+#     CLAUDE, PROJECT-DETAILS, DESIGN, PLAN-*, docs/…), .gitignore, LICENSE,
+#     package.json, pnpm-lock.yaml, vitest.config.mjs
 #   - Scripts dev: scripts/, *.py
 #   - Tests: tests/
 #   - Imagen fuente: *.png (las .webp optimizadas SÍ se suben — los .png
@@ -128,7 +129,7 @@ upload_file() {
 # Patterns con `/` matchean prefijo de directorio (sin $); patterns de archivo
 # exacto llevan `$`. Bash regex no permite mezclar bien anclas dentro de
 # alternativas con un solo `^...$`, así que cada item lleva su propio anchor.
-EXCLUDE_REGEX='^(\.gitignore$|\.claude/|\.husky/|design-system/|stepmania-5_1-new/|scripts/|tests/|node_modules/|LICENSE$|README\.md$|CLAUDE\.md$|PLAN.*\.md$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.mjs$)|\.py$|\.png$'
+EXCLUDE_REGEX='^(\.gitignore$|\.claude/|\.husky/|design-system/|stepmania-5_1-new/|scripts/|tests/|node_modules/|LICENSE$|package\.json$|pnpm-lock\.yaml$|vitest\.config\.mjs$)|\.md$|\.py$|\.png$'
 
 echo "=========================================="
 echo "  Deploy Sincro a Hostinger"
