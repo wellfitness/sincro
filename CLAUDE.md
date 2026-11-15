@@ -16,7 +16,7 @@ Suite de juego rítmico en navegador para alfombra de baile (RedOctane USB Pad V
 - **`autostepper.html`** — Generador SM standalone (output `.ssc/.sm` en ZIP).
 - **`gh-autostepper.html`** — Generador GH standalone (output `.chart` + `song.ini` en ZIP).
 - **`test-pad.html`** — Diagnóstico hardware (Gamepad API). Modo Alfombra (9 tabs) y Guitarra (11 tabs). Calibración persistida en `localStorage` (`mat-mapping` / `guitar-mapping`).
-- **`tutorial.html`** — Página estática con 8 pestañas de tutorial.
+- **`tutorial.html`** — Página estática con 9 pestañas de tutorial.
 - **`calibration.html`** — Redirect HTML a `test-pad.html#alfombra-sync` (consolidación 2026-05-12).
 
 ### Módulos JS (`stepmania-web/js/`)
@@ -29,8 +29,10 @@ Suite de juego rítmico en navegador para alfombra de baile (RedOctane USB Pad V
 - **`difficulty-tiers.js`** — Filtrado por dificultad (NPS objetivo + minGap + priority rítmica).
 - **`parser.js`** — Parser `.ssc/.sm`.
 - **`gh-db.js`** — IndexedDB store `gh-songs`.
-- **`pwa-bootstrap.js`** — Registra SW, expone `window.SincroPWA`, captura `beforeinstallprompt`, oculta topbars internos cuando está en shell.
-- Otros: `game.js`, `song-select.js`, `library.js`, `backup.js`, `app.js`, `pad-test.js`.
+- **`zip.js`** — Codificador y lector ZIP en modo «store», sin compresión. Es el código que usan la copia de seguridad de baile (`backup.js`) y las pruebas, para que ambas cosas usen exactamente el mismo ZIP. Marca los nombres como UTF-8 (bit 11, `0x0800`).
+- **`gh-backup.js`** — Copia de seguridad de guitarra (canciones + runs + ZIP). Autocontenido, no comparte código con `backup.js` porque `gh-play.html` no carga `core.js`.
+- **`pwa-bootstrap.js`** — Registra SW, expone `window.SincroPWA`, captura `beforeinstallprompt`, oculta topbars internos cuando está en shell y bloquea las páginas del motor en dispositivos no compatibles.
+- Otros: `game.js`, `song-select.js`, `library.js`, `backup.js`, `app.js`, `pad-test.js`, `scores.js`.
 
 ### Scripts Python
 
@@ -81,7 +83,7 @@ API: `window.DifficultyTiers.{filterByDifficulty, filterPositions48, filterTicks
 
 ### Sesión multijugador
 
-Al marcar ≥1 canción y "🎮 Crear partida", se pide el nombre vía `prompt()` UNA vez. Se guarda en `playSession.playerName` y `endGame()`/`finishGame()` auto-persisten cada run a IndexedDB. Banner entre canciones muestra chip "Próxima jugada: **X** [✎ cambiar]" — al pulsar Cambiar, input editable + pausa countdown. Resumen final con desglose por jugador (`playerCounts` Map). Implementado simétrico en SM (`song-select.js` + `game.js`) y GH (`gh-play.html`).
+Al marcar ≥1 canción y "🎮 Crear partida", se pide el nombre con el cuadro propio `.session-name-modal` (no con `prompt()`): el nombre se escribe en un input y se confirma con el botón. Se guarda en `playSession.playerName` y `endGame()`/`finishGame()` auto-persisten cada run a IndexedDB. Banner entre canciones muestra chip "Próxima jugada: **X** [✎ cambiar]" — al pulsar Cambiar, input editable + pausa countdown. Resumen final con desglose por jugador (`playerCounts` Map). Implementado simétrico en SM (`song-select.js` + `game.js`) y GH (`gh-play.html`).
 
 **Razón**: caso real de uso en casa (madre + peque alternando turnos). Antes solo se guardaba si la usuaria pulsaba Guardar en < 5s, así que las canciones intermedias se perdían.
 
@@ -137,6 +139,24 @@ Síntoma reportado: "a mitad de partida, flash rápido de la pista y vuelve a la
 
 Fix (sin regenerar nada, actúa en runtime): `resizeCanvas` ahora (1) hace early-return si `newW===canvasW && newH===canvasH` (resize no-op → no toca canvas ni sprites) y (2) cuando las dimensiones SÍ cambian, repinta el último frame conocido (`gameState.lastAudioTime`, memorizado en `gameLoop`) en la misma tarea síncrona, para que el navegador nunca componga el canvas en blanco. NO confundir con el guard anti-parpadeo del SW (v91), que arreglaba un reload espurio distinto en el primer arranque.
 
+### Endurecimiento de la auditoría QA (2026-11-15, bloques A, B y C)
+
+Correcciones de la auditoría de calidad y UX del 13 de noviembre de 2026. Se documentan aquí porque cambian contratos que tocan más de un archivo y porque los helpers nuevos son API pública de los módulos.
+
+**Bloque A (críticos).** El reloj de juego pasa a ser la posición del audio en los dos motores, la sesión de baile avanza tras cada canción (`endGame()` leía `gameState` después de `stopGame()`), las sesiones de guitarra guardan su `libraryId`, la copia de seguridad de baile vuelve a exportarse (`zip.js`) y las partituras nuevas de guitarra llevan el desfase inicial en los ticks.
+
+**Bloque B (importantes).**
+
+- **Bloqueo de páginas del motor en dispositivos no compatibles (M-35).** La comprobación común vive en `pwa-bootstrap.js`, que cargan todas las páginas. Si la página es del motor (`play`, `stepmania-play`, `gh-play`, `autostepper`, `gh-autostepper`, `test-pad`, `rankings`, `calibration`), no está dentro del shell y el dispositivo no es compatible (viewport < 1024×600 o sin `pointer:fine`), redirige a `app.html`, que ya muestra el cuadro de bloqueo. `index.html`, `app.html` y `tutorial.html` quedan fuera porque la portada enlaza al tutorial y debe verse en móvil.
+- **Buscadores sin acentos (M-37).** `normalizeSearchText(s)` en `scores.js` descompone con `NFD`, quita las marcas de acento, pasa a minúsculas y recorta. La usan los cuatro buscadores (baile en `song-select.js` y `library.js`, guitarra en `gh-play.html`), de modo que escribir «auditoria» encuentra «Auditoría».
+- **Foco atrapado en los cuadros (M-39).** `trapTabKey(e, container)` en `core.js` reúne los elementos enfocables visibles del contenedor y, con Tab o Mayús+Tab en el borde, lleva el foco al primero o al último en vez de dejarlo salir. La usa el cuadro de Ajustes (`#settingsModal`, en `stepmania-play.html` y `play.html`) y el menú de pausa de baile (`game.js`). `gh-play.html` no carga `core.js`, así que lleva una copia idéntica de la función dentro de su `<script>` para el menú de pausa de guitarra.
+- **Teclado en panel, canciones, modificadores e importación (M-38).** Las seis tarjetas de `play.html` son enlaces (`<a class="menu-card">`), las filas de canción llevan `role="button"` y `tabindex="0"`, los nueve modificadores de `stepmania-play.html` son botones accesibles con `aria-pressed`, y el input de importar puntuaciones de `rankings.html` se alcanza con el teclado.
+- **Generadores.** El BPM forzado solo se aplica entre 40 y 240, y los generadores avisan de los archivos ignorados y del motivo del error de cada fila.
+
+**Bloque C (menores).** Textos y plurales en español (`displayArtist(a)` en `scores.js` traduce la marca `Unknown` a «Artista desconocido» sin tocar el valor guardado), un solo nombre para la sección de equipo («Comprobar el equipo»), textos sin jerga en `test-pad.html` con botón para cancelar la calibración, y **borrar una canción borra sus puntuaciones sin tocar las del otro juego** (`dbRunsClearForSongByGame(songId, gameType)` en `scores.js`).
+
+- **Topes de los lectores de ZIP.** Los tres lectores del proyecto (`zip.js → readZip`, `gh-backup.js → ghReadZip`, `gh-play.html → parseZipStore`) rechazan lo mismo: como mucho 20.000 entradas (`ZIP_MAX_ENTRIES`), el directorio central declarado tiene que caber en el archivo, los datos declarados de cada entrada tienen que caber, y el CRC tiene que coincidir con los bytes leídos. La verificación del CRC tiene un presupuesto (`ZIP_MAX_HASH_RATIO = 8`, con un suelo de `ZIP_MIN_HASH_BUDGET = 4 MB`) para que un ZIP manipulado no pueda multiplicar el trabajo sin límite. Si se tocan esos valores, se tocan los tres.
+
 ---
 
 ## Constantes canónicas (resumen)
@@ -167,7 +187,7 @@ Puntos de entrada sin shell (debug, link directo):
 
 Para los Python: `python test_pad.py` desde PowerShell (Python 3.x estándar, sin paquetes).
 
-Para tests: `pnpm install` → `pnpm test` (~450ms, 167 tests). Ver sección Tests.
+Para tests: `pnpm install` → `pnpm test` (~1,6 s, 249 tests). Ver sección Tests.
 
 ---
 
@@ -190,22 +210,26 @@ Para tests: `pnpm install` → `pnpm test` (~450ms, 167 tests). Ver sección Tes
 - **`bash scripts/deploy.sh --check`**: prueba la conexión (TLS, certificado, login y listado remoto) sin subir nada. El deploy normal hace la misma prueba antes de empezar y se para si falla, indicando si el problema es de certificado, de credenciales o de red.
 - **Ventaja**: añadir un asset nuevo solo requiere `git add` + commit — el deploy lo recoge automáticamente.
 - **Anti-leak**: si añades un archivo cuyo path matchea un prefijo excluido (p.ej. `notas.md` en raíz, `.py` en raíz), NO se sube.
-- **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-05-29: `'sincro-v92'`.
+- **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-11-15: `'sincro-v94'` (bump único del bloque de correcciones de la auditoría QA, con `zip.js` añadido al precache).
 
 ---
 
 ## Tests
 
-Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 173 tests, ~700ms.**
+Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 249 tests, ~1,6 s.**
 
 - `tests/parser.test.mjs` — 23 tests del parser `.ssc/.sm`.
 - `tests/difficulty-tiers.test.mjs` — 23 tests del filtrado por dificultad.
 - `tests/audio-metadata.test.mjs` — 27 tests del parser ID3/FLAC.
 - `tests/mat-layout.test.mjs` — 11 tests de detección de diagonales.
 - `tests/sm-flow.test.mjs` — 24 tests del flow biomecánico.
-- `tests/scores.test.mjs` — 23 tests del sistema de scores (helpers puros).
+- `tests/scores.test.mjs` — 49 tests del sistema de scores (helpers puros, más `dbRunsClearForSongByGame` con un IndexedDB mínimo en memoria).
 - `tests/radar.test.mjs` — 28 tests del Groove Radar.
 - `tests/audio-pipeline.test.mjs` — 14 tests: respuesta en frecuencia de `bassEmphasize` (8) + detector de saltos de volumen `detectLevelJump` (6).
+- `tests/zip.test.mjs` — 11 tests del ZIP: ida y vuelta con tilde y ñ, marca UTF-8, lista vacía y rechazo de datos que no son ZIP.
+- `tests/backup.test.mjs` — 10 tests de la importación de la copia de seguridad de baile (`normalizeImportedCharts`, `validateBackupMeta`).
+- `tests/gh-backup.test.mjs` — 19 tests de la copia de seguridad de guitarra, incluidos los topes del lector de ZIP.
+- `tests/pwa-bootstrap.test.mjs` — 10 tests del bloqueo de páginas del motor en dispositivos no compatibles.
 
 **Doble export CJS** en archivos source para que Vitest pueda `import`: `if (typeof module !== 'undefined' && module.exports) module.exports = api;` al final del módulo (ver `parser.js:275-289`, `difficulty-tiers.js:259-274`).
 
