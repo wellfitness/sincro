@@ -84,7 +84,7 @@ function renderLibraryFromCache() {
 
   const storageBar = info
     ? `<div style="margin-bottom:14px;padding:10px 14px;background:rgba(0,190,200,0.08);border:1px solid rgba(0,190,200,0.2);border-radius:8px;font-size:0.85em;color:var(--gris-300)">
-         💾 Librería ocupa <strong style="color:var(--turquesa-400)">${info.usedMB} MB</strong> de ${info.quotaMB} MB disponibles (${info.pct}%)
+         💾 Biblioteca ocupa <strong style="color:var(--turquesa-400)">${info.usedMB} MB</strong> de ${info.quotaMB} MB disponibles (${info.pct}%)
        </div>` : '';
 
   if (countEl) countEl.textContent = allSongs.length ? `(${allSongs.length})` : '';
@@ -98,11 +98,11 @@ function renderLibraryFromCache() {
   }
 
   // Filtros de texto (AND entre ambos campos; vacío = cualquiera).
-  const qTitle  = (document.getElementById('librarySearchTitle')?.value || '').toLowerCase().trim();
-  const qArtist = (document.getElementById('librarySearchArtist')?.value || '').toLowerCase().trim();
+  const qTitle  = normalizeSearchText(document.getElementById('librarySearchTitle')?.value);
+  const qArtist = normalizeSearchText(document.getElementById('librarySearchArtist')?.value);
   const songs = allSongs.filter(s =>
-    (!qTitle  || (s.title  || '').toLowerCase().includes(qTitle)) &&
-    (!qArtist || (s.artist || '').toLowerCase().includes(qArtist))
+    (!qTitle  || normalizeSearchText(s.title).includes(qTitle)) &&
+    (!qArtist || normalizeSearchText(s.artist).includes(qArtist))
   );
 
   _visibleLibraryIds = songs.map(s => s.id);
@@ -112,7 +112,8 @@ function renderLibraryFromCache() {
   }
 
   if (!songs.length) {
-    c.innerHTML = storageBar + `<p style="color:var(--gris-400);text-align:center;padding:24px">Sin resultados para los filtros actuales. <button class="icon-btn" onclick="clearLibrarySearch()" style="margin-left:6px">Limpiar filtros</button></p>`;
+    c.innerHTML = storageBar + `<div role="status" style="padding:24px;text-align:center;color:var(--gris-400)">No hay canciones que coincidan con los filtros.</div>`
+      + `<p style="text-align:center;padding:0 24px 24px"><button class="icon-btn" onclick="clearLibrarySearch()">Limpiar filtros</button></p>`;
     updateLibraryManageBar();
     return;
   }
@@ -137,8 +138,8 @@ function renderLibraryFromCache() {
       championHtml = `<div class="lib-row-champion-col" title="${escapeHtml(tip)}">
         👑 <strong>${escapeHtml(champ.playerName || 'Anónimo')}</strong>
         <span class="champ-sep">·</span><span class="champ-diff">${escapeHtml(diffLabel(champ.chartKey))}</span>
-        <span class="champ-sep">·</span><span class="champ-grade g-${(champ.grade || '').toLowerCase()}">${escapeHtml(champ.grade || '')}</span>
-        <span class="champ-score">${(champ.score || 0).toLocaleString()}</span>
+        <span class="champ-sep">·</span><span class="champ-grade g-${escapeHtml((champ.grade || '').toLowerCase())}">${escapeHtml(champ.grade || '')}</span>
+        <span class="champ-score">${escapeHtml(String((champ.score || 0).toLocaleString()))}</span>
       </div>`;
     } else {
       championHtml = `<div class="lib-row-champion-col empty">— Sin partidas</div>`;
@@ -151,7 +152,7 @@ function renderLibraryFromCache() {
         aria-label="Marcar ${escapeHtml(s.title || 'canción')}">
       <div style="flex:1;min-width:0">
         <div style="color:#fff;font-weight:600">${escapeHtml(s.title || 'Sin título')}${audioFlagBadge(s.audioFlags)}</div>
-        <div style="color:var(--gris-400);font-size:0.85em">${escapeHtml(s.artist || 'Unknown')} · ${s.bpm ? s.bpm.toFixed(1) + ' BPM' : '? BPM'} · ${dur} · ${chartCount} chart${chartCount === 1 ? '' : 's'}</div>
+        <div style="color:var(--gris-400);font-size:0.85em">${escapeHtml(displayArtist(s.artist))} · ${Number.isFinite(+s.bpm) ? (+s.bpm).toFixed(1) + ' BPM' : '? BPM'} · ${dur} · ${chartCount} chart${chartCount === 1 ? '' : 's'}</div>
       </div>
       ${championHtml}
       <div style="display:flex;gap:6px">
@@ -289,20 +290,28 @@ async function bulkDeleteFromLibrary() {
   const ids = [...selectedLibraryIds];
   if (!ids.length) return;
   const msg = ids.length === 1
-    ? '¿Eliminar 1 canción de la biblioteca?'
-    : `¿Eliminar ${ids.length} canciones de la biblioteca? Esta acción no se puede deshacer.`;
+    ? '¿Eliminar 1 canción de la biblioteca? También se borrarán sus puntuaciones. Esta acción no se puede deshacer.'
+    : `¿Eliminar ${ids.length} canciones de la biblioteca? También se borrarán sus puntuaciones. Esta acción no se puede deshacer.`;
   if (!confirm(msg)) return;
   for (const id of ids) {
     await dbDelete(id);
+    await dbRunsClearForSongByGame(id, 'sm');
   }
   selectedLibraryIds.clear();
   refreshLibrary();
 }
 
 async function deleteSong(id) {
-  if (!confirm('¿Eliminar canción de la biblioteca?')) return;
+  const song = _libraryCache.find(s => s.id === id);
+  // El título viene de datos guardados (o de un backup importado). Se pasa por
+  // `normalizeImportedText` para que un salto de línea o un carácter de control
+  // no parta el diálogo de confirmación en dos líneas.
+  const title = song ? (normalizeImportedText(song.title) || 'Sin título') : 'esta canción';
+  const msg = `¿Eliminar «${title}» de la biblioteca? También se borrarán sus puntuaciones. Esta acción no se puede deshacer.`;
+  if (!confirm(msg)) return;
   if (typeof cancelSongPreview === 'function') cancelSongPreview();
   await dbDelete(id);
+  await dbRunsClearForSongByGame(id, 'sm');
   selectedLibraryIds.delete(id);
   refreshLibrary();
 }
@@ -483,7 +492,13 @@ document.getElementById('importInput').addEventListener('change', async e => {
     const used = info ? `${info.usedMB} MB` : 'la cuota disponible';
     alert(`Almacenamiento lleno tras importar ${imported} canciones.\n\nTu navegador limita la biblioteca a ${used}. Elimina canciones antiguas o haz un backup ZIP antes de seguir.`);
   } else if (lastError) {
-    alert(`${imported} canción(es) importada(s).\nAlgunas fallaron: ${lastError.name || 'error'}.`);
+    // Dos líneas: la primera cuenta lo que sí entró, la segunda explica el
+    // fallo en lenguaje claro. `EncodingError` es el caso típico cuando el
+    // audio está dañado o en un formato que el navegador no admite.
+    const detalle = lastError.name === 'EncodingError'
+      ? 'Algunas no se pudieron importar porque el audio está dañado o en un formato no admitido.'
+      : `Algunas no se pudieron importar (${lastError.message || 'error desconocido'}).`;
+    alert(`${imported} canción(es) importada(s).\n${detalle}`);
   } else if (imported) {
     document.getElementById('filesDrop')?.classList.add('loaded');
   }
@@ -566,8 +581,8 @@ async function openSongScoresModal(songId) {
       <li class="ranking-row">
         <span class="rank-num">#${i + 1}</span>
         <span class="rank-name">${escapeHtml(r.playerName || 'Anónimo')}</span>
-        <span class="rank-grade g-${(r.grade || '').toLowerCase()}">${escapeHtml(r.grade || '—')}</span>
-        <span class="rank-score">${(r.score || 0).toLocaleString()}</span>
+        <span class="rank-grade g-${escapeHtml((r.grade || '').toLowerCase())}">${escapeHtml(r.grade || '—')}</span>
+        <span class="rank-score">${escapeHtml(String((r.score || 0).toLocaleString()))}</span>
       </li>`).join('');
     return `
       <details class="scores-modal-chart" open>
@@ -585,7 +600,7 @@ async function openSongScoresModal(songId) {
     <div class="scores-modal-inner">
       <button class="scores-modal-close" aria-label="Cerrar">×</button>
       <h2>${escapeHtml(song.title || 'Sin título')}</h2>
-      <p class="scores-modal-sub">${escapeHtml(song.artist || 'Unknown')} · ${runs.length} partida${runs.length === 1 ? '' : 's'} en total</p>
+      <p class="scores-modal-sub">${escapeHtml(displayArtist(song.artist))} · ${runs.length} partida${runs.length === 1 ? '' : 's'} en total</p>
       <div class="scores-modal-section">
         ${sections || '<p class="muted">Sin puntuaciones todavía.</p>'}
       </div>
@@ -601,8 +616,13 @@ async function openSongScoresModal(songId) {
   overlay.querySelector('.scores-close-btn').addEventListener('click', close);
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
   overlay.querySelector('.scores-clear-btn').addEventListener('click', async () => {
-    if (!confirm(`¿Borrar TODAS las puntuaciones de "${song.title}"? Esto no se puede deshacer.`)) return;
-    await dbRunsClearForSong(songId);
+    const title = normalizeImportedText(song.title) || 'Sin título';
+    if (!confirm(`¿Borrar TODAS las puntuaciones de "${title}"? Esto no se puede deshacer.`)) return;
+    // Filtra por gameType: los stores `songs` y `gh-songs` son autoincrement
+    // independientes, así que la partitura de guitarra con el mismo songId
+    // comparte numeración con esta canción. Con `dbRunsClearForSong` (sin
+    // filtro) sus partidas caerían también.
+    await dbRunsClearForSongByGame(songId, 'sm');
     close();
   });
 }

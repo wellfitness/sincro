@@ -6,6 +6,40 @@
 //  2. Detectar si la página corre dentro del shell SPA (iframe) y exponerlo.
 //  3. Capturar 'beforeinstallprompt' para que el shell pueda mostrar un
 //     botón "Instalar app" cuando proceda.
+
+// ---------------------------------------------------------------------------
+// Decisión de bloqueo de dispositivo (lógica pura, comprobada con Vitest)
+// ---------------------------------------------------------------------------
+// Estas piezas son deterministas y no tocan el DOM, así que viven fuera del
+// IIFE del bootstrap y se exportan. Sin una red de seguridad, un refactor
+// futuro de la lista de páginas del motor (por ejemplo, añadir una página
+// nueva y olvidarla aquí) dejaría el bloqueo sin efecto en producción sin que
+// ninguna prueba lo notara. Las pruebas están en tests/pwa-bootstrap.test.mjs.
+
+// Páginas del motor: no se cargan en un dispositivo incompatible.
+const ENGINE_PAGE_RE = /(^|\/)(play|stepmania-play|gh-play|autostepper|gh-autostepper|test-pad|rankings|calibration)\.html$/;
+
+// La ruta puede llegar CODIFICADA (por ejemplo "/stepmania-play%2ehtml"). El
+// navegador no decodifica location.pathname, pero el servidor sí decodifica
+// el %2e al resolver el fichero y lo sirve igual. Sin decodificar antes de
+// comparar, la regex no encaja y el motor se carga en un móvil saltándose el
+// bloqueo. decodeURIComponent lanza con rutas mal formadas (% sueltas), por
+// eso va con try/catch y se cae a la ruta original.
+function decodeEnginePath(pathname) {
+  try { return decodeURIComponent(pathname); } catch (e) { return pathname; }
+}
+
+// ¿Hay que redirigir a app.html? true = redirigir.
+function shouldBlockEnginePage(pathname, inShell, isCompatible) {
+  if (inShell) return false;
+  if (!ENGINE_PAGE_RE.test(decodeEnginePath(pathname))) return false;
+  return !isCompatible;
+}
+
+// El bootstrap solo tiene sentido en un navegador. Este guard permite además
+// importar el fichero desde Vitest (Node) sin que el IIFE intente usar
+// window, document o navigator.
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
 (function () {
   'use strict';
 
@@ -66,6 +100,30 @@
     // por si alguien embebe la app desde otro dominio (no soportado).
     inShell = false;
   }
+
+  // ---- Bloqueo de dispositivos no compatibles (M-35) -------------------------
+  // Sincro se juega con alfombra o guitarra sobre un ordenador: no tiene
+  // versión móvil ni táctil. Hasta ahora solo index.html y app.html
+  // comprobaban el dispositivo, así que abrir /stepmania-play.html en un
+  // móvil cargaba la app entera. La comprobación vive aquí porque
+  // pwa-bootstrap.js lo cargan todas las páginas.
+  //
+  // Si la página es del motor y NO está dentro del shell, se redirige a
+  // app.html, que ya sabe mostrar el cuadro de bloqueo. index.html,
+  // app.html y tutorial.html quedan fuera: la portada enlaza al tutorial y
+  // ese tiene que verse en móvil.
+  function isCompatibleDevice() {
+    var w = Math.max(window.innerWidth || 0, document.documentElement.clientWidth || 0);
+    var h = Math.max(window.innerHeight || 0, document.documentElement.clientHeight || 0);
+    var hasMinResolution = (Math.max(w, h) >= 1024) && (Math.min(w, h) >= 600);
+    var hasFinePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+    return hasMinResolution && hasFinePointer;
+  }
+  if (shouldBlockEnginePage(location.pathname, inShell, isCompatibleDevice())) {
+    location.replace('app.html');
+    return;
+  }
+
   if (inShell) {
     document.documentElement.classList.add('in-shell');
     // Inyecta CSS para ocultar los topbars internos cuando la página corre
@@ -249,3 +307,10 @@
     applyUpdate: applyUpdate
   };
 })();
+}
+
+// Doble export, como el resto de módulos con pruebas del repo: en el
+// navegador son globales; en Node (Vitest) se importan desde el test.
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { ENGINE_PAGE_RE, decodeEnginePath, shouldBlockEnginePage };
+}

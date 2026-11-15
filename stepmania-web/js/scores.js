@@ -109,6 +109,15 @@ async function dbRunsClearForSong(songId) {
   const runs = await dbRunsForSong(songId);
   await Promise.all(runs.map(r => dbRunDelete(r.id)));
 }
+// Borra SOLO las puntuaciones de un juego para una canción. Los stores `songs`
+// (SM) y `gh-songs` (GH) son autoincrement independientes, así que la misma
+// canción puede tener id 1 en los dos juegos: borrar por songId a secas
+// (dbRunsClearForSong) se llevaba por delante las puntuaciones del otro juego.
+// Por eso se filtra por gameType antes de borrar.
+async function dbRunsClearForSongByGame(songId, gameType) {
+  const runs = filterRunsByGame(await dbRunsForSong(songId), gameType);
+  await Promise.all(runs.map(r => dbRunDelete(r.id)));
+}
 
 // ----- Helpers puros (testeables sin IndexedDB) -----------------------------
 function chartIdOf(songId, chartKey) { return songId + ':' + chartKey; }
@@ -129,6 +138,100 @@ function sanitizePlayerName(s) {
     .trim()
     .slice(0, 12);
   return cleaned || 'Anónimo';
+}
+
+// Normaliza un texto para buscarlo: quita las tildes, pasa a minúsculas y
+// recorta los bordes. Así escribir "auditoria" encuentra "Auditoría" y
+// "prueba n" encuentra "Prueba ñ", que era el fallo que hacía que el
+// buscador pareciera vacío cuando la biblioteca sí tenía la canción.
+function normalizeSearchText(s) {
+  return String(s == null ? '' : s)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+// El artista ausente se guarda en la biblioteca con la marca 'Unknown' (esa
+// marca es la que library.js usa para saber qué canciones reanalizar) y a
+// veces se pintaba como un guion suelto. Al pintar, todo eso se traduce al
+// mismo texto en español. El valor GUARDADO no se toca, solo la presentación.
+const UNKNOWN_ARTIST_MARK = 'Unknown';
+function displayArtist(a) {
+  const s = String(a == null ? '' : a).trim();
+  if (s === '' || s === UNKNOWN_ARTIST_MARK) return 'Artista desconocido';
+  return s;
+}
+
+// Normaliza un texto libre que viene de un fichero elegido por la usuaria
+// (título, artista, nombre de audio). Se usa al importar copias de seguridad:
+// sin esto, un `title` que fuese un objeto o un array se guardaba tal cual en
+// IndexedDB y reventaba el render de la biblioteca (`(s.title||'')
+// .toLowerCase()`), dejando la canción sin poder borrar desde la interfaz.
+// Solo se admite texto o un número finito; cualquier otra cosa se vacía.
+function normalizeImportedText(raw, maxLen = 120) {
+  let s = raw;
+  if (typeof s === 'number') {
+    if (!Number.isFinite(s)) return '';
+    s = String(s);
+  }
+  if (typeof s !== 'string') return '';
+  return s
+    .replace(/[\x00-\x1f\x7f]/g, ' ')   // control chars (incluye DEL)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+// Normaliza el grade de un run importado. El grade se pinta dentro de
+// atributos `class` en la Biblioteca y en los rankings, así que solo se
+// admiten caracteres alfanuméricos (los del motor son AAA/AA/A/B/C/D en
+// baile y S/A/B/C/D/F en guitarra).
+function normalizeImportedGrade(grade) {
+  if (grade == null) return '';
+  return String(grade).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 8);
+}
+
+// Ajustes que una copia de seguridad puede restaurar. Solo se aceptan las
+// claves y los valores que el motor sabe usar: el `settings` de un ZIP
+// manipulado se copiaba tal cual sobre los ajustes reales y, con un string
+// donde va un número, el cuadro de Ajustes reventaba al llamar a `.toFixed`
+// y los ajustes corruptos quedaban guardados en localStorage. Al copiar
+// solo claves conocidas de una lista blanca tampoco se puede inyectar
+// `__proto__` ni ninguna otra propiedad ajena al motor.
+// Ajustes que una copia de seguridad puede restaurar, con el rango que el
+// propio cuadro de Ajustes permite (stepmania-play.html: globalOffset -200..200,
+// scrollSpeed 0.5..3, cmodBPM y mmodBPM 100..700). El rango importa: sin él,
+// un `scrollSpeed: 0` deja la pista quieta y la partida es injugable, y un
+// `cmodBPM: 0` deja la velocidad constante a cero.
+const IMPORTED_SETTINGS_NUMBERS = {
+  globalOffset: { min: -200, max: 200 },
+  scrollSpeed:   { min: 0.5,  max: 3 },
+  cmodBPM:       { min: 100,  max: 700 },
+  mmodBPM:       { min: 100,  max: 700 }
+};
+const IMPORTED_SETTINGS_ENUMS = {
+  speedMode: ['xmod', 'cmod', 'mmod'],
+  timingWindow: ['j4', 'j5', 'j6', 'j7']
+};
+function sanitizeImportedSettings(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [key, range] of Object.entries(IMPORTED_SETTINGS_NUMBERS)) {
+    const v = raw[key];
+    // Solo se acepta un número o un texto que lo sea. `Number()` por sí solo
+    // convierte null, '', [] y false en 0, y 0 es un número finito: por eso
+    // el tipo se comprueba antes de coercionar.
+    if (typeof v !== 'number' && typeof v !== 'string') continue;
+    if (typeof v === 'string' && v.trim() === '') continue;
+    const n = Number(v);
+    if (!Number.isFinite(n)) continue;
+    out[key] = Math.min(range.max, Math.max(range.min, n));
+  }
+  for (const [key, allowed] of Object.entries(IMPORTED_SETTINGS_ENUMS)) {
+    if (allowed.includes(raw[key])) out[key] = raw[key];
+  }
+  return out;
 }
 
 function rankRuns(runs) {
@@ -193,9 +296,9 @@ async function importRunsJson(file) {
   const text = await file.text();
   let payload;
   try { payload = JSON.parse(text); }
-  catch (e) { throw new Error('JSON inválido: ' + e.message); }
+  catch (e) { throw new Error('El archivo no es un JSON válido.'); }
   if (!payload || payload.type !== 'sincro-runs' || !Array.isArray(payload.runs)) {
-    throw new Error('Formato no reconocido (se esperaba { type: "sincro-runs", runs: [...] })');
+    throw new Error('Este archivo no es una copia de puntuaciones de Sincro.');
   }
   // Verificamos qué songIds existen en la DB local (tanto SM `songs` como GH
   // `gh-songs`). Si un run apunta a un songId ausente, lo descartamos — sin
@@ -215,33 +318,66 @@ async function importRunsJson(file) {
       req.onerror = () => rej(req.error);
     })
   ]);
-  let imported = 0, skipped = 0;
+  let imported = 0, skipped = 0, failed = 0;
   for (const run of payload.runs) {
+    // Una entrada que no es un objeto (null, un número, un string) no se puede
+    // leer. Antes estas dos líneas estaban FUERA del try y un `null` dentro
+    // del array abortaba la importación entera sin importar ni una run
+    // válida. Ahora se cuentan como fallidas y se sigue.
+    if (!run || typeof run !== 'object') { failed++; continue; }
     const gameType = run.gameType || 'sm';
     const validIds = gameType === 'gh' ? ghIds : smIds;
     if (!validIds.has(run.songId)) { skipped++; continue; }
-    const playerName = run.playerName || 'Anónimo';
-    await dbRunAdd({
-      ...run,
-      chartId: chartIdOf(run.songId, run.chartKey),
-      playerName,
-      playerLower: playerName.toLowerCase(),
-      gameType
-    });
-    imported++;
+    // Cada run va protegido: un run con datos inválidos no puede abortar la
+    // importación entera y dejar la puntuaciones a medias sin avisar.
+    try {
+      // El `id` se descarta: el store usa autoincrement y un id repetido
+      // hace fallar `add` con ConstraintError.
+      const { id: _discardedRunId, ...runData } = run;
+      const playerName = sanitizePlayerName(runData.playerName);
+      await dbRunAdd({
+        ...runData,
+        // Los numéricos se coaccionan: llegan de un fichero que elige la
+        // usuaria y se pintan sin escapar en los rankings.
+        score:    Number.isFinite(+runData.score)    ? Math.round(+runData.score)    : 0,
+        accuracy: Number.isFinite(+runData.accuracy) ? +runData.accuracy             : 0,
+        maxCombo: Number.isFinite(+runData.maxCombo) ? Math.round(+runData.maxCombo) : 0,
+        // El grade solo admite caracteres alfanuméricos (los del motor son
+        // AAA/AA/A/B/C/D en baile y S/A/B/C/D/F en guitarra).
+        grade: normalizeImportedGrade(runData.grade),
+        chartId: chartIdOf(runData.songId, runData.chartKey),
+        playerName,
+        playerLower: playerName.toLowerCase(),
+        gameType
+      });
+      imported++;
+    } catch (e) {
+      failed++;
+      console.warn('Puntuación no importada:', e);
+    }
   }
-  return { imported, skipped, total: payload.runs.length };
+  return { imported, skipped, failed, total: payload.runs.length };
 }
 
 // ----- Doble export CJS para tests (Vitest) ---------------------------------
 // Solo helpers puros — las funciones de IndexedDB/localStorage no son testeables
 // en Node sin mocks pesados. Mismo patrón que parser.js y difficulty-tiers.js.
+// Excepción: `dbRunsClearForSongByGame` sí se exporta. Es la única función que
+// toca IndexedDB que necesita arnés, porque el fallo que previene (borrar las
+// puntuaciones del otro juego) pierde datos de la usuaria y la prueba monta un
+// IndexedDB mínimo en memoria para comprobar exactamente eso.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     chartIdOf,
     sanitizePlayerName,
+    normalizeSearchText,
+    displayArtist,
+    normalizeImportedText,
+    normalizeImportedGrade,
+    sanitizeImportedSettings,
     rankRuns,
     bestRunPerPlayer,
-    filterRunsByGame
+    filterRunsByGame,
+    dbRunsClearForSongByGame
   };
 }

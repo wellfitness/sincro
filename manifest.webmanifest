@@ -50,8 +50,8 @@
       "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
     },
     {
-      "name": "Probar hardware",
-      "short_name": "Test",
+      "name": "Comprobar el equipo",
+      "short_name": "Equipo",
       "description": "Diagnóstico de alfombra y guitarra",
       "url": "app.html#/test-pad",
       "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }]

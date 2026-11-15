@@ -1,5 +1,11 @@
 #!/bin/bash
-# Deploy Sincro a Hostinger via FTP.
+# Deploy Sincro a Hostinger via FTPS (FTP sobre TLS, certificado verificado).
+#
+# Uso:
+#   bash scripts/deploy.sh          sube todos los archivos de producción
+#   bash scripts/deploy.sh --check  solo prueba la conexión (TLS, certificado,
+#                                   login y listado remoto) y no sube nada
+#
 # Sube TODO el shell estático (HTML + sw + manifest + iconos + imágenes +
 # stepmania-web/) a public_html del subdominio play.movimientofuncional.app.
 #
@@ -19,27 +25,63 @@ set -e
 # Permite invocar el script desde cualquier directorio. cwd queda en la raíz.
 cd "$(dirname "$0")/.."
 
-# Cargar variables FTP
-if [ ! -f ".env.local" ]; then
-  echo "ERROR: No existe .env.local en la raíz del proyecto."
+CHECK_ONLY=0
+if [ "${1:-}" = "--check" ]; then CHECK_ONLY=1; fi
+
+# Cargar variables FTP. DEPLOY_ENV_FILE permite apuntar a otro archivo (por
+# ejemplo uno con credenciales ficticias para probar el script) sin tocar el
+# .env.local real.
+ENV_FILE="${DEPLOY_ENV_FILE:-.env.local}"
+if [ ! -f "$ENV_FILE" ]; then
+  echo "ERROR: No existe $ENV_FILE en la raíz del proyecto."
   echo "Debe contener: FTP_HOST, FTP_USER, FTP_PASS, FTP_REMOTE_DIR"
+  echo "Opcional: FTP_TLS_NAME (nombre que cubre el certificado del servidor, por defecto hstgr.io)"
   exit 1
 fi
-source .env.local
+source "$ENV_FILE"
 
 if [ -z "$FTP_HOST" ] || [ -z "$FTP_USER" ] || [ -z "$FTP_PASS" ]; then
-  echo "ERROR: Faltan credenciales FTP en .env.local"
+  echo "ERROR: Faltan credenciales FTP en $ENV_FILE"
   echo "Necesitas: FTP_HOST, FTP_USER, FTP_PASS, FTP_REMOTE_DIR"
   exit 1
 fi
 
-BASE_URL="ftp://${FTP_HOST}${FTP_REMOTE_DIR}"
-CURL_AUTH="--user ${FTP_USER}:${FTP_PASS}"
-# --ftp-create-dirs : crea carpetas remotas al subir el primer archivo
-# --ssl-allow-beast : workaround para algunos servidores FTPS antiguos
-# -k                : ignora errores de certificado (Hostinger usa cert válido pero
-#                     SChannel en Windows hace OCSP-strict por defecto)
-CURL_OPTS="--ftp-create-dirs --ssl-allow-beast -k"
+# ──────────────────────────────────────────────
+# Conexión FTPS con el certificado verificado
+# ──────────────────────────────────────────────
+# Hostinger acepta FTP explícito sobre TLS en el puerto 21, pero presenta su
+# certificado comodín *.hstgr.io y no uno de nuestro dominio. Por eso la URL
+# usa un nombre que ese certificado cubre (FTP_TLS_NAME) y --connect-to manda
+# la conexión TCP a FTP_HOST. curl valida el certificado contra FTP_TLS_NAME y
+# la conexión sigue llegando a nuestro servidor. Si hPanel muestra un nombre
+# de servidor propio (srvXXXX.hstgr.io), se puede poner en FTP_TLS_NAME.
+#
+# Antes se usaba ftp:// sin --ssl-reqd, así que usuario y contraseña viajaban
+# en claro, y -k tapaba el error de certificado. Ese error no era de
+# revocación OCSP, como decía el comentario antiguo, sino de nombre
+# (SEC_E_WRONG_PRINCIPAL). No volver a añadir -k: si el certificado no
+# valida, el deploy tiene que pararse.
+FTP_TLS_NAME="${FTP_TLS_NAME:-hstgr.io}"
+FTP_PORT=21
+BASE_URL="ftp://${FTP_TLS_NAME}${FTP_REMOTE_DIR}"
+CURL_OPTS=(
+  --ssl-reqd                       # TLS obligatorio en control y datos; sin él curl cae a FTP en claro
+  --connect-to "${FTP_TLS_NAME}:${FTP_PORT}:${FTP_HOST}:${FTP_PORT}"
+  --connect-timeout 20
+  --ftp-create-dirs                # crea carpetas remotas al subir el primer archivo
+)
+
+# Las credenciales llegan a curl por su entrada estándar (-K -) y no como
+# argumento, así no aparecen en la lista de procesos del sistema. printf es
+# interno de bash y tampoco lanza un proceso con ellas. Las comillas y barras
+# se escapan porque el formato de configuración de curl las interpreta.
+curl_auth_config() {
+  local cred="${FTP_USER}:${FTP_PASS}"
+  cred=${cred//\\/\\\\}
+  cred=${cred//\"/\\\"}
+  printf 'user = "%s"\n' "$cred"
+}
+
 COUNTER=0
 ERRORS=0
 FAILED_FILES=()
@@ -55,13 +97,15 @@ upload_file() {
     return
   fi
 
-  if curl -s -S -T "$local_path" $CURL_AUTH $CURL_OPTS "${BASE_URL}${remote_path}" 2>/dev/null; then
+  local err
+  if err=$(curl_auth_config | curl -s -S -K - -T "$local_path" "${CURL_OPTS[@]}" "${BASE_URL}${remote_path}" 2>&1); then
     COUNTER=$((COUNTER + 1))
     echo "  OK: $remote_path"
   else
     ERRORS=$((ERRORS + 1))
     FAILED_FILES+=("$remote_path")
     echo "  FAIL: $remote_path"
+    echo "        $err"
   fi
 }
 
@@ -91,7 +135,34 @@ echo "  Deploy Sincro a Hostinger"
 echo "=========================================="
 echo "Host: $FTP_HOST"
 echo "Dir:  $FTP_REMOTE_DIR (relativo al public_html del subdominio)"
+echo "Certificado esperado: $FTP_TLS_NAME"
 echo ""
+
+# Prueba de conexión antes de subir nada (TLS, certificado, login y listado
+# del directorio remoto). Si falla, el script se para aquí con el error de
+# curl en lugar de acumular un FAIL por cada archivo.
+echo "Comprobando la conexión FTPS..."
+check_code=0
+check_err=$(curl_auth_config | curl -s -S -K - --list-only "${CURL_OPTS[@]}" "${BASE_URL%/}/" 2>&1 >/dev/null) || check_code=$?
+if [ "$check_code" -ne 0 ]; then
+  echo "ERROR: falló la prueba de conexión FTPS (código $check_code de curl)."
+  echo "  $check_err"
+  case "$check_code" in
+    35|60|64|83|90|91)
+      echo "Es un fallo de TLS o de certificado. Revisa FTP_TLS_NAME en $ENV_FILE." ;;
+    67)
+      echo "El cifrado y el certificado están bien, pero el servidor rechazó el usuario o la contraseña. Revisa FTP_USER y FTP_PASS en $ENV_FILE." ;;
+    6|7|28)
+      echo "No se pudo llegar al servidor. Revisa FTP_HOST y la conexión a internet." ;;
+  esac
+  exit 1
+fi
+echo "Conexión FTPS verificada."
+echo ""
+if [ "$CHECK_ONLY" -eq 1 ]; then
+  echo "Modo --check: no se ha subido ningún archivo."
+  exit 0
+fi
 
 # Recolectar archivos: todo lo trackeado por git que no matchee el regex de exclusión.
 FILES=()

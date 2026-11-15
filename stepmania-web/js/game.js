@@ -1,7 +1,9 @@
 // ============================================================================
-//  GAME ENGINE (Player) — countdown → audio start → main loop with lane
-//  judging, holds/rolls lifecycle, mine penalty, render (receptors, holds,
-//  notes, hit FX, beat pulse), and end-of-song scoring + persistence.
+//  GAME ENGINE (Player) — el audio arranca al pulsar Iniciar y la cuenta
+//  atrás 5→1 se pinta durante sus primeros LEAD_IN_SEC segundos; el reloj de
+//  juego ES la posición del audio. Luego, main loop con judging de carriles,
+//  ciclo de vida de holds/rolls, penalización de mina, render (receptores,
+//  holds, notas, hit FX, beat pulse) y puntuación final + persistencia.
 //  Timing windows scale per settings.timingWindow (J4..J7 = SM5/ITG presets).
 // ============================================================================
 
@@ -177,11 +179,15 @@ let gameState = null;
 // devolviendo el mismo valor que justo antes de pausar (congelación efectiva).
 let isPaused = false;
 let pausedAtCtxTime = 0;
-// LEAD_IN_SEC = duración de la cuenta atrás. El audio arranca al pulsar
-// Iniciar y la primera nota llega al receptor LEAD_IN_SEC segundos después
-// (durante esos segundos suena la música y el countdown 5→1 se solapa
-// encima). Antes eran 3s de delay TRAS un countdown silencioso de 5s = 8s
-// totales que se sentían eternos.
+// LEAD_IN_SEC = duración de la cuenta atrás. El reloj de juego ES la posición
+// del audio: `audioTime = audioCtx.currentTime - gameState.startTime` vale 0
+// en el primer sample del WAV. La cuenta atrás 5→1 se pinta durante los
+// primeros LEAD_IN_SEC segundos de música, no antes de que empiece, y las
+// notas con time < LEAD_IN_SEC se descartan al construir la partida porque no
+// son jugables con el reloj ya en marcha. Antes el cero del reloj se fijaba
+// LEAD_IN_SEC segundos DESPUÉS del arranque del audio, con lo que una nota
+// del segundo t se juzgaba cuando la música iba por t+5 y las de los últimos
+// 5 s no se juzgaban nunca.
 const LEAD_IN_SEC = 5.0;
 const canvas = document.getElementById('gameCanvas');
 const ctx2d = canvas.getContext('2d');
@@ -501,6 +507,18 @@ async function startGame() {
   }
   notes.sort((a,b) => a.time - b.time);
 
+  // Notas de la cuenta atrás. El reloj de juego es la posición del audio, así
+  // que la cuenta atrás ocupa los primeros LEAD_IN_SEC segundos de música y la
+  // partida ya está corriendo cuando suena el primer clic. Las notas que caen
+  // dentro de esa ventana no son jugables y no cuentan en los resultados, así
+  // que se eliminan del array. Bucle descendente con splice para no depender
+  // de si `notes` es const, y para que los índices sigan siendo válidos.
+  // Un hold cuya cabeza cae antes de los 5 s se elimina entero (es un único
+  // objeto con time y endTime).
+  for (let i = notes.length - 1; i >= 0; i--) {
+    if (notes[i].time < LEAD_IN_SEC) notes.splice(i, 1);
+  }
+
   // Último instante en que hay "actividad" del chart: para holds/rolls
   // contamos el final del sustain, para el resto el time de la cabeza.
   // Lo usamos en gameLoop para fadear el audio cuando la dificultad activa
@@ -523,20 +541,21 @@ async function startGame() {
   }
 
   // Audio arranca YA al pulsar Iniciar. El countdown 5→1 se pinta DENTRO
-  // del canvas del highway (ver render(), bloque "if (audioTime < 0)"),
+  // del canvas del highway (ver render(), bloque "if (audioTime < LEAD_IN_SEC)"),
   // sin overlay HTML encima. Decisión consciente de la usuaria: countdown
   // sobrio integrado en la pista, sin beep ni animación scale-pop.
   // Bug previo (overlay HTML): se duplicaba con cualquier número pintado
   // en canvas y dejaba "1 residual" si la animación no se ocultaba a
-  // tiempo. La primera nota llega al receptor cuando audioTime cruza 0
-  // (LEAD_IN_SEC=5s tras el src.start).
+  // tiempo.
   const src = audioCtx.createBufferSource();
   src.buffer = audioBuffer;
   const _wire = _wireAudio(src, audioCtx);
   // LEAD_IN_SEC declarado a nivel módulo: togglePause() necesita la misma
   // constante al recrear el AudioBufferSourceNode tras una pausa.
+  // El reloj de juego es la posición del audio: startTime = el instante en el
+  // que arranca el WAV, de modo que audioTime = 0 en el primer sample y la
+  // nota del segundo t se juzga cuando la música va por t.
   const audioStartAt = audioCtx.currentTime;
-  const startAt = audioStartAt + LEAD_IN_SEC;
   src.start(audioStartAt);
 
   const N = laneConfig.lanes;
@@ -546,7 +565,7 @@ async function startGame() {
     audioGain: _wire.gain, // para fade-out cuando la dificultad activa se queda sin notas
     lastNoteSec, // segundos absolutos del último evento del chart (incluye sustain)
     fadingOut: false, // se activa cuando arrancamos el fade final
-    startTime: startAt,
+    startTime: audioStartAt,
     bpm: selectedSong.bpm,
     timingEngine: tEngine,
     beatTimes,
@@ -615,7 +634,8 @@ async function startGame() {
 }
 
 // Countdown: NO hay overlay HTML — se pinta dentro del canvas del highway
-// con ctx2d.fillText en render() cuando audioTime<0. Decisión consciente:
+// con ctx2d.fillText en render() cuando audioTime < LEAD_IN_SEC, es decir
+// durante los primeros 5 s de música. Decisión consciente:
 // overlay HTML grande con beep + scale-pop dejaba "1 residual" al final
 // y duplicaba lo que ya tenía el canvas. Mismo patrón que `gh-play.html`.
 // Duración del lead-in fijada por LEAD_IN_SEC (5.0s) declarado arriba.
@@ -641,7 +661,7 @@ function stopGame() {
   const cm = document.getElementById('hudComboMeter');
   if (cm) cm.classList.remove('show', 'pulse', 'tier-1', 'tier-2', 'tier-3', 'tier-4', 'tier-5');
   _comboMeterLast = 0;
-  // El countdown se pinta en canvas via render() cuando audioTime<0, así
+  // El countdown se pinta en canvas via render() cuando audioTime<LEAD_IN_SEC, así
   // que al anular gameState el render() devuelve early (gameLoop checa
   // `if (!gameState) return;`) y el countdown desaparece en el siguiente
   // frame — sin elemento HTML que limpiar.
@@ -713,20 +733,21 @@ function togglePause() {
     };
     gameState.src = newSrc;
 
-    // El audio original arrancó en `audioStartAt = startTime - LEAD_IN_SEC`.
-    // Tras el shift, ese punto se mueve al futuro junto con startTime, pero
-    // el audio YA sonó durante pauseDuration menos los segundos pausados.
+    // El audio original arrancó en `audioStartAt = startTime` (el reloj de juego
+    // es la posición del audio). Tras el shift, ese punto se mueve al futuro
+    // junto con startTime, pero el audio YA sonó durante pauseDuration menos
+    // los segundos pausados.
     // audioElapsed = cuánto del audio "debería" haber sonado ya, en
     // referencia al startTime nuevo.
-    const audioStartAt = gameState.startTime - LEAD_IN_SEC;
+    const audioStartAt = gameState.startTime;
     const audioElapsed = audioCtx.currentTime - audioStartAt;
     if (audioElapsed >= 0 && audioElapsed < gameState.audioBuffer.duration) {
       // Caso normal: la canción está sonando → arrancar desde el offset correcto.
       newSrc.start(0, audioElapsed);
     } else if (audioElapsed < 0) {
-      // Caso lead-in: la usuaria pausó durante los primeros LEAD_IN_SEC=5s
-      // (countdown en canvas, audio sonando). Programar el start en el
-      // futuro para que coincida con t=0 del audio al reanudar.
+      // Defensa: el audio aún no ha empezado (no debería ocurrir con el reloj
+      // sincronizado al audio). Programar el start en el futuro para que
+      // coincida con t=0 del audio al reanudar.
       newSrc.start(audioCtx.currentTime + (-audioElapsed));
     }
     // (audioElapsed >= duration → la canción ya terminó; no recreamos
@@ -777,7 +798,10 @@ function onKeyDown(e) {
   // Durante pausa, ignoramos cualquier otra tecla — no se juzgan pisadas,
   // no se marcan flashes, no se actualiza keyHeld (los holds quedan
   // congelados en el estado pre-pausa hasta que el flujo se reanude).
-  if (isPaused) return;
+  // Con el menú de pausa abierto el foco queda atrapado dentro del overlay:
+  // si saliera al topbar del shell, ESC ya no llegaría al juego (el keydown
+  // se queda en el iframe y la partida queda congelada sin salida visible).
+  if (isPaused) { trapTabKey(e, document.getElementById('pauseOverlay')); return; }
   const lane = gameState.laneConfig.keyMap.indexOf(e.code);
   if (lane === -1) return;
   e.preventDefault();
@@ -1534,13 +1558,10 @@ function render(audioTime) {
     }
   }
 
-  // Progress bar — la barra debe medir el AUDIO real (0..duration), no el
-  // reloj de juego. audioTime arranca en -LEAD_IN_SEC=-5s (countdown) y al
-  // fin natural del audio queda en duration-5, así que sin compensar la
-  // barra solo llega a (duration-5)/duration (91-97% según largo). Sumamos
-  // LEAD_IN_SEC para que `audio elapsed` = 0 en el primer frame del
-  // countdown y = duration cuando suena el último sample.
-  const pct = Math.min(1, Math.max(0, (audioTime + LEAD_IN_SEC) / gameState.duration));
+  // Progress bar — la barra mide el AUDIO real (0..duration). El reloj de
+  // juego es la posición del audio, así que audioTime va de 0 (primer sample)
+  // a duration (último sample) y no hace falta compensar nada.
+  const pct = Math.min(1, Math.max(0, audioTime / gameState.duration));
   ctx2d.fillStyle = 'rgba(255,255,255,0.1)';
   ctx2d.fillRect(0, 0, W, 4);
   const grad2 = ctx2d.createLinearGradient(0,0,W,0);
@@ -1548,14 +1569,15 @@ function render(audioTime) {
   ctx2d.fillStyle = grad2;
   ctx2d.fillRect(0, 0, W * pct, 4);
 
-  // Countdown sobrio dentro del highway: cuando audioTime < 0 (durante los
-  // LEAD_IN_SEC=5s previos a que la primera nota llegue al receptor) pinta
-  // un número monocromo en el centro del canvas. Patrón idéntico al motor
-  // GH (`gh-play.html` render()). Sin overlay HTML, sin beep, sin scale-pop
-  // — el countdown está integrado en la pista. Bug previo: overlay HTML
-  // grande dejaba "1 residual" y se duplicaba con cualquier render auxiliar.
-  if (audioTime < 0) {
-    const sec = Math.ceil(-audioTime);
+  // Countdown sobrio dentro del highway: cuando audioTime < LEAD_IN_SEC (durante
+  // los primeros 5 s de música, antes de que la primera nota llegue al
+  // receptor) pinta un número monocromo en el centro del canvas. Patrón
+  // idéntico al motor GH (`gh-play.html` render()). Sin overlay HTML, sin beep,
+  // sin scale-pop — el countdown está integrado en la pista. Bug previo:
+  // overlay HTML grande dejaba "1 residual" y se duplicaba con cualquier
+  // render auxiliar.
+  if (audioTime < LEAD_IN_SEC) {
+    const sec = Math.max(1, Math.ceil(LEAD_IN_SEC - audioTime));
     ctx2d.fillStyle = 'rgba(255,255,255,0.92)';
     ctx2d.font = `bold ${H * 0.18}px ${getComputedStyle(document.body).getPropertyValue('--font-display') || 'sans-serif'}`;
     ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';
@@ -1650,9 +1672,9 @@ async function endGame() {
     <div class="results-header">
       <div class="results-grade ${gradeClass}">${grade}</div>
       <div class="results-summary">
-        <div class="cell"><div class="lbl">Score</div><div class="val" style="color:#ffbe0b">${gameState.score.toLocaleString()}</div></div>
-        <div class="cell"><div class="lbl">Accuracy</div><div class="val">${accuracy.toFixed(2)}%</div></div>
-        <div class="cell"><div class="lbl">Max Combo</div><div class="val" style="color:#00ff64">${gameState.maxCombo}</div></div>
+        <div class="cell"><div class="lbl">Puntos</div><div class="val" style="color:#ffbe0b">${gameState.score.toLocaleString()}</div></div>
+        <div class="cell"><div class="lbl">Precisión</div><div class="val">${accuracy.toFixed(2)}%</div></div>
+        <div class="cell"><div class="lbl">Combo máximo</div><div class="val" style="color:#00ff64">${gameState.maxCombo}</div></div>
       </div>
     </div>
     <div class="results-judgments">${judgmentRows}</div>
@@ -1673,6 +1695,10 @@ async function endGame() {
       if (!lastName) inp.focus();
     }
   }
+  // stopGame() anula gameState (gameState = null). La puntuación final hay
+  // que leerla ANTES, porque después el hook de sesión la necesita y leer
+  // gameState.score sobre null lanzaba TypeError y rompía la sesión.
+  const finalScore = gameState.score;
   stopGame();
   goto('results');
   // Hook de modo playlist: si hay sesión activa, inyecta banner de siguiente
@@ -1683,7 +1709,7 @@ async function endGame() {
     updateResultsForSession({
       grade,
       accuracy: +accuracy.toFixed(2),
-      score: gameState.score,
+      score: finalScore,
       playerName: autoSavedName  // null fuera de sesión, nombre real si autoguardó
     });
   }
@@ -1768,8 +1794,8 @@ async function renderRankingPanel(container, songId, chartKey, justSavedId, play
       <li class="ranking-row ${cls}">
         <span class="rank-num">#${i + 1}</span>
         <span class="rank-name">${escapeHtml(r.playerName || 'Anónimo')}</span>
-        <span class="rank-grade g-${(r.grade || '').toLowerCase()}">${escapeHtml(r.grade || '—')}</span>
-        <span class="rank-score">${(r.score || 0).toLocaleString()}</span>
+        <span class="rank-grade g-${escapeHtml((r.grade || '').toLowerCase())}">${escapeHtml(r.grade || '—')}</span>
+        <span class="rank-score">${escapeHtml(String((r.score || 0).toLocaleString()))}</span>
       </li>`;
   }).join('');
 
@@ -1786,8 +1812,8 @@ async function renderRankingPanel(container, songId, chartKey, justSavedId, play
     return `
       <li class="ranking-row ${isJust}">
         <span class="rank-date">${escapeHtml(date)}</span>
-        <span class="rank-grade g-${(r.grade || '').toLowerCase()}">${escapeHtml(r.grade || '—')}</span>
-        <span class="rank-score">${(r.score || 0).toLocaleString()}</span>
+        <span class="rank-grade g-${escapeHtml((r.grade || '').toLowerCase())}">${escapeHtml(r.grade || '—')}</span>
+        <span class="rank-score">${escapeHtml(String((r.score || 0).toLocaleString()))}</span>
         ${deltaSpan}
       </li>`;
   }).join('');

@@ -631,7 +631,8 @@
   .combo-meter.tier-5 .combo-number { font-size: 5.4em; }
 
   /* Countdown: NO hay overlay HTML — se pinta dentro del canvas del
-     highway con ctx2d.fillText en render() cuando t<0. Decisión consciente:
+     highway con ctx2d.fillText en render() cuando t < NOTE_DELAY_SEC, es
+     decir durante los primeros 5 s de música. Decisión consciente:
      overlay HTML grande con beep + scale-pop dejaba "1 residual" al final
      y duplicaba lo que ya tenía el canvas. */
 
@@ -1243,6 +1244,71 @@
   @media (max-width: 540px) {
     .gh-radar-panel { display: none; }
   }
+
+  /* ===== MODAL "NUEVA PARTIDA" (nombre de la jugadora) =====
+     Copia de las reglas .session-name-modal de stepmania-web/css/styles.css.
+     gh-play.html no carga styles.css, así que lleva su propia versión con el
+     acento de guitarra (--gh-accent, amarillo) en lugar del turquesa de baile.
+     Si tocas una, toca la otra: las dos copias tienen que quedar alineadas. */
+  .session-name-modal {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.78);
+    z-index: 99999;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    animation: snmFadeIn 0.15s ease-out;
+  }
+  @keyframes snmFadeIn { from { opacity: 0 } to { opacity: 1 } }
+  .session-name-box {
+    background: linear-gradient(180deg, rgba(15,23,42,0.96), rgba(15,23,42,0.92));
+    border: 1px solid rgba(250,204,21,0.36);
+    border-radius: 16px;
+    padding: 24px 26px;
+    max-width: 480px; width: 100%;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.04);
+    animation: snmSlideIn 0.18s ease-out;
+  }
+  @keyframes snmSlideIn {
+    from { transform: translateY(8px); opacity: 0 }
+    to   { transform: translateY(0);   opacity: 1 }
+  }
+  .session-name-box h3 {
+    margin: 0 0 8px;
+    font-family: var(--font-display);
+    color: var(--gh-accent);
+    font-size: 1.3em;
+  }
+  .session-name-box .snm-sub {
+    margin: 0 0 16px;
+    color: var(--gris-300);
+    font-size: 0.92em;
+    line-height: 1.5;
+  }
+  .session-name-box .snm-input {
+    width: 100%;
+    padding: 12px 14px;
+    background: rgba(0,0,0,0.45);
+    border: 1px solid rgba(250,204,21,0.30);
+    border-radius: 10px;
+    color: #fff;
+    font-size: 1.05em;
+    font-family: inherit;
+    box-sizing: border-box;
+    transition: border-color 0.18s, box-shadow 0.18s;
+  }
+  .session-name-box .snm-input:focus {
+    outline: none;
+    border-color: var(--gh-accent);
+    box-shadow: 0 0 0 3px rgba(250,204,21,0.22);
+  }
+  .session-name-box .snm-input::placeholder { color: var(--gris-500); }
+  .session-name-box .snm-actions {
+    display: flex; gap: 10px; justify-content: flex-end;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
 </style>
 </head>
 <body>
@@ -1497,8 +1563,8 @@
     <span class="combo-label">COMBO</span>
   </div>
   <!-- Countdown: integrado en el canvas del highway (ver render() en
-       tick(), bloque "if (t < 0)"). No hay overlay HTML — la usuaria
-       prefiere countdown sobrio dentro de la pista. -->
+       tick(), bloque "if (t < NOTE_DELAY_SEC)"). No hay overlay HTML — la
+       usuaria prefiere countdown sobrio dentro de la pista. -->
   <!-- PAUSE OVERLAY — menú canónico SM5/ITG arcade (mismo patrón que el
        motor DDR): Reanudar / Reiniciar / Salir. ESC abre/cierra; ENTER en
        el botón Reanudar (focused al pausar) también reanuda. Focus inicial
@@ -1601,7 +1667,7 @@ function refreshCalibStatus() {
   if (!guitarMapping) {
     el.innerHTML = '<div class="calib-banner error">' +
       '<strong>⚠ Sin calibración.</strong> Tu guitarra no está calibrada todavía. ' +
-      'Ve a <a href="test-pad.html" style="color:var(--gh-accent)">Probar hardware → Guitarra → Calibrar</a> ' +
+      'Ve a <a href="test-pad.html" style="color:var(--gh-accent)">Comprobar el equipo → Guitarra → Calibrar</a> ' +
       'antes de tocar. Mientras tanto puedes jugar con teclado: trastes <strong>1-5</strong>, strum <strong>Espacio</strong>.' +
       '</div>';
     return;
@@ -1690,11 +1756,11 @@ function renderGhLibraryFromCache() {
   }
 
   // Filtros de texto (AND entre ambos; vacío = cualquiera).
-  const qTitle  = (document.getElementById('ghLibrarySearchTitle')?.value || '').toLowerCase().trim();
-  const qArtist = (document.getElementById('ghLibrarySearchArtist')?.value || '').toLowerCase().trim();
+  const qTitle  = normalizeSearchText(document.getElementById('ghLibrarySearchTitle')?.value);
+  const qArtist = normalizeSearchText(document.getElementById('ghLibrarySearchArtist')?.value);
   const entries = allEntries.filter(e =>
-    (!qTitle  || (e.title  || '').toLowerCase().includes(qTitle)) &&
-    (!qArtist || (e.artist || '').toLowerCase().includes(qArtist))
+    (!qTitle  || normalizeSearchText(e.title).includes(qTitle)) &&
+    (!qArtist || normalizeSearchText(e.artist).includes(qArtist))
   );
 
   _visibleGHIds = entries.map(e => e.id);
@@ -1704,7 +1770,8 @@ function renderGhLibraryFromCache() {
   }
 
   if (!entries.length) {
-    el.innerHTML = `<p style="color:var(--gris-500);text-align:center;padding:24px">Sin resultados para los filtros actuales. <button class="icon-btn" onclick="clearGhLibrarySearch()" style="margin-left:6px">Limpiar filtros</button></p>`;
+    el.innerHTML = `<div role="status" style="padding:24px;text-align:center;color:var(--gris-400)">No hay partituras que coincidan con los filtros.</div>`
+      + `<p style="text-align:center;padding:0 24px 24px"><button class="icon-btn" onclick="clearGhLibrarySearch()">Limpiar filtros</button></p>`;
     updatePlaylistBar();
     return;
   }
@@ -1743,7 +1810,7 @@ function renderGhLibraryFromCache() {
         aria-label="Marcar ${escHtml(e.title || 'partitura')}">
       <div style="flex:1;min-width:0">
         <div style="color:#fff;font-weight:600">${escHtml(e.title || 'Sin título')}${audioFlagBadge(e.audioFlags)}</div>
-        <div style="color:var(--gris-400);font-size:0.85em">${escHtml(e.artist || 'Unknown')} · ${e.bpm ? e.bpm.toFixed(1) + ' BPM' : ''} · ${dur} · ${e.totalNotes || 0} notas</div>
+        <div style="color:var(--gris-400);font-size:0.85em">${escHtml(displayArtist(e.artist))} · ${e.bpm ? e.bpm.toFixed(1) + ' BPM' : ''} · ${dur} · ${e.totalNotes || 0} notas</div>
       </div>
       ${championHtml}
       <div style="display:flex;gap:6px">
@@ -1950,8 +2017,15 @@ async function playFromLibrary(id) {
   }
 }
 async function deleteFromLibrary(id) {
-  if (!confirm('¿Eliminar esta partitura de la biblioteca? El ZIP descargado no se ve afectado.')) return;
+  const entry = _ghLibraryCache.find(e => e.id === id);
+  // El título viene de datos guardados (o de un backup importado). Se pasa por
+  // `normalizeImportedText` para que un salto de línea o un carácter de control
+  // no parta el diálogo de confirmación en dos líneas.
+  const title = entry ? (normalizeImportedText(entry.title) || 'Sin título') : 'esta partitura';
+  const msg = `¿Eliminar «${title}» de la biblioteca? También se borrarán sus puntuaciones. Esta acción no se puede deshacer. El ZIP descargado no se ve afectado.`;
+  if (!confirm(msg)) return;
   await window.GHLibrary.delete(id);
+  await dbRunsClearForSongByGame(id, 'gh');
   selectedGHIds.delete(id);
   refreshLibraryList();
 }
@@ -2157,7 +2231,10 @@ async function loadSessionSong(idx) {
     const audioBytes = new Uint8Array(await item.entry.audioBlob.arrayBuffer());
     // loadSong en modo sesión NO arranca solo (chequea playSession internally);
     // arranca aquí con la diff resuelta para esta canción.
-    await loadSong(item.entry.chartText, audioBytes, item.entry.audioName || 'song.mp3');
+    // El 4º argumento es el id de biblioteca: sin él, loadSong deja
+    // _currentGhSongId en null y finishGame no puede asociar el run a una
+    // canción, así que la partida de sesión se pierde.
+    await loadSong(item.entry.chartText, audioBytes, item.entry.audioName || 'song.mp3', item.entry.id);
     const effectiveDiff = pickClosestGHDiff(song.charts, playSession.difficultyKey);
     if (!effectiveDiff) {
       console.warn('Sin diff compatible para', item.entry.title);
@@ -2239,7 +2316,7 @@ function updateResultsForSession(lastResult) {
     summaryEl.className = 'session-summary';
     summaryEl.innerHTML = `
       <div style="font-family:var(--font-display);color:var(--gh-accent);font-size:1.1em;margin-bottom:8px">
-        🏁 Sesión completa · ${playSession.queue.length} canciones
+        🏁 Sesión completa · ${playSession.queue.length} ${playSession.queue.length === 1 ? 'canción' : 'canciones'}
       </div>
       ${breakdownHtml}
       ${summary}
@@ -2729,7 +2806,12 @@ const _GH_DIFF_LABELS_ES = {
   HardSingle:   'Difícil',
   ExpertSingle: 'Experto'
 };
-function ghDiffLabel(key) { return _GH_DIFF_LABELS_ES[key] || key; }
+// La clave se busca sin distinguir mayúsculas, igual que `diffLabel` del motor
+// de baile en core.js.
+function ghDiffLabel(key) {
+  const k = Object.keys(_GH_DIFF_LABELS_ES).find(x => x.toLowerCase() === String(key).toLowerCase());
+  return k ? _GH_DIFF_LABELS_ES[k] : key;
+}
 
 // Caché de notas por dificultad por chart-id. Se rellena en refreshLibraryList
 // para evitar parsear el chartText cada vez que cambia el dropdown.
@@ -2782,11 +2864,14 @@ function renderSongInfo() {
   const el = document.getElementById('songInfo');
   el.style.display = '';
   const dur = song.audioBuffer.duration;
-  // Conteo de notas POR dificultad — coincide con `runtimeNotes.length` y por
-  // tanto con el HUD del motor durante la partida. Sumar todas las diffs era
-  // engañoso (el usuario veía "58" pero solo jugaba una diff con menos notas)
-  // y los acordes ya están agrupados por tick en `parseChart`, así que estos
-  // números son las notas-jugables reales, no líneas crudas del .chart.
+  // Conteo de notas POR dificultad — el número de notas del chart. Es el mismo
+  // que ve la usuaria antes de tocar, así que puede ser MAYOR que el total del
+  // HUD durante la partida: el motor descarta las notas de los primeros
+  // NOTE_DELAY_SEC segundos (cuenta atrás), que no son jugables.
+  // Sumar todas las diffs era engañoso (el usuario veía "58" pero solo jugaba
+  // una diff con menos notas) y los acordes ya están agrupados por tick en
+  // `parseChart`, así que estos números son las notas-jugables reales, no
+  // líneas crudas del .chart.
   const diffBreakdown = Object.entries(song.charts)
     .map(([k, arr]) => `${ghDiffLabel(k)} ${arr.length}`)
     .join(' · ');
@@ -2801,7 +2886,10 @@ function renderSongInfo() {
   // canción — siempre muestra Easy/Medium/Hard/Expert (config global). Si
   // la canción no tiene la dificultad pedida, pickClosestGHDiff resuelve.
 }
-function escHtml(s) { return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// `String(...)` es obligatorio: si el valor no es texto, `(s||'').replace`
+// reventaba con "replace is not a function" y el render de la biblioteca
+// entero se caía, dejando las partituras sin poder borrar desde la interfaz.
+function escHtml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // Helper local — gh-play.html es self-contained (NO carga `core.js`), así que
 // el `audioFlagBadge` global de SM (`stepmania-web/js/core.js:19`) no está
 // disponible aquí. Sin esta copia local, las dos `lib-row` HTML que llaman al
@@ -2867,6 +2955,19 @@ document.getElementById('speedSlider').addEventListener('input', e => {
 // Solo soporta ZIPs sin compresión (método "store"). Los ZIPs generados por
 // gh-autostepper.html son store-only así que esto basta para nuestra suite.
 function parseZipStore(bytes) {
+  // Límites de recursos. El ZIP lo elige la usuaria, así que el bucle no puede
+  // hacer un trabajo ilimitado. Sin estos topes, un ZIP pequeño con miles de
+  // entradas apuntando todas al mismo bloque hacía que el CRC se calculara
+  // miles de veces sobre el mismo bloque (1 GB hasheados por un fichero de
+  // 466 KB) y dejaba la pestaña congelada. El tope de trabajo es proporcional
+  // al tamaño del fichero, así que un ZIP legítimo entra de sobra.
+  // Los mismos valores están en los otros dos lectores de ZIP del proyecto
+  // (zip.js → readZip y gh-backup.js → ghReadZip). Si se tocan, se tocan los
+  // tres: los tres tienen que rechazar lo mismo.
+  const ZIP_MAX_ENTRIES = 20000;
+  const ZIP_MAX_HASH_RATIO = 8;
+  const ZIP_MIN_HASH_BUDGET = 4 * 1024 * 1024;
+
   // Find End of Central Directory record (signature 0x06054b50) by scanning
   // backwards from the end of the file.
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -2878,12 +2979,33 @@ function parseZipStore(bytes) {
   const numEntries = view.getUint16(eocdPos + 10, true);
   const cdSize     = view.getUint32(eocdPos + 12, true);
   const cdOffset   = view.getUint32(eocdPos + 16, true);
+  // Tope de entradas: el EOCD declara un uint16 (hasta 65.535) y un ZIP
+  // legítimo usa un fichero por canción más el metadata, así que 20.000
+  // entradas dejan margen de sobra para cualquier biblioteca real.
+  if (numEntries > ZIP_MAX_ENTRIES) {
+    throw new Error('ZIP corrupto: el fichero declara demasiadas entradas.');
+  }
+  // El directorio central declarado tiene que caber en el archivo. Sin esta
+  // comprobación, un cdOffset manipulado sacaba al DataView de rango y el
+  // error interno ("Offset is outside the bounds of the DataView") salía en un
+  // alert en vez de un mensaje entendible.
+  if (cdOffset > bytes.length || cdSize > bytes.length || cdOffset + cdSize > bytes.length) {
+    throw new Error('ZIP corrupto: el directorio central declarado no cabe en el archivo.');
+  }
+  // Presupuesto de trabajo para la verificación del CRC: el total verificado
+  // no puede multiplicarse sin límite.
+  let hashBudget = Math.max(ZIP_MIN_HASH_BUDGET, bytes.length * ZIP_MAX_HASH_RATIO);
+  // El CRC de una misma región se calcula una sola vez.
+  const crcCache = new Map();
   const dec = new TextDecoder('utf-8');
   const entries = [];
   let p = cdOffset;
   for (let i = 0; i < numEntries; i++) {
-    if (view.getUint32(p, true) !== 0x02014b50) throw new Error('ZIP inválido: entrada Central Directory');
+    if (p + 46 > bytes.length || view.getUint32(p, true) !== 0x02014b50) {
+      throw new Error('ZIP corrupto: entrada CD inválida');
+    }
     const method = view.getUint16(p + 10, true);
+    const crc = view.getUint32(p + 16, true);
     const compSize = view.getUint32(p + 20, true);
     const uncompSize = view.getUint32(p + 24, true);
     const nameLen = view.getUint16(p + 28, true);
@@ -2892,13 +3014,46 @@ function parseZipStore(bytes) {
     const localOffset = view.getUint32(p + 42, true);
     const name = dec.decode(bytes.subarray(p + 46, p + 46 + nameLen));
     p += 46 + nameLen + extraLen + commentLen;
-    if (method !== 0) throw new Error(`Entrada "${name}" usa compresión (método ${method}); solo se soporta store`);
+    // El mensaje NO incluye el nombre de la entrada: viene del archivo que
+    // eligió la usuaria y este error acaba en un alert.
+    if (method !== 0) throw new Error(`ZIP: una entrada usa compresión no soportada (método ${method}). Sincro solo lee ZIP sin compresión.`);
+    // En modo store el tamaño comprimido y el real coinciden. Si no, el ZIP
+    // está manipulado.
+    if (compSize !== uncompSize) throw new Error('ZIP corrupto: el tamaño declarado de una entrada no cuadra.');
+    // La cabecera local tiene sus propios campos de longitud variables.
+    if (localOffset + 30 > bytes.length) {
+      throw new Error('ZIP corrupto: una entrada apunta fuera del archivo.');
+    }
     // Lee local file header para saber dónde empiezan los datos
     if (view.getUint32(localOffset, true) !== 0x04034b50) throw new Error('ZIP inválido: local header');
     const lhNameLen = view.getUint16(localOffset + 26, true);
     const lhExtraLen = view.getUint16(localOffset + 28, true);
     const dataOffset = localOffset + 30 + lhNameLen + lhExtraLen;
+    // Los datos declarados tienen que caber en el archivo. Sin esto, un
+    // tamaño inflado metía el directorio central dentro del "audio" de la
+    // canción.
+    if (dataOffset + compSize > bytes.length) {
+      throw new Error('ZIP corrupto: una entrada declara más datos de los que contiene el archivo.');
+    }
+    // El trabajo de verificación se paga con el presupuesto: sin este tope,
+    // miles de entradas apuntando al mismo bloque multiplican el CRC.
+    if (compSize > hashBudget) {
+      throw new Error('ZIP corrupto: el contenido declarado supera lo que el tamaño del fichero permite verificar.');
+    }
+    hashBudget -= compSize;
     const data = bytes.subarray(dataOffset, dataOffset + compSize);
+    // Verificación del CRC: lo que se lee tiene que ser lo que se escribió.
+    // `_ghCrc32` viene de gh-backup.js, que esta página carga antes que este
+    // script. El CRC de una región repetida se calcula una vez y se reutiliza.
+    const cacheKey = localOffset + ':' + compSize;
+    let actualCrc = crcCache.get(cacheKey);
+    if (actualCrc === undefined) {
+      actualCrc = _ghCrc32(data);
+      crcCache.set(cacheKey, actualCrc);
+    }
+    if (actualCrc !== crc) {
+      throw new Error('ZIP corrupto: el contenido de una entrada no coincide con su checksum.');
+    }
     entries.push({ name, data, size: uncompSize });
   }
   return entries;
@@ -3046,12 +3201,37 @@ function readGamepad() {
   for (let i = 0; i < gp.axes.length; i++) lastAxisValue[i] = gp.axes[i];
 }
 
+// ---- Trampa de foco (copia de core.js) -------------------------------------
+// gh-play.html es self-contained y NO carga `stepmania-web/js/core.js`, así que
+// lleva aquí una copia idéntica de `trapTabKey`. Si tocas una copia, toca la
+// otra: las dos tienen que quedar alineadas.
+function trapTabKey(e, container) {
+  if (!e || e.key !== 'Tab' || !container) return;
+  const focusables = Array.from(
+    container.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+  ).filter(el => el.offsetParent !== null && !el.disabled);
+  if (!focusables.length) { e.preventDefault(); return; }
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  const active = document.activeElement;
+  if (!container.contains(active)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+    return;
+  }
+  if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+}
+
 // ---- Keyboard fallback (1-5 frets, Space strum) ----
 const keysHeld = { Digit1:false, Digit2:false, Digit3:false, Digit4:false, Digit5:false };
 let kbStrumQueued = false;
 window.addEventListener('keydown', e => {
   if (!game) return;
   if (e.code === 'Escape') { togglePause(); return; }
+  // Con el menú de pausa abierto el foco queda atrapado dentro del overlay,
+  // para que no se escape al topbar del shell (donde ESC dejaría de llegar).
+  if (isPaused) { trapTabKey(e, document.getElementById('pauseOverlay')); return; }
   if (keysHeld.hasOwnProperty(e.code)) keysHeld[e.code] = true;
   if (e.code === 'Space') { kbStrumQueued = true; e.preventDefault(); }
 });
@@ -3126,17 +3306,26 @@ async function startGame(diffOverride) {
     sustainBroken: false  // se soltaron los frets durante el sustain → no más puntos
   }));
 
+  // Notas de la cuenta atrás. El reloj de juego ES la posición del audio, así
+  // que la cuenta atrás ocupa los primeros NOTE_DELAY_SEC segundos de música y
+  // la partida ya está corriendo cuando suena el primer clic. Las notas que
+  // caen dentro de esa ventana no son jugables y no cuentan en los
+  // resultados, así que se descartan. La primera nota jugable no puede ser un
+  // HOPO de una nota eliminada.
+  const playableNotes = runtimeNotes.filter(n => n.time >= NOTE_DELAY_SEC);
+  if (playableNotes.length > 0) playableNotes[0].isHopo = false;
+
   // Último instante con "actividad" del chart de la dificultad activa:
   // usamos sustainEnd (incluye sustain de la última nota). Lo emplea tick()
   // para fadear el audio cuando el WAV se extiende más allá de la última
   // nota — mismo patrón que SM (game.js) para outros largos.
   let lastNoteSec = 0;
-  for (const n of runtimeNotes) {
+  for (const n of playableNotes) {
     if (n.sustainEnd > lastNoteSec) lastNoteSec = n.sustainEnd;
   }
 
   game = {
-    notes: runtimeNotes,
+    notes: playableNotes,
     diff,
     speed,
     score: 0,
@@ -3172,7 +3361,7 @@ async function startGame(diffOverride) {
   for (const id of GH_SETUP_SCREENS) document.getElementById(id).classList.add('hidden');
   document.getElementById('game-screen').classList.add('active');
   document.body.classList.add('playing');
-  document.getElementById('hudTotal').textContent = runtimeNotes.length;
+  document.getElementById('hudTotal').textContent = playableNotes.length;
   document.getElementById('hudHit').textContent = '0';
   document.getElementById('hudScore').textContent = '0';
   document.getElementById('hudCombo').textContent = '0';
@@ -3213,10 +3402,12 @@ async function startGame(diffOverride) {
   // audio + 3s extra sin notas = 8s perceptuales hasta jugar.
   const audioRealStartAt = ctx.currentTime;
   game.audioSource.start(audioRealStartAt);
-  // game.audioStartTime es el cero del RELOJ DE JUEGO (no del audio). El audio
-  // real arranca NOTE_DELAY_SEC antes — pause/resume usa esa relación para
-  // calcular dónde seekear en el buffer al reanudar.
-  game.audioStartTime = audioRealStartAt + NOTE_DELAY_SEC;
+  // game.audioStartTime es el cero del RELOJ DE JUEGO y coincide con el
+  // arranque real del audio: el reloj ES la posición del audio. Antes se
+  // desplazaba NOTE_DELAY_SEC hacia delante, con lo que una nota del segundo
+  // t se juzgaba cuando la música iba por t+5 y las notas de los últimos 5 s
+  // no se juzgaban nunca.
+  game.audioStartTime = audioRealStartAt;
   // Cuando el AudioBufferSourceNode termina (audio agotado), cerrar la partida
   // con 500 ms de cola para que el último frame de notas siga visible. Antes:
   // el juego solo terminaba si lastNote.sustainEnd+1.0 había pasado Y todas
@@ -3250,11 +3441,12 @@ function attachAudioEndedHandler(src) {
 // La música arranca YA al pulsar Iniciar y el chart "comienza"
 // NOTE_DELAY_SEC después: la primera nota llega al receptor 5s tras
 // arrancar el audio. Durante esos 5s el render() del canvas pinta un
-// countdown sobrio (5→1) en el centro del highway — ver "if (t < 0)" en
-// render(). No hay overlay HTML grande encima (decisión consciente: el
-// countdown integrado en la pista es menos invasivo y no deja "1
-// residual" si la animación CSS no se oculta a tiempo). El reloj de
-// juego (gameClock) = audioRealTime − NOTE_DELAY_SEC.
+// countdown sobrio (5→1) en el centro del highway — ver "if (t <
+// NOTE_DELAY_SEC)" en render(). No hay overlay HTML grande encima (decisión
+// consciente: el countdown integrado en la pista es menos invasivo y no deja
+// "1 residual" si la animación CSS no se oculta a tiempo). El reloj de juego
+// (gameClock) ES la posición del audio: `t = ctx.currentTime -
+// game.audioStartTime` vale 0 en el primer sample del WAV.
 const NOTE_DELAY_SEC = 5.0;
 
 function tick() {
@@ -3314,7 +3506,7 @@ function tick() {
   // src.onended también dispara finishGame con 500 ms de cola, pero este
   // guard cubre los casos en que onended no llega (p. ej. AudioContext
   // suspendido por la pestaña en background, restart manual del audio).
-  const audioElapsed = t + NOTE_DELAY_SEC;
+  const audioElapsed = t;
   if (song && song.audioBuffer && audioElapsed > song.audioBuffer.duration + 1) {
     finishGame();
     return;
@@ -3325,10 +3517,16 @@ function tick() {
   // "todas judged" siguiente: aquí no exigimos que la usuaria haya tocado
   // todas las notas — si se saltó alguna o falló y ya no hay nada más que
   // jugar, igual cerramos. GRACE_AFTER_LAST_NOTE_SEC = 5 s es lo aceptado.
-  if (!game.fadingOut && game.audioGain && song && song.audioBuffer) {
+  // Guard game.lastNoteSec: si el chart no tiene ninguna nota jugable (todas
+  // caen dentro de la cuenta atrás), lastNoteSec vale 0 y el fundido se
+  // desactiva, de modo que la canción suena hasta el final y la partida cierra
+  // sola con el guard de duración (o con src.onended). Simétrico al motor de
+  // baile (game.js:981), donde el mismo filtro evita cortar la pista antes de
+  // tiempo.
+  if (!game.fadingOut && game.audioGain && game.lastNoteSec && song && song.audioBuffer) {
     const GRACE_AFTER_LAST_NOTE_SEC = 5;
     const FADE_SEC = 1.2;
-    const margin = song.audioBuffer.duration - (game.lastNoteSec + NOTE_DELAY_SEC);
+    const margin = song.audioBuffer.duration - game.lastNoteSec;
     if (margin > GRACE_AFTER_LAST_NOTE_SEC + FADE_SEC
         && t > game.lastNoteSec + GRACE_AFTER_LAST_NOTE_SEC) {
       game.fadingOut = true;
@@ -3388,14 +3586,14 @@ function togglePause() {
     game.audioSource.buffer = song.audioBuffer;
     game._wire = _wireAudio(game.audioSource, ctx);
     game.audioGain = game._wire.gain;
-    // El audio arranca NOTE_DELAY_SEC ANTES que el reloj de juego (game.audio
-    // StartTime es el cero del gameClock, no del audio). Para reanudar:
+    // El reloj de juego coincide con el arranque del audio (game.audioStartTime
+    // es el instante en que empieza el WAV). Para reanudar:
     //   - audioRealOffset = dónde está la canción ahora en segundos absolutos
     //   - si ≥ 0 → el audio debería estar sonando → seekear a ese punto
     //   - si < 0 → todavía estamos antes del audio (pausa pre-arranque) →
     //     programar el start en el futuro para que arranque en el momento
     //     correcto cuando se reanude el flujo.
-    const audioRealOffset = (ctx.currentTime - game.audioStartTime) + NOTE_DELAY_SEC;
+    const audioRealOffset = ctx.currentTime - game.audioStartTime;
     if (audioRealOffset >= 0) {
       game.audioSource.start(0, audioRealOffset);
     } else {
@@ -3435,8 +3633,8 @@ function restartSong() {
   isPaused = false;
   document.getElementById('pauseOverlay').classList.remove('show');
   // Relanzar con la misma diff. `startGame` recrea audioSource, countdown
-  // (pintado en canvas vía render() cuando t<0), rAF loop, etc. — todo
-  // desde cero como si la usuaria pulsara Iniciar.
+  // (pintado en canvas vía render() cuando t < NOTE_DELAY_SEC), rAF loop,
+  // etc. — todo desde cero como si la usuaria pulsara Iniciar.
   startGame(diff);
 }
 
@@ -4095,15 +4293,15 @@ function render(t) {
     }
   }
 
-  // Countdown sobrio dentro del highway: cuando t < 0 (durante los
-  // NOTE_DELAY_SEC=5s previos a que la primera nota llegue al receptor)
-  // pinta un número monocromo en el centro del canvas. Este es el ÚNICO
-  // countdown del juego — sin overlay HTML grande encima, sin beep, sin
+  // Countdown sobrio dentro del highway: cuando t < NOTE_DELAY_SEC (durante
+  // los primeros 5 s de música, antes de que la primera nota llegue al
+  // receptor) pinta un número monocromo en el centro del canvas. Este es el
+  // ÚNICO countdown del juego — sin overlay HTML grande encima, sin beep, sin
   // animación scale-pop. Decisión consciente de la usuaria: prefiere
   // countdown discreto integrado en la pista a un overlay aparatoso que
   // tape la escena.
-  if (t < 0) {
-    const sec = Math.ceil(-t);
+  if (t < NOTE_DELAY_SEC) {
+    const sec = Math.max(1, Math.ceil(NOTE_DELAY_SEC - t));
     ctx2d.fillStyle = 'rgba(255,255,255,0.92)';
     ctx2d.font = `bold ${canvasH * 0.18}px ${getComputedStyle(document.body).getPropertyValue('--font-display') || 'sans-serif'}`;
     ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';
@@ -4111,17 +4309,15 @@ function render(t) {
   }
 
   // Progress bar — réplica del estilo de DDR (game.js:1490-1497): 4 px en
-  // y=0, fondo translúcido y degradado rosa→morado→azul. La barra debe
-  // medir el AUDIO real (0..duration), no el reloj de juego. `t` arranca
-  // en -NOTE_DELAY_SEC=-5s (countdown) y al fin natural del audio queda en
-  // duration-5, así que sin compensar la barra solo llega a 91-97% según
-  // largo. Sumamos NOTE_DELAY_SEC para que `audio elapsed` = 0 en el
-  // primer frame del countdown y = duration cuando suena el último sample.
+  // y=0, fondo translúcido y degradado rosa→morado→azul. La barra mide el
+  // AUDIO real (0..duration). El reloj de juego ES la posición del audio, así
+  // que `t` va de 0 (primer sample) a duration (último sample) y no hace
+  // falta compensar nada.
   // El topbar del shell está oculto por body.playing, así que la franja
   // superior del canvas está libre.
   const songDur = (song && song.audioBuffer) ? song.audioBuffer.duration : 0;
   if (songDur > 0) {
-    const pct = Math.min(1, Math.max(0, (t + NOTE_DELAY_SEC) / songDur));
+    const pct = Math.min(1, Math.max(0, t / songDur));
     ctx2d.fillStyle = 'rgba(255,255,255,0.1)';
     ctx2d.fillRect(0, 0, canvasW, 4);
     const grad = ctx2d.createLinearGradient(0, 0, canvasW, 0);
@@ -4254,9 +4450,9 @@ async function finishGame() {
     <div class="results-header">
       <div class="results-grade ${gradeClass}">${grade}</div>
       <div class="results-summary">
-        <div class="cell"><div class="lbl">Score</div><div class="val" style="color:var(--fret-yellow)">${Math.round(game.score).toLocaleString()}</div></div>
-        <div class="cell"><div class="lbl">Accuracy</div><div class="val">${accuracy.toFixed(2)}%</div></div>
-        <div class="cell"><div class="lbl">Max Combo</div><div class="val" style="color:var(--color-success)">${game.maxCombo}</div></div>
+        <div class="cell"><div class="lbl">Puntos</div><div class="val" style="color:var(--fret-yellow)">${Math.round(game.score).toLocaleString()}</div></div>
+        <div class="cell"><div class="lbl">Precisión</div><div class="val">${accuracy.toFixed(2)}%</div></div>
+        <div class="cell"><div class="lbl">Combo máximo</div><div class="val" style="color:var(--color-success)">${game.maxCombo}</div></div>
       </div>
     </div>
     <div class="results-judgments">${judgmentRows}</div>
@@ -4367,8 +4563,8 @@ async function renderGhRankingPanel(container, songId, chartKey, justSavedId, pl
       <li class="ranking-row ${cls}">
         <span class="rank-num">#${i + 1}</span>
         <span class="rank-name">${escHtml(r.playerName || 'Anónimo')}</span>
-        <span class="rank-grade g-${(r.grade || '').toLowerCase()}">${escHtml(r.grade || '—')}</span>
-        <span class="rank-score">${(r.score || 0).toLocaleString()}</span>
+        <span class="rank-grade g-${escHtml((r.grade || '').toLowerCase())}">${escHtml(r.grade || '—')}</span>
+        <span class="rank-score">${escHtml(String((r.score || 0).toLocaleString()))}</span>
       </li>`;
   }).join('');
 
@@ -4383,8 +4579,8 @@ async function renderGhRankingPanel(container, songId, chartKey, justSavedId, pl
     return `
       <li class="ranking-row ${isJust}">
         <span class="rank-date">${escHtml(date)}</span>
-        <span class="rank-grade g-${(r.grade || '').toLowerCase()}">${escHtml(r.grade || '—')}</span>
-        <span class="rank-score">${(r.score || 0).toLocaleString()}</span>
+        <span class="rank-grade g-${escHtml((r.grade || '').toLowerCase())}">${escHtml(r.grade || '—')}</span>
+        <span class="rank-score">${escHtml(String((r.score || 0).toLocaleString()))}</span>
         ${deltaSpan}
       </li>`;
   }).join('');
@@ -4693,11 +4889,11 @@ function renderManageListFromCache() {
   }
 
   // Filtros de texto (AND entre ambos; vacío = cualquiera).
-  const qTitle  = (document.getElementById('ghManageSearchTitle')?.value || '').toLowerCase().trim();
-  const qArtist = (document.getElementById('ghManageSearchArtist')?.value || '').toLowerCase().trim();
+  const qTitle  = normalizeSearchText(document.getElementById('ghManageSearchTitle')?.value);
+  const qArtist = normalizeSearchText(document.getElementById('ghManageSearchArtist')?.value);
   const entries = allEntries.filter(e =>
-    (!qTitle  || (e.title  || '').toLowerCase().includes(qTitle)) &&
-    (!qArtist || (e.artist || '').toLowerCase().includes(qArtist))
+    (!qTitle  || normalizeSearchText(e.title).includes(qTitle)) &&
+    (!qArtist || normalizeSearchText(e.artist).includes(qArtist))
   );
 
   _visibleManageIds = entries.map(e => e.id);
@@ -4707,7 +4903,8 @@ function renderManageListFromCache() {
   }
 
   if (!entries.length) {
-    el.innerHTML = storageBar + `<p style="color:var(--gris-500);text-align:center;padding:24px">Sin resultados para los filtros actuales. <button class="icon-btn" onclick="clearGhManageSearch()" style="margin-left:6px">Limpiar filtros</button></p>`;
+    el.innerHTML = storageBar + `<div role="status" style="padding:24px;text-align:center;color:var(--gris-400)">No hay partituras que coincidan con los filtros.</div>`
+      + `<p style="text-align:center;padding:0 24px 24px"><button class="icon-btn" onclick="clearGhManageSearch()">Limpiar filtros</button></p>`;
     updateManageBar();
     return;
   }
@@ -4732,8 +4929,8 @@ function renderManageListFromCache() {
       championHtml = `<div class="lib-row-champion-col" title="${escHtml(tip)}">
         👑 <strong>${escHtml(champ.playerName || 'Anónimo')}</strong>
         <span class="champ-sep">·</span><span class="champ-diff">${escHtml(ghDiffLabel(champ.chartKey))}</span>
-        <span class="champ-sep">·</span><span class="champ-grade g-${(champ.grade || '').toLowerCase()}">${escHtml(champ.grade || '')}</span>
-        <span class="champ-score">${(champ.score || 0).toLocaleString()}</span>
+        <span class="champ-sep">·</span><span class="champ-grade g-${escHtml((champ.grade || '').toLowerCase())}">${escHtml(champ.grade || '')}</span>
+        <span class="champ-score">${escHtml(String((champ.score || 0).toLocaleString()))}</span>
       </div>`;
     } else {
       championHtml = `<div class="lib-row-champion-col empty">— Sin partidas</div>`;
@@ -4746,7 +4943,7 @@ function renderManageListFromCache() {
         aria-label="Marcar ${escHtml(e.title || 'chart')} para eliminar">
       <div style="flex:1;min-width:0">
         <div style="color:#fff;font-weight:600">${escHtml(e.title || 'Sin título')}${audioFlagBadge(e.audioFlags)}</div>
-        <div style="color:var(--gris-400);font-size:0.85em">${escHtml(e.artist || 'Unknown')} · ${e.bpm ? e.bpm.toFixed(1) + ' BPM' : ''} · ${dur} · ${e.totalNotes || 0} notas</div>
+        <div style="color:var(--gris-400);font-size:0.85em">${escHtml(displayArtist(e.artist))} · ${e.bpm ? e.bpm.toFixed(1) + ' BPM' : ''} · ${dur} · ${e.totalNotes || 0} notas</div>
       </div>
       ${championHtml}
       <div style="display:flex;gap:6px">
@@ -4829,11 +5026,12 @@ async function bulkDeleteFromManage() {
   const ids = [...selectedManageIds];
   if (ids.length === 0) return;
   const msg = ids.length === 1
-    ? '¿Eliminar 1 chart de la biblioteca?'
-    : `¿Eliminar ${ids.length} charts de la biblioteca? Esta acción no se puede deshacer.`;
+    ? '¿Eliminar 1 partitura de la biblioteca? También se borrarán sus puntuaciones. Esta acción no se puede deshacer.'
+    : `¿Eliminar ${ids.length} partituras de la biblioteca? También se borrarán sus puntuaciones. Esta acción no se puede deshacer.`;
   if (!confirm(msg)) return;
   for (const id of ids) {
     await window.GHLibrary.delete(id);
+    await dbRunsClearForSongByGame(id, 'gh');
     selectedGHIds.delete(id); // sincroniza con la lista de Tocar
   }
   selectedManageIds.clear();
@@ -4843,9 +5041,13 @@ async function bulkDeleteFromManage() {
 
 // Borrado individual (botón 🗑 de cada fila).
 async function deleteFromManage(id) {
-  if (!confirm('¿Eliminar esta partitura de la biblioteca?')) return;
+  const entry = _ghManageCache.find(e => e.id === id);
+  const title = entry ? (normalizeImportedText(entry.title) || 'Sin título') : 'esta partitura';
+  const msg = `¿Eliminar «${title}» de la biblioteca? También se borrarán sus puntuaciones. Esta acción no se puede deshacer.`;
+  if (!confirm(msg)) return;
   cancelGHAudioPreview();
   await window.GHLibrary.delete(id);
+  await dbRunsClearForSongByGame(id, 'gh');
   selectedGHIds.delete(id);
   selectedManageIds.delete(id);
   refreshManageList();
@@ -4903,8 +5105,8 @@ async function openGhSongScoresModal(songId) {
       <li class="ranking-row">
         <span class="rank-num">#${i + 1}</span>
         <span class="rank-name">${escHtml(r.playerName || 'Anónimo')}</span>
-        <span class="rank-grade g-${(r.grade || '').toLowerCase()}">${escHtml(r.grade || '—')}</span>
-        <span class="rank-score">${(r.score || 0).toLocaleString()}</span>
+        <span class="rank-grade g-${escHtml((r.grade || '').toLowerCase())}">${escHtml(r.grade || '—')}</span>
+        <span class="rank-score">${escHtml(String((r.score || 0).toLocaleString()))}</span>
       </li>`).join('');
     return `
       <details class="scores-modal-chart" open>
@@ -4922,7 +5124,7 @@ async function openGhSongScoresModal(songId) {
     <div class="scores-modal-inner">
       <button class="scores-modal-close" aria-label="Cerrar">×</button>
       <h2>${escHtml(entry.title || 'Sin título')}</h2>
-      <p class="scores-modal-sub">${escHtml(entry.artist || 'Unknown')} · ${runs.length} partida${runs.length === 1 ? '' : 's'} en total</p>
+      <p class="scores-modal-sub">${escHtml(displayArtist(entry.artist))} · ${runs.length} partida${runs.length === 1 ? '' : 's'} en total</p>
       <div class="scores-modal-section">
         ${sections || '<p class="muted">Sin puntuaciones todavía.</p>'}
       </div>
@@ -4938,10 +5140,12 @@ async function openGhSongScoresModal(songId) {
   overlay.querySelector('.scores-close-btn').addEventListener('click', close);
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
   overlay.querySelector('.scores-clear-btn').addEventListener('click', async () => {
-    if (!confirm(`¿Borrar TODAS las puntuaciones de "${entry.title}"? Esto no se puede deshacer.`)) return;
-    // Como dbRunsClearForSong borra TODOS los runs con este songId (no
-    // discrimina gameType), iteramos y borramos solo los de GH.
-    for (const r of runs) await dbRunDelete(r.id);
+    const title = normalizeImportedText(entry.title) || 'Sin título';
+    if (!confirm(`¿Borrar TODAS las puntuaciones de "${title}"? Esto no se puede deshacer.`)) return;
+    // Filtra por gameType: los stores `songs` y `gh-songs` son autoincrement
+    // independientes, así que la canción de baile con el mismo songId comparte
+    // numeración con esta partitura y sus partidas caerían también.
+    await dbRunsClearForSongByGame(songId, 'gh');
     close();
   });
 }

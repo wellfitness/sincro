@@ -18,7 +18,13 @@
 // Aviso: NO interceptamos requests POST ni con header Range (audio range
 // requests del motor son delicados — los dejamos pasar a network).
 
-const CACHE_VERSION = 'sincro-v93';
+// Bump 2026-11-15 (Bloque A): el precache cambia (se añade
+// /stepmania-web/js/zip.js) y cambian backup.js, gh-backup.js, scores.js,
+// game.js, library.js, song-select.js, gh-play.html, rankings.html y
+// stepmania-play.html. Sin este bump, las usuarias con el SW viejo siguen
+// sirviendo el JS viejo desde caché y ninguna de las correcciones de este
+// bloque (en especial las de seguridad) llega al navegador.
+const CACHE_VERSION = 'sincro-v94';
 const PRECACHE      = `${CACHE_VERSION}-shell`;
 const RUNTIME       = `${CACHE_VERSION}-runtime`;
 
@@ -50,6 +56,7 @@ const PRECACHE_URLS = [
   '/stepmania-web/js/audio-metadata.js',
   '/stepmania-web/js/radar.js',
   '/stepmania-web/js/library.js',
+  '/stepmania-web/js/zip.js',
   '/stepmania-web/js/backup.js',
   '/stepmania-web/js/song-select.js',
   '/stepmania-web/js/pad-test.js',
