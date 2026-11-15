@@ -1667,7 +1667,7 @@ function refreshCalibStatus() {
   if (!guitarMapping) {
     el.innerHTML = '<div class="calib-banner error">' +
       '<strong>⚠ Sin calibración.</strong> Tu guitarra no está calibrada todavía. ' +
-      'Ve a <a href="test-pad.html" style="color:var(--gh-accent)">Probar hardware → Guitarra → Calibrar</a> ' +
+      'Ve a <a href="test-pad.html" style="color:var(--gh-accent)">Comprobar el equipo → Guitarra → Calibrar</a> ' +
       'antes de tocar. Mientras tanto puedes jugar con teclado: trastes <strong>1-5</strong>, strum <strong>Espacio</strong>.' +
       '</div>';
     return;
@@ -1810,7 +1810,7 @@ function renderGhLibraryFromCache() {
         aria-label="Marcar ${escHtml(e.title || 'partitura')}">
       <div style="flex:1;min-width:0">
         <div style="color:#fff;font-weight:600">${escHtml(e.title || 'Sin título')}${audioFlagBadge(e.audioFlags)}</div>
-        <div style="color:var(--gris-400);font-size:0.85em">${escHtml(e.artist || 'Unknown')} · ${e.bpm ? e.bpm.toFixed(1) + ' BPM' : ''} · ${dur} · ${e.totalNotes || 0} notas</div>
+        <div style="color:var(--gris-400);font-size:0.85em">${escHtml(displayArtist(e.artist))} · ${e.bpm ? e.bpm.toFixed(1) + ' BPM' : ''} · ${dur} · ${e.totalNotes || 0} notas</div>
       </div>
       ${championHtml}
       <div style="display:flex;gap:6px">
@@ -2017,8 +2017,15 @@ async function playFromLibrary(id) {
   }
 }
 async function deleteFromLibrary(id) {
-  if (!confirm('¿Eliminar esta partitura de la biblioteca? El ZIP descargado no se ve afectado.')) return;
+  const entry = _ghLibraryCache.find(e => e.id === id);
+  // El título viene de datos guardados (o de un backup importado). Se pasa por
+  // `normalizeImportedText` para que un salto de línea o un carácter de control
+  // no parta el diálogo de confirmación en dos líneas.
+  const title = entry ? (normalizeImportedText(entry.title) || 'Sin título') : 'esta partitura';
+  const msg = `¿Eliminar «${title}» de la biblioteca? También se borrarán sus puntuaciones. Esta acción no se puede deshacer. El ZIP descargado no se ve afectado.`;
+  if (!confirm(msg)) return;
   await window.GHLibrary.delete(id);
+  await dbRunsClearForSongByGame(id, 'gh');
   selectedGHIds.delete(id);
   refreshLibraryList();
 }
@@ -2309,7 +2316,7 @@ function updateResultsForSession(lastResult) {
     summaryEl.className = 'session-summary';
     summaryEl.innerHTML = `
       <div style="font-family:var(--font-display);color:var(--gh-accent);font-size:1.1em;margin-bottom:8px">
-        🏁 Sesión completa · ${playSession.queue.length} canciones
+        🏁 Sesión completa · ${playSession.queue.length} ${playSession.queue.length === 1 ? 'canción' : 'canciones'}
       </div>
       ${breakdownHtml}
       ${summary}
@@ -2799,7 +2806,12 @@ const _GH_DIFF_LABELS_ES = {
   HardSingle:   'Difícil',
   ExpertSingle: 'Experto'
 };
-function ghDiffLabel(key) { return _GH_DIFF_LABELS_ES[key] || key; }
+// La clave se busca sin distinguir mayúsculas, igual que `diffLabel` del motor
+// de baile en core.js.
+function ghDiffLabel(key) {
+  const k = Object.keys(_GH_DIFF_LABELS_ES).find(x => x.toLowerCase() === String(key).toLowerCase());
+  return k ? _GH_DIFF_LABELS_ES[k] : key;
+}
 
 // Caché de notas por dificultad por chart-id. Se rellena en refreshLibraryList
 // para evitar parsear el chartText cada vez que cambia el dropdown.
@@ -4438,9 +4450,9 @@ async function finishGame() {
     <div class="results-header">
       <div class="results-grade ${gradeClass}">${grade}</div>
       <div class="results-summary">
-        <div class="cell"><div class="lbl">Score</div><div class="val" style="color:var(--fret-yellow)">${Math.round(game.score).toLocaleString()}</div></div>
-        <div class="cell"><div class="lbl">Accuracy</div><div class="val">${accuracy.toFixed(2)}%</div></div>
-        <div class="cell"><div class="lbl">Max Combo</div><div class="val" style="color:var(--color-success)">${game.maxCombo}</div></div>
+        <div class="cell"><div class="lbl">Puntos</div><div class="val" style="color:var(--fret-yellow)">${Math.round(game.score).toLocaleString()}</div></div>
+        <div class="cell"><div class="lbl">Precisión</div><div class="val">${accuracy.toFixed(2)}%</div></div>
+        <div class="cell"><div class="lbl">Combo máximo</div><div class="val" style="color:var(--color-success)">${game.maxCombo}</div></div>
       </div>
     </div>
     <div class="results-judgments">${judgmentRows}</div>
@@ -4931,7 +4943,7 @@ function renderManageListFromCache() {
         aria-label="Marcar ${escHtml(e.title || 'chart')} para eliminar">
       <div style="flex:1;min-width:0">
         <div style="color:#fff;font-weight:600">${escHtml(e.title || 'Sin título')}${audioFlagBadge(e.audioFlags)}</div>
-        <div style="color:var(--gris-400);font-size:0.85em">${escHtml(e.artist || 'Unknown')} · ${e.bpm ? e.bpm.toFixed(1) + ' BPM' : ''} · ${dur} · ${e.totalNotes || 0} notas</div>
+        <div style="color:var(--gris-400);font-size:0.85em">${escHtml(displayArtist(e.artist))} · ${e.bpm ? e.bpm.toFixed(1) + ' BPM' : ''} · ${dur} · ${e.totalNotes || 0} notas</div>
       </div>
       ${championHtml}
       <div style="display:flex;gap:6px">
@@ -5014,11 +5026,12 @@ async function bulkDeleteFromManage() {
   const ids = [...selectedManageIds];
   if (ids.length === 0) return;
   const msg = ids.length === 1
-    ? '¿Eliminar 1 chart de la biblioteca?'
-    : `¿Eliminar ${ids.length} charts de la biblioteca? Esta acción no se puede deshacer.`;
+    ? '¿Eliminar 1 partitura de la biblioteca? También se borrarán sus puntuaciones. Esta acción no se puede deshacer.'
+    : `¿Eliminar ${ids.length} partituras de la biblioteca? También se borrarán sus puntuaciones. Esta acción no se puede deshacer.`;
   if (!confirm(msg)) return;
   for (const id of ids) {
     await window.GHLibrary.delete(id);
+    await dbRunsClearForSongByGame(id, 'gh');
     selectedGHIds.delete(id); // sincroniza con la lista de Tocar
   }
   selectedManageIds.clear();
@@ -5028,9 +5041,13 @@ async function bulkDeleteFromManage() {
 
 // Borrado individual (botón 🗑 de cada fila).
 async function deleteFromManage(id) {
-  if (!confirm('¿Eliminar esta partitura de la biblioteca?')) return;
+  const entry = _ghManageCache.find(e => e.id === id);
+  const title = entry ? (normalizeImportedText(entry.title) || 'Sin título') : 'esta partitura';
+  const msg = `¿Eliminar «${title}» de la biblioteca? También se borrarán sus puntuaciones. Esta acción no se puede deshacer.`;
+  if (!confirm(msg)) return;
   cancelGHAudioPreview();
   await window.GHLibrary.delete(id);
+  await dbRunsClearForSongByGame(id, 'gh');
   selectedGHIds.delete(id);
   selectedManageIds.delete(id);
   refreshManageList();
@@ -5107,7 +5124,7 @@ async function openGhSongScoresModal(songId) {
     <div class="scores-modal-inner">
       <button class="scores-modal-close" aria-label="Cerrar">×</button>
       <h2>${escHtml(entry.title || 'Sin título')}</h2>
-      <p class="scores-modal-sub">${escHtml(entry.artist || 'Unknown')} · ${runs.length} partida${runs.length === 1 ? '' : 's'} en total</p>
+      <p class="scores-modal-sub">${escHtml(displayArtist(entry.artist))} · ${runs.length} partida${runs.length === 1 ? '' : 's'} en total</p>
       <div class="scores-modal-section">
         ${sections || '<p class="muted">Sin puntuaciones todavía.</p>'}
       </div>
@@ -5123,10 +5140,12 @@ async function openGhSongScoresModal(songId) {
   overlay.querySelector('.scores-close-btn').addEventListener('click', close);
   overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
   overlay.querySelector('.scores-clear-btn').addEventListener('click', async () => {
-    if (!confirm(`¿Borrar TODAS las puntuaciones de "${entry.title}"? Esto no se puede deshacer.`)) return;
-    // Como dbRunsClearForSong borra TODOS los runs con este songId (no
-    // discrimina gameType), iteramos y borramos solo los de GH.
-    for (const r of runs) await dbRunDelete(r.id);
+    const title = normalizeImportedText(entry.title) || 'Sin título';
+    if (!confirm(`¿Borrar TODAS las puntuaciones de "${title}"? Esto no se puede deshacer.`)) return;
+    // Filtra por gameType: los stores `songs` y `gh-songs` son autoincrement
+    // independientes, así que la canción de baile con el mismo songId comparte
+    // numeración con esta partitura y sus partidas caerían también.
+    await dbRunsClearForSongByGame(songId, 'gh');
     close();
   });
 }

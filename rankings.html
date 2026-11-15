@@ -262,7 +262,7 @@ async function loadRankings(gameType) {
     }).join('');
 
     const songLabel = s.title || 'Sin título';
-    const artist = s.artist || 'Unknown';
+    const artist = displayArtist(s.artist);
 
     return `
       <details class="song-rank-card">

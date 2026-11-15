@@ -53,7 +53,12 @@ const _DIFF_LABELS_ES = {
   Challenge: 'Experto',
   Edit:      'Edición'
 };
-function diffLabel(key) { return _DIFF_LABELS_ES[key] || key; }
+// La clave se busca sin distinguir mayúsculas: «medium» y «Medium» son la
+// misma dificultad y antes el singular salía en inglés («¡Nuevo #1 en medium!»).
+function diffLabel(key) {
+  const k = Object.keys(_DIFF_LABELS_ES).find(x => x.toLowerCase() === String(key).toLowerCase());
+  return k ? _DIFF_LABELS_ES[k] : key;
+}
 
 // ----- Audio context (shared) -----------------------------------------------
 // `ensureAudioCtx` es síncrono y devuelve el contexto inmediatamente para

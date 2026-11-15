@@ -4,10 +4,14 @@
 //
 // IndexedDB queda fuera de cobertura por diseño: probar IndexedDB en Node
 // requiere fake-indexeddb y eso es testear el navegador, no nuestra lógica.
+// La única excepción es `dbRunsClearForSongByGame`, que borra datos de la
+// usuaria y por eso sí lleva arnés: monta un IndexedDB mínimo en memoria
+// (más abajo) para comprobar que borrar una canción NO se lleva por delante
+// las puntuaciones del otro juego.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pkg from '../stepmania-web/js/scores.js';
-const { chartIdOf, sanitizePlayerName, normalizeSearchText, normalizeImportedText, normalizeImportedGrade, sanitizeImportedSettings, rankRuns, bestRunPerPlayer } = pkg;
+const { chartIdOf, sanitizePlayerName, normalizeSearchText, normalizeImportedText, normalizeImportedGrade, sanitizeImportedSettings, rankRuns, bestRunPerPlayer, displayArtist, dbRunsClearForSongByGame } = pkg;
 
 describe('chartIdOf', () => {
   it('produce string compuesto songId:chartKey', () => {
@@ -323,5 +327,133 @@ describe('sanitizeImportedSettings — coerción numérica y rango', () => {
     const out = sanitizeImportedSettings({ scrollSpeed: Infinity, globalOffset: NaN });
     expect(out.scrollSpeed).toBeUndefined();
     expect(out.globalOffset).toBeUndefined();
+  });
+});
+
+// El artista vacío se guardaba como la marca 'Unknown' (library.js la usa para
+// saber qué canciones reanalizar). Al pintar, esa marca y el guion largo
+// llegaban a la pantalla como texto en inglés o como un guion suelto.
+describe('displayArtist', () => {
+  it('traduce la marca Unknown y los vacíos a Artista desconocido', () => {
+    expect(displayArtist('Unknown')).toBe('Artista desconocido');
+    expect(displayArtist('')).toBe('Artista desconocido');
+    expect(displayArtist(null)).toBe('Artista desconocido');
+  });
+
+  it('devuelve el artista tal cual cuando existe', () => {
+    expect(displayArtist('Rosalía')).toBe('Rosalía');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// IndexedDB mínimo en memoria para `dbRunsClearForSongByGame`.
+//
+// Se implementa solo lo que scores.js usa: `open` (con onupgradeneeded y
+// onsuccess), `transaction`, `objectStore`, `index().getAll` y `delete`. Los
+// stores `songs` y `gh-songs` se crean vacíos porque `_scoresOpenDB` los
+// declara en la migración pero esta función no los toca.
+//
+// Sin este arnés, borrar una canción de baile se llevaría por delante las
+// puntuaciones de guitarra con el mismo songId. Los stores `songs` y
+// `gh-songs` son autoincrement independientes, así que la numeración coincide
+// a menudo.
+// ---------------------------------------------------------------------------
+function installFakeIndexedDB(seedRuns) {
+  const runs = seedRuns.map(r => ({ ...r }));
+
+  const runStore = {
+    createIndex() { return runStore; },
+    index(name) {
+      return {
+        getAll(key) {
+          const req = {};
+          setTimeout(() => {
+            req.result = name === 'chartId'
+              ? runs.filter(r => r.chartId === key)
+              : runs.filter(r => r.songId === key);
+            if (req.onsuccess) req.onsuccess({ target: { result: req.result } });
+          }, 0);
+          return req;
+        }
+      };
+    },
+    delete(id) {
+      const req = {};
+      setTimeout(() => {
+        const i = runs.findIndex(r => r.id === id);
+        if (i >= 0) runs.splice(i, 1);
+        if (req.onsuccess) req.onsuccess({ target: { result: undefined } });
+      }, 0);
+      return req;
+    }
+  };
+
+  const db = {
+    objectStoreNames: { contains: n => n === 'runs' },
+    createObjectStore: () => runStore,
+    deleteObjectStore: () => {},
+    transaction: () => ({ objectStore: () => runStore })
+  };
+
+  const fake = {
+    open() {
+      const req = { onsuccess: null, onerror: null, onupgradeneeded: null };
+      // Los handlers se asignan justo después de la llamada a open(), así que
+      // los eventos no pueden dispararse de forma síncrona.
+      setTimeout(() => {
+        if (req.onupgradeneeded) {
+          req.onupgradeneeded({ target: { result: db }, oldVersion: 4, newVersion: 4 });
+        }
+        if (req.onsuccess) req.onsuccess({ target: { result: db } });
+      }, 0);
+      return req;
+    }
+  };
+
+  const prevIndexedDB = globalThis.indexedDB;
+  globalThis.indexedDB = fake;
+
+  return {
+    getRuns: () => runs.map(r => ({ ...r })),
+    restore: () => {
+      if (prevIndexedDB === undefined) delete globalThis.indexedDB;
+      else globalThis.indexedDB = prevIndexedDB;
+    }
+  };
+}
+
+describe('dbRunsClearForSongByGame', () => {
+  // songId 1 y 2 existen en los dos juegos con la misma numeración.
+  // El run id 3 no tiene gameType (formato pre-GH) y cuenta como 'sm'.
+  const SEED = [
+    { id: 1, songId: 1, gameType: 'sm', playerName: 'Ana' },
+    { id: 2, songId: 1, gameType: 'gh', playerName: 'Ana' },
+    { id: 3, songId: 1, playerName: 'Leo' },
+    { id: 4, songId: 2, gameType: 'sm', playerName: 'Ana' },
+    { id: 5, songId: 2, gameType: 'gh', playerName: 'Ana' },
+    { id: 6, songId: 3, gameType: 'sm', playerName: 'Ana' }
+  ];
+  let fake;
+
+  beforeAll(() => { fake = installFakeIndexedDB(SEED); });
+  afterAll(() => { fake.restore(); });
+
+  const remainingIds = () => fake.getRuns().map(r => r.id).sort((a, b) => a - b);
+
+  it('borra solo las puntuaciones de baile y deja las de guitarra', async () => {
+    await dbRunsClearForSongByGame(1, 'sm');
+    // Se van la id 1 (sm) y la id 3 (sin gameType, que cuenta como sm).
+    // La id 2 (gh) sigue ahí: es la partitura de guitarra con el mismo id.
+    expect(remainingIds()).toEqual([2, 4, 5, 6]);
+  });
+
+  it('borra solo las puntuaciones de guitarra y deja las de baile', async () => {
+    await dbRunsClearForSongByGame(2, 'gh');
+    expect(remainingIds()).toEqual([2, 4, 6]);
+  });
+
+  it('no toca las puntuaciones de otra canción', async () => {
+    await dbRunsClearForSongByGame(3, 'sm');
+    expect(remainingIds()).toEqual([2, 4]);
   });
 });

@@ -109,6 +109,15 @@ async function dbRunsClearForSong(songId) {
   const runs = await dbRunsForSong(songId);
   await Promise.all(runs.map(r => dbRunDelete(r.id)));
 }
+// Borra SOLO las puntuaciones de un juego para una canción. Los stores `songs`
+// (SM) y `gh-songs` (GH) son autoincrement independientes, así que la misma
+// canción puede tener id 1 en los dos juegos: borrar por songId a secas
+// (dbRunsClearForSong) se llevaba por delante las puntuaciones del otro juego.
+// Por eso se filtra por gameType antes de borrar.
+async function dbRunsClearForSongByGame(songId, gameType) {
+  const runs = filterRunsByGame(await dbRunsForSong(songId), gameType);
+  await Promise.all(runs.map(r => dbRunDelete(r.id)));
+}
 
 // ----- Helpers puros (testeables sin IndexedDB) -----------------------------
 function chartIdOf(songId, chartKey) { return songId + ':' + chartKey; }
@@ -141,6 +150,17 @@ function normalizeSearchText(s) {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
+}
+
+// El artista ausente se guarda en la biblioteca con la marca 'Unknown' (esa
+// marca es la que library.js usa para saber qué canciones reanalizar) y a
+// veces se pintaba como un guion suelto. Al pintar, todo eso se traduce al
+// mismo texto en español. El valor GUARDADO no se toca, solo la presentación.
+const UNKNOWN_ARTIST_MARK = 'Unknown';
+function displayArtist(a) {
+  const s = String(a == null ? '' : a).trim();
+  if (s === '' || s === UNKNOWN_ARTIST_MARK) return 'Artista desconocido';
+  return s;
 }
 
 // Normaliza un texto libre que viene de un fichero elegido por la usuaria
@@ -276,9 +296,9 @@ async function importRunsJson(file) {
   const text = await file.text();
   let payload;
   try { payload = JSON.parse(text); }
-  catch (e) { throw new Error('JSON inválido: ' + e.message); }
+  catch (e) { throw new Error('El archivo no es un JSON válido.'); }
   if (!payload || payload.type !== 'sincro-runs' || !Array.isArray(payload.runs)) {
-    throw new Error('Formato no reconocido (se esperaba { type: "sincro-runs", runs: [...] })');
+    throw new Error('Este archivo no es una copia de puntuaciones de Sincro.');
   }
   // Verificamos qué songIds existen en la DB local (tanto SM `songs` como GH
   // `gh-songs`). Si un run apunta a un songId ausente, lo descartamos — sin
@@ -342,16 +362,22 @@ async function importRunsJson(file) {
 // ----- Doble export CJS para tests (Vitest) ---------------------------------
 // Solo helpers puros — las funciones de IndexedDB/localStorage no son testeables
 // en Node sin mocks pesados. Mismo patrón que parser.js y difficulty-tiers.js.
+// Excepción: `dbRunsClearForSongByGame` sí se exporta. Es la única función que
+// toca IndexedDB que necesita arnés, porque el fallo que previene (borrar las
+// puntuaciones del otro juego) pierde datos de la usuaria y la prueba monta un
+// IndexedDB mínimo en memoria para comprobar exactamente eso.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     chartIdOf,
     sanitizePlayerName,
     normalizeSearchText,
+    displayArtist,
     normalizeImportedText,
     normalizeImportedGrade,
     sanitizeImportedSettings,
     rankRuns,
     bestRunPerPlayer,
-    filterRunsByGame
+    filterRunsByGame,
+    dbRunsClearForSongByGame
   };
 }

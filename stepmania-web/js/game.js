@@ -1672,9 +1672,9 @@ async function endGame() {
     <div class="results-header">
       <div class="results-grade ${gradeClass}">${grade}</div>
       <div class="results-summary">
-        <div class="cell"><div class="lbl">Score</div><div class="val" style="color:#ffbe0b">${gameState.score.toLocaleString()}</div></div>
-        <div class="cell"><div class="lbl">Accuracy</div><div class="val">${accuracy.toFixed(2)}%</div></div>
-        <div class="cell"><div class="lbl">Max Combo</div><div class="val" style="color:#00ff64">${gameState.maxCombo}</div></div>
+        <div class="cell"><div class="lbl">Puntos</div><div class="val" style="color:#ffbe0b">${gameState.score.toLocaleString()}</div></div>
+        <div class="cell"><div class="lbl">Precisión</div><div class="val">${accuracy.toFixed(2)}%</div></div>
+        <div class="cell"><div class="lbl">Combo máximo</div><div class="val" style="color:#00ff64">${gameState.maxCombo}</div></div>
       </div>
     </div>
     <div class="results-judgments">${judgmentRows}</div>

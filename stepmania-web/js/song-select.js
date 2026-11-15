@@ -75,7 +75,7 @@ async function refreshSongs() {
   refreshMatCalibStatus();
   const songs = await dbAll();
   _allSongsCache = songs;
-  document.getElementById('songsSubtitle').textContent = `${songs.length} canciones en tu librería`;
+  document.getElementById('songsSubtitle').textContent = `${songs.length} ${songs.length === 1 ? 'canción' : 'canciones'} en tu biblioteca`;
   // Attach best run a cada canción para el filtro de grade. Una sola query
   // de runs y agrupamos en memoria — evita N+1 transacciones a IndexedDB.
   // Filtramos por gameType='sm' porque la DB se comparte con GH y los songIds
@@ -204,7 +204,7 @@ function renderSongList() {
         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSong(${s.id})}"
         onfocus="updateRadarPanel(${s.id})">
         <div style="font-weight:700">${escapeHtml(s.title)}${audioFlagBadge(s.audioFlags)}</div>
-        <div style="color:var(--gris-400);font-size:0.82em">${escapeHtml(s.artist||'—')} · ${(s.charts || []).length} dif.</div></div>
+        <div style="color:var(--gris-400);font-size:0.82em">${escapeHtml(displayArtist(s.artist))} · ${(s.charts || []).length} dif.</div></div>
       <div onclick="selectSong(${s.id})">${Number.isFinite(+s.bpm) ? Math.round(+s.bpm) : '?'}</div>
       <div onclick="selectSong(${s.id})">${formatTime(s.duration)}</div>
       <div onclick="selectSong(${s.id})">${leaderHtml}</div>
@@ -279,7 +279,7 @@ function playCurrentSongWithGlobalConfig() {
 async function renderDiffScreen() {
   if (!selectedSong) { goto('songs'); return; }
   document.getElementById('diffTitle').textContent = selectedSong.title;
-  document.getElementById('diffSubtitle').textContent = (selectedSong.artist||'—') + ' · BPM ' + selectedSong.bpm.toFixed(0);
+  document.getElementById('diffSubtitle').textContent = displayArtist(selectedSong.artist) + ' · BPM ' + selectedSong.bpm.toFixed(0);
   renderTagChips();
   // Solo render informativo de los charts disponibles — ya no son clickables
   // para elegir dificultad (eso se hace arriba en songs-screen).
@@ -1179,7 +1179,7 @@ function updateResultsForSession(lastResult) {
     resultsContent.insertAdjacentHTML('afterbegin',
       `<div class="session-summary">
         <div style="font-family:var(--font-display);color:var(--turquesa-400);font-size:1.1em;margin-bottom:8px">
-          🏁 Sesión completa · ${playSession.songs.length} canciones
+          🏁 Sesión completa · ${playSession.songs.length} ${playSession.songs.length === 1 ? 'canción' : 'canciones'}
         </div>
         ${breakdownHtml}
         ${summary}

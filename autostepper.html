@@ -1674,11 +1674,17 @@ async function analyzeOne(q) {
   let onsetTimesSec = peakFrames.map(f => f / framesPerSec);
 
   let bpmSegments;
-  const overrideVal = parseFloat(q.bpmOverride);
-  if (!isNaN(overrideVal) && overrideVal > 0) {
+  // El BPM forzado solo se aplica entre 40 y 240. Fuera de ese rango el campo
+  // se ignora y se sigue con el BPM detectado, avisando en el registro.
+  const overrideRaw = String(q.bpmOverride == null ? '' : q.bpmOverride).trim();
+  const overrideVal = Number(overrideRaw);
+  if (overrideRaw !== '' && Number.isFinite(overrideVal) && overrideVal >= 40 && overrideVal <= 240) {
     bpmSegments = [{ timeSec: 0, bpm: overrideVal }];
     log(`  BPM forzado: ${overrideVal}`, 'warn');
   } else {
+    if (overrideRaw !== '') {
+      log('BPM forzado fuera de rango (40 a 240). Se usa el detectado.', 'warn');
+    }
     await yieldUI();
     bpmSegments = detectBPMSegments(odf, framesPerSec);
   }

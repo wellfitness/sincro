@@ -601,7 +601,7 @@
         <span class="preset-desc">Densidad alta, chords frecuentes, semicorcheas. Para canciones rápidas.</span>
       </button>
       <button class="preset-btn" type="button" data-preset="custom" role="radio" aria-checked="false">
-        <span class="preset-name">⚙️ Custom</span>
+        <span class="preset-name">⚙️ Personalizado</span>
         <span class="preset-desc">Ajusta cada parámetro a mano (avanzado).</span>
       </button>
     </div>
@@ -705,7 +705,7 @@
 
 <div class="footer-link">
   Suite Sincro · <a href="autostepper.html">Generador de coreografías (.ssc/.sm)</a> ·
-  <a href="test-pad.html">Probar hardware</a>
+  <a href="test-pad.html">Comprobar el equipo</a>
 </div>
 
 <script src="stepmania-web/js/audio-pipeline.js"></script>
@@ -991,7 +991,7 @@ function renderQueue() {
     </div>`;
   }
   html += `<div class="queue"><div class="queue-row header">
-    <div>Canción</div><div>BPM</div><div>Notas</div><div>Estado</div><div>Override BPM</div><div>Acciones</div>
+    <div>Canción</div><div>BPM</div><div>Notas</div><div>Estado</div><div>Forzar BPM</div><div>Acciones</div>
   </div>`;
   for (const q of queue) {
     const bpmText = q.result ? q.result.bpm.toFixed(1) : '--';
@@ -1013,7 +1013,7 @@ function renderQueue() {
       <div class="name">${titleArtist}${errHtml}</div>
       <div style="color:${q.result ? '#00ff64' : '#aaa'}">${bpmText}</div>
       <div>${totalNotes}</div>
-      <div class="status"><span class="badge ${q.status}">${q.status}</span></div>
+      <div class="status"><span class="badge ${q.status}">${statusLabel(q.status)}</span></div>
       <div class="bpm">
         <input type="number" placeholder="auto" min="40" max="240" step="0.1"
           value="${q.bpmOverride}" oninput="setBpmOverride(${q.id}, this.value)" title="Forzar BPM">
@@ -1046,6 +1046,11 @@ function friendlyAudioError(msg) {
     return 'No se pudo leer el audio. El archivo está vacío, dañado o en un formato que este navegador no admite.';
   }
   return m;
+}
+// Traduce el estado interno de la cola a la etiqueta que ve la usuaria. Copia
+// de la de autostepper.html (este archivo es standalone y no comparte JS).
+function statusLabel(s) {
+  return { pending: 'pendiente', working: 'analizando…', done: 'listo', error: 'error' }[s] || s;
 }
 // Traducción de claves de dificultad GH al castellano. Las claves del formato
 // .chart (EasySingle/MediumSingle/HardSingle/ExpertSingle) y los nombres
@@ -1452,10 +1457,17 @@ async function processOne(q, opts) {
   // 3. BPM variable + offset.
   // detectBPMSegments devuelve [{timeSec, bpm}]: 1 elemento = tempo constante.
   let bpmSegments;
-  if (q.bpmOverride && parseFloat(q.bpmOverride) > 0) {
-    bpmSegments = [{ timeSec: 0, bpm: parseFloat(q.bpmOverride) }];
+  // El BPM forzado solo se aplica entre 40 y 240. Fuera de ese rango el campo
+  // se ignora y se sigue con el BPM detectado, avisando en el registro.
+  const overrideRaw = String(q.bpmOverride == null ? '' : q.bpmOverride).trim();
+  const overrideVal = Number(overrideRaw);
+  if (overrideRaw !== '' && Number.isFinite(overrideVal) && overrideVal >= 40 && overrideVal <= 240) {
+    bpmSegments = [{ timeSec: 0, bpm: overrideVal }];
     log(`  BPM (override): ${bpmSegments[0].bpm.toFixed(1)}`);
   } else {
+    if (overrideRaw !== '') {
+      log('BPM forzado fuera de rango (40 a 240). Se usa el detectado.', 'warn');
+    }
     bpmSegments = detectBPMSegments(odf, framesPerSec);
     log(`  BPM: ${bpmSegments.map((s, i) => s.bpm.toFixed(1) + (i > 0 ? `@${s.timeSec.toFixed(0)}s` : '')).join(' → ')}`);
   }
