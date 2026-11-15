@@ -798,7 +798,10 @@ function onKeyDown(e) {
   // Durante pausa, ignoramos cualquier otra tecla — no se juzgan pisadas,
   // no se marcan flashes, no se actualiza keyHeld (los holds quedan
   // congelados en el estado pre-pausa hasta que el flujo se reanude).
-  if (isPaused) return;
+  // Con el menú de pausa abierto el foco queda atrapado dentro del overlay:
+  // si saliera al topbar del shell, ESC ya no llegaría al juego (el keydown
+  // se queda en el iframe y la partida queda congelada sin salida visible).
+  if (isPaused) { trapTabKey(e, document.getElementById('pauseOverlay')); return; }
   const lane = gameState.laneConfig.keyMap.indexOf(e.code);
   if (lane === -1) return;
   e.preventDefault();

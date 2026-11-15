@@ -578,6 +578,7 @@
       <input type="file" id="fileInput" accept="audio/*" multiple>
     </label>
 
+    <div id="queueNotice" role="status" aria-live="polite" hidden style="margin-top:10px;padding:10px 14px;border-radius:8px;background:rgba(245,158,11,0.12);color:#fbbf24;font-size:0.9em"></div>
     <div id="queue"></div>
   </div>
 
@@ -896,6 +897,16 @@ window.removeDuplicatesFromQueue = removeDuplicatesFromQueue;
 
 async function addFiles(files) {
   const valid = Array.from(files).filter(f => /\.(mp3|wav|ogg|m4a|flac)$/i.test(f.name));
+  // Aviso explícito de lo que se descarta: antes los archivos que no eran
+  // audio se ignoraban en silencio y la usuaria no sabía por qué no salían.
+  const rejected = files.length - valid.length;
+  showQueueNotice(
+    rejected === 1
+      ? 'Se ha ignorado 1 archivo que no es audio (MP3, WAV, OGG, M4A o FLAC).'
+      : rejected > 1
+        ? `Se han ignorado ${rejected} archivos que no son audio (MP3, WAV, OGG, M4A o FLAC).`
+        : ''
+  );
   if (!valid.length) return;
   // Aplicar tope antes del parseo de metadatos para no leer 1MB de cada
   // fichero que vamos a rechazar. El "+ ya en cola" se suma porque addFiles
@@ -995,8 +1006,11 @@ function renderQueue() {
     const titleArtist = q.artist
       ? `<strong>${escHtml(q.title)}</strong>${dupBadge}<div style="font-size:0.85em;color:#aaa">${escHtml(q.artist)}</div>`
       : `<strong>${escHtml(q.title)}</strong>${dupBadge}`;
+    const errHtml = (q.status === 'error' && q.error)
+      ? `<div role="alert" style="color:var(--color-error);font-size:0.8em;margin-top:4px">${escHtml(friendlyAudioError(q.error))}</div>`
+      : '';
     html += `<div class="queue-row" data-id="${q.id}">
-      <div class="name">${titleArtist}</div>
+      <div class="name">${titleArtist}${errHtml}</div>
       <div style="color:${q.result ? '#00ff64' : '#aaa'}">${bpmText}</div>
       <div>${totalNotes}</div>
       <div class="status"><span class="badge ${q.status}">${q.status}</span></div>
@@ -1015,6 +1029,24 @@ function renderQueue() {
   el.innerHTML = html;
 }
 function escHtml(s) { return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// Aviso bajo la zona de carga: informa de los archivos descartados. Con texto
+// vacío lo oculta.
+function showQueueNotice(text) {
+  const el = document.getElementById('queueNotice');
+  if (!el) return;
+  if (!text) { el.hidden = true; el.textContent = ''; return; }
+  el.hidden = false;
+  el.textContent = text;
+}
+// Traduce el motivo técnico de un audio que no se pudo leer a un mensaje en
+// español. El resto de errores se muestran tal cual.
+function friendlyAudioError(msg) {
+  const m = String(msg || '');
+  if (/decode/i.test(m)) {
+    return 'No se pudo leer el audio. El archivo está vacío, dañado o en un formato que este navegador no admite.';
+  }
+  return m;
+}
 // Traducción de claves de dificultad GH al castellano. Las claves del formato
 // .chart (EasySingle/MediumSingle/HardSingle/ExpertSingle) y los nombres
 // internos (Easy/Medium/Hard/Expert) NO se traducen — solo se usan al

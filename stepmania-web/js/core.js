@@ -323,7 +323,38 @@ let _navToken = 0;
 function bumpNavToken() { return ++_navToken; }
 function isCurrentNav(token) { return token === _navToken; }
 function currentNavToken() { return _navToken; }
+// Elemento que abrió el cuadro de Ajustes. Se guarda al abrir y se usa al
+// cerrar para devolverle el foco a quien lo abrió.
+let _settingsOpener = null;
+
+// Trampa de foco para cuadros modales. Reúne los elementos enfocables
+// visibles y no deshabilitados del contenedor. Si el foco está fuera del
+// contenedor, o en el último con Tab, o en el primero con Mayús+Tab, lo
+// lleva al extremo contrario y cancela el comportamiento por defecto del
+// navegador, de modo que el foco nunca sale del cuadro mientras está abierto.
+// La usa el cuadro de Ajustes (esta página) y el menú de pausa del motor
+// de baile (stepmania-web/js/game.js).
+function trapTabKey(e, container) {
+  if (!e || e.key !== 'Tab' || !container) return;
+  const focusables = Array.from(
+    container.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+  ).filter(el => el.offsetParent !== null && !el.disabled);
+  if (!focusables.length) { e.preventDefault(); return; }
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  const active = document.activeElement;
+  if (!container.contains(active)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+    return;
+  }
+  if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+}
+
 function openSettings() {
+  // Guardamos quién lo abrió para devolverle el foco al cerrar.
+  _settingsOpener = document.activeElement;
   document.getElementById('settingsModal').classList.add('show');
   document.getElementById('globalOffset').value = settings.globalOffset;
   document.getElementById('globalOffsetVal').textContent = settings.globalOffset + ' ms';
@@ -345,6 +376,9 @@ function openSettings() {
   refreshSpeedModeUi();
   document.getElementById('timingWindow').value = settings.timingWindow;
   document.getElementById('timingWinVal').textContent = TIMING_WIN_LABEL[settings.timingWindow] || 'J5';
+  // El foco entra en el cuadro al abrirlo (WCAG 2.4.3). Primer control.
+  const _firstControl = document.getElementById('globalOffset');
+  if (_firstControl) _firstControl.focus();
 }
 
 // Muestra solo el slider del modo activo, oculta los otros dos. Idempotente —
@@ -359,4 +393,29 @@ function refreshSpeedModeUi() {
     if (el) el.style.display = (settings.speedMode === mode) ? '' : 'none';
   }
 }
-function closeSettings() { document.getElementById('settingsModal').classList.remove('show'); }
+function closeSettings() {
+  document.getElementById('settingsModal').classList.remove('show');
+  // Devuelve el foco a quien abrió el cuadro, si sigue en el documento.
+  if (_settingsOpener && document.contains(_settingsOpener)) {
+    try { _settingsOpener.focus(); } catch (e) {}
+  }
+}
+
+// Un único listener a nivel de módulo: ESC cierra el cuadro de Ajustes y Tab
+// queda atrapado dentro mientras está abierto. Con el cuadro cerrado no toca
+// nada, así que ESC y Tab se comportan como antes.
+document.addEventListener('keydown', e => {
+  const m = document.getElementById('settingsModal');
+  if (!m || !m.classList.contains('show')) return;
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    // El cuadro es la capa superior: consume la tecla entera. Sin
+    // stopPropagation el evento seguiría subiendo hasta el listener de window
+    // del motor de baile (game.js), que pausaría la partida además de cerrar
+    // Ajustes — dos componentes interpretando la misma tecla.
+    e.stopPropagation();
+    closeSettings();
+    return;
+  }
+  trapTabKey(e, m);
+});

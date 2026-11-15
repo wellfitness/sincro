@@ -131,6 +131,18 @@ function sanitizePlayerName(s) {
   return cleaned || 'Anónimo';
 }
 
+// Normaliza un texto para buscarlo: quita las tildes, pasa a minúsculas y
+// recorta los bordes. Así escribir "auditoria" encuentra "Auditoría" y
+// "prueba n" encuentra "Prueba ñ", que era el fallo que hacía que el
+// buscador pareciera vacío cuando la biblioteca sí tenía la canción.
+function normalizeSearchText(s) {
+  return String(s == null ? '' : s)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 // Normaliza un texto libre que viene de un fichero elegido por la usuaria
 // (título, artista, nombre de audio). Se usa al importar copias de seguridad:
 // sin esto, un `title` que fuese un objeto o un array se guardaba tal cual en
@@ -334,6 +346,7 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     chartIdOf,
     sanitizePlayerName,
+    normalizeSearchText,
     normalizeImportedText,
     normalizeImportedGrade,
     sanitizeImportedSettings,

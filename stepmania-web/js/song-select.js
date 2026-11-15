@@ -119,8 +119,8 @@ function renderSongList() {
       </div>`;
     return;
   }
-  const qTitle  = (document.getElementById('songSearchTitle')?.value || '').toLowerCase().trim();
-  const qArtist = (document.getElementById('songSearchArtist')?.value || '').toLowerCase().trim();
+  const qTitle  = normalizeSearchText(document.getElementById('songSearchTitle')?.value);
+  const qArtist = normalizeSearchText(document.getElementById('songSearchArtist')?.value);
   const sort = document.getElementById('songSort')?.value || 'addedAt-desc';
   const ratingFilter = document.getElementById('songFilterRating')?.value || '';
   const gradeFilter = document.getElementById('songFilterGrade')?.value || '';
@@ -128,8 +128,8 @@ function renderSongList() {
 
   // AND lógico entre los dos filtros — dejar uno vacío equivale a "cualquiera".
   let songs = _allSongsCache.filter(s =>
-    (!qTitle  || String(s.title  || '').toLowerCase().includes(qTitle)) &&
-    (!qArtist || String(s.artist || '').toLowerCase().includes(qArtist))
+    (!qTitle  || normalizeSearchText(s.title).includes(qTitle)) &&
+    (!qArtist || normalizeSearchText(s.artist).includes(qArtist))
   );
 
   if (tagFilter) songs = songs.filter(s => (s.tags || []).includes(tagFilter));
@@ -176,6 +176,10 @@ function renderSongList() {
       </div>
       <div>Canción</div><div>BPM</div><div>Duración</div><div>Líder</div><div></div>
     </div>`;
+  // Sin resultados: la cabecera se mantiene y las filas se sustituyen por el aviso.
+  if (!songs.length) {
+    html += `<div role="status" style="padding:24px;text-align:center;color:var(--gris-400)">No hay canciones que coincidan con los filtros.</div>`;
+  }
   for (const s of songs) {
     let leaderHtml;
     if (s._bestGrade) {
@@ -196,7 +200,9 @@ function renderSongList() {
           onchange="togglePlaylistSelection(${s.id})"
           title="Marcar para sesión continua" aria-label="Marcar ${escapeHtml(s.title)}">
       </div>
-      <div onclick="selectSong(${s.id})">
+      <div role="button" tabindex="0" onclick="selectSong(${s.id})"
+        onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectSong(${s.id})}"
+        onfocus="updateRadarPanel(${s.id})">
         <div style="font-weight:700">${escapeHtml(s.title)}${audioFlagBadge(s.audioFlags)}</div>
         <div style="color:var(--gris-400);font-size:0.82em">${escapeHtml(s.artist||'—')} · ${(s.charts || []).length} dif.</div></div>
       <div onclick="selectSong(${s.id})">${Number.isFinite(+s.bpm) ? Math.round(+s.bpm) : '?'}</div>
@@ -361,6 +367,7 @@ function bindSongsScreenConfig() {
     modsContainer.querySelectorAll('.mod-toggle').forEach(t => {
       const m = t.dataset.mod;
       t.classList.toggle('on', !!activeMods[m]);
+      t.setAttribute('aria-pressed', String(!!activeMods[m]));
       t.onclick = () => {
         activeMods[m] = !activeMods[m];
         // mirror/left/right/shuffle: una sola permutación de carriles a la vez
@@ -376,8 +383,11 @@ function bindSongsScreenConfig() {
         // Re-render visual de todos para reflejar exclusiones aplicadas
         modsContainer.querySelectorAll('.mod-toggle').forEach(other => {
           other.classList.toggle('on', !!activeMods[other.dataset.mod]);
+          other.setAttribute('aria-pressed', String(!!activeMods[other.dataset.mod]));
         });
       };
+      // Enter y Espacio activan el modificador, igual que un clic.
+      t.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t.click(); } };
     });
   }
 

@@ -98,11 +98,11 @@ function renderLibraryFromCache() {
   }
 
   // Filtros de texto (AND entre ambos campos; vacío = cualquiera).
-  const qTitle  = (document.getElementById('librarySearchTitle')?.value || '').toLowerCase().trim();
-  const qArtist = (document.getElementById('librarySearchArtist')?.value || '').toLowerCase().trim();
+  const qTitle  = normalizeSearchText(document.getElementById('librarySearchTitle')?.value);
+  const qArtist = normalizeSearchText(document.getElementById('librarySearchArtist')?.value);
   const songs = allSongs.filter(s =>
-    (!qTitle  || String(s.title  || '').toLowerCase().includes(qTitle)) &&
-    (!qArtist || String(s.artist || '').toLowerCase().includes(qArtist))
+    (!qTitle  || normalizeSearchText(s.title).includes(qTitle)) &&
+    (!qArtist || normalizeSearchText(s.artist).includes(qArtist))
   );
 
   _visibleLibraryIds = songs.map(s => s.id);
@@ -112,7 +112,8 @@ function renderLibraryFromCache() {
   }
 
   if (!songs.length) {
-    c.innerHTML = storageBar + `<p style="color:var(--gris-400);text-align:center;padding:24px">Sin resultados para los filtros actuales. <button class="icon-btn" onclick="clearLibrarySearch()" style="margin-left:6px">Limpiar filtros</button></p>`;
+    c.innerHTML = storageBar + `<div role="status" style="padding:24px;text-align:center;color:var(--gris-400)">No hay canciones que coincidan con los filtros.</div>`
+      + `<p style="text-align:center;padding:0 24px 24px"><button class="icon-btn" onclick="clearLibrarySearch()">Limpiar filtros</button></p>`;
     updateLibraryManageBar();
     return;
   }

@@ -7,7 +7,7 @@
 
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/scores.js';
-const { chartIdOf, sanitizePlayerName, normalizeImportedText, normalizeImportedGrade, sanitizeImportedSettings, rankRuns, bestRunPerPlayer } = pkg;
+const { chartIdOf, sanitizePlayerName, normalizeSearchText, normalizeImportedText, normalizeImportedGrade, sanitizeImportedSettings, rankRuns, bestRunPerPlayer } = pkg;
 
 describe('chartIdOf', () => {
   it('produce string compuesto songId:chartKey', () => {
@@ -63,6 +63,20 @@ describe('sanitizePlayerName', () => {
   it('no rompe con input no-string (number, object)', () => {
     expect(sanitizePlayerName(42)).toBe('42');
     expect(sanitizePlayerName({})).toBe('[object Obje');  // toString truncado a 12
+  });
+});
+
+describe('normalizeSearchText', () => {
+  it('quita tildes y pasa a minúsculas', () => {
+    expect(normalizeSearchText('Auditoría')).toBe('auditoria');
+    expect(normalizeSearchText('  CANCIÓN Única ')).toBe('cancion unica');
+  });
+  it('una búsqueda sin tilde encuentra un título con tilde', () => {
+    expect(normalizeSearchText('Prueba Auditoría ñ').includes(normalizeSearchText('auditoria'))).toBe(true);
+  });
+  it('null y undefined dan cadena vacía', () => {
+    expect(normalizeSearchText(null)).toBe('');
+    expect(normalizeSearchText(undefined)).toBe('');
   });
 });
 

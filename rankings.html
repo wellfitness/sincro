@@ -90,6 +90,19 @@
   .io-zone p { color: var(--gris-300); font-size: 0.9em; margin: 0 0 14px; }
   .io-zone .io-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   #ioStatus { color: var(--gris-300); font-size: 0.88em; }
+  /* Input de archivo oculto pero ENFOCABLE: el <label> que lo envuelve es el
+     control visible, así que el foco se marca en el label (focus-within).
+     Antes el input tenía display:none y no era alcanzable con Tab. */
+  .visually-hidden {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  /* styles.css trae una regla global `input[type="file"] { display: none }`
+     (para los selectores de archivo de los generadores). Esa regla tiene más
+     especificidad que `.visually-hidden` y dejaba el input sin alcanzar, así
+     que aquí se sube para que siga siendo enfocable con Tab. */
+  input[type="file"].visually-hidden { display: inline-block; }
+  label.action-btn:focus-within { outline: 2px solid var(--turquesa-400); outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -120,7 +133,7 @@
         <button class="action-btn" onclick="doExport()">⬇️ Exportar puntuaciones (.json)</button>
         <label class="action-btn secondary" style="cursor:pointer">
           ⬆️ Importar puntuaciones (.json)
-          <input type="file" id="importInput" accept="application/json,.json" style="display:none">
+          <input type="file" id="importInput" accept="application/json,.json" class="visually-hidden">
         </label>
         <span id="ioStatus"></span>
       </div>

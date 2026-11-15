@@ -150,7 +150,7 @@
   }
   .queue-row {
     display: grid;
-    grid-template-columns: 1fr 90px 120px 110px 90px 130px;
+    grid-template-columns: 1fr 90px 190px 110px 90px 130px;
     gap: 10px;
     align-items: center;
     padding: 12px 16px;
@@ -640,6 +640,7 @@
       <div class="dz-limit" aria-label="Tope de canciones por tanda">Hasta 20 canciones por tanda</div>
       <input type="file" id="fileInput" accept="audio/*" multiple>
     </label>
+    <div id="queueNotice" role="status" aria-live="polite" hidden style="margin-top:10px;padding:10px 14px;border-radius:8px;background:rgba(245,158,11,0.12);color:#fbbf24;font-size:0.9em"></div>
     <div id="queueContainer"></div>
   </div>
 
@@ -936,6 +937,16 @@ async function addFiles(files) {
   // FLAC/M4A/OGG con type="" y se descartarían silenciosamente.
   const AUDIO_RE = /\.(mp3|wav|ogg|m4a|flac)$/i;
   const valid = Array.from(files).filter(f => AUDIO_RE.test(f.name));
+  // Aviso explícito de lo que se descarta: antes los archivos que no eran
+  // audio se ignoraban en silencio y la usuaria no sabía por qué no salían.
+  const rejected = files.length - valid.length;
+  showQueueNotice(
+    rejected === 1
+      ? 'Se ha ignorado 1 archivo que no es audio (MP3, WAV, OGG, M4A o FLAC).'
+      : rejected > 1
+        ? `Se han ignorado ${rejected} archivos que no son audio (MP3, WAV, OGG, M4A o FLAC).`
+        : ''
+  );
   if (!valid.length) return;
   // Tope: aplicar ANTES de leer metadatos para no procesar 1MB de archivos
   // que vamos a rechazar. queue.length crece entre invocaciones de addFiles.
@@ -1054,6 +1065,7 @@ function renderQueue() {
       <div class="name">
         <div style="font-weight:600">${escapeHtml(q.title || q.file.name)}${dupBadge}</div>
         <div style="color:#888;font-size:0.78em">${escapeHtml(q.artist) || '<em style="opacity:0.5">sin artista</em>'} · ${(q.file.size/1024/1024).toFixed(2)} MB</div>
+        ${q.status === 'error' && q.error ? `<div role="alert" style="color:var(--color-error);font-size:0.8em;margin-top:4px">${escapeHtml(friendlyAudioError(q.error))}</div>` : ''}
       </div>
       <div class="status"><span class="badge ${q.status}">${statusLabel(q.status)}</span></div>
       <div class="bpm">
@@ -1088,6 +1100,24 @@ const _SM_DIFF_LABELS_ES = {
 };
 function diffLabel(key) { return _SM_DIFF_LABELS_ES[key] || key; }
 function escapeHtml(s) { return String(s).replace(/[<>&"']/g, c => ({ '<':'&lt;', '>':'&gt;', '&':'&amp;', '"':'&quot;', "'":'&#39;' }[c])); }
+// Aviso bajo la zona de carga: informa de los archivos descartados. Con texto
+// vacío lo oculta.
+function showQueueNotice(text) {
+  const el = document.getElementById('queueNotice');
+  if (!el) return;
+  if (!text) { el.hidden = true; el.textContent = ''; return; }
+  el.hidden = false;
+  el.textContent = text;
+}
+// Traduce el motivo técnico de un audio que no se pudo leer a un mensaje en
+// español. El resto de errores se muestran tal cual.
+function friendlyAudioError(msg) {
+  const m = String(msg || '');
+  if (/decode/i.test(m)) {
+    return 'No se pudo leer el audio. El archivo está vacío, dañado o en un formato que este navegador no admite.';
+  }
+  return m;
+}
 function setBpmOverride(id, v) {
   const q = queue.find(x => x.id === id);
   if (q) q.bpmOverride = v;
@@ -1587,7 +1617,7 @@ async function analyzeOne(q) {
   try {
     buffer = await decodeFile(q.file);
   } catch (e) {
-    q.status = 'error'; q.error = 'No se pudo decodificar';
+    q.status = 'error'; q.error = e.message || 'No se pudo decodificar';
     log(`  ✗ ${e.message}`, 'bad');
     renderQueue();
     return;

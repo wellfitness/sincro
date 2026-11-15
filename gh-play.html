@@ -1244,6 +1244,71 @@
   @media (max-width: 540px) {
     .gh-radar-panel { display: none; }
   }
+
+  /* ===== MODAL "NUEVA PARTIDA" (nombre de la jugadora) =====
+     Copia de las reglas .session-name-modal de stepmania-web/css/styles.css.
+     gh-play.html no carga styles.css, así que lleva su propia versión con el
+     acento de guitarra (--gh-accent, amarillo) en lugar del turquesa de baile.
+     Si tocas una, toca la otra: las dos copias tienen que quedar alineadas. */
+  .session-name-modal {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.78);
+    z-index: 99999;
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    animation: snmFadeIn 0.15s ease-out;
+  }
+  @keyframes snmFadeIn { from { opacity: 0 } to { opacity: 1 } }
+  .session-name-box {
+    background: linear-gradient(180deg, rgba(15,23,42,0.96), rgba(15,23,42,0.92));
+    border: 1px solid rgba(250,204,21,0.36);
+    border-radius: 16px;
+    padding: 24px 26px;
+    max-width: 480px; width: 100%;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.04);
+    animation: snmSlideIn 0.18s ease-out;
+  }
+  @keyframes snmSlideIn {
+    from { transform: translateY(8px); opacity: 0 }
+    to   { transform: translateY(0);   opacity: 1 }
+  }
+  .session-name-box h3 {
+    margin: 0 0 8px;
+    font-family: var(--font-display);
+    color: var(--gh-accent);
+    font-size: 1.3em;
+  }
+  .session-name-box .snm-sub {
+    margin: 0 0 16px;
+    color: var(--gris-300);
+    font-size: 0.92em;
+    line-height: 1.5;
+  }
+  .session-name-box .snm-input {
+    width: 100%;
+    padding: 12px 14px;
+    background: rgba(0,0,0,0.45);
+    border: 1px solid rgba(250,204,21,0.30);
+    border-radius: 10px;
+    color: #fff;
+    font-size: 1.05em;
+    font-family: inherit;
+    box-sizing: border-box;
+    transition: border-color 0.18s, box-shadow 0.18s;
+  }
+  .session-name-box .snm-input:focus {
+    outline: none;
+    border-color: var(--gh-accent);
+    box-shadow: 0 0 0 3px rgba(250,204,21,0.22);
+  }
+  .session-name-box .snm-input::placeholder { color: var(--gris-500); }
+  .session-name-box .snm-actions {
+    display: flex; gap: 10px; justify-content: flex-end;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
 </style>
 </head>
 <body>
@@ -1691,11 +1756,11 @@ function renderGhLibraryFromCache() {
   }
 
   // Filtros de texto (AND entre ambos; vacío = cualquiera).
-  const qTitle  = (document.getElementById('ghLibrarySearchTitle')?.value || '').toLowerCase().trim();
-  const qArtist = (document.getElementById('ghLibrarySearchArtist')?.value || '').toLowerCase().trim();
+  const qTitle  = normalizeSearchText(document.getElementById('ghLibrarySearchTitle')?.value);
+  const qArtist = normalizeSearchText(document.getElementById('ghLibrarySearchArtist')?.value);
   const entries = allEntries.filter(e =>
-    (!qTitle  || String(e.title  || '').toLowerCase().includes(qTitle)) &&
-    (!qArtist || String(e.artist || '').toLowerCase().includes(qArtist))
+    (!qTitle  || normalizeSearchText(e.title).includes(qTitle)) &&
+    (!qArtist || normalizeSearchText(e.artist).includes(qArtist))
   );
 
   _visibleGHIds = entries.map(e => e.id);
@@ -1705,7 +1770,8 @@ function renderGhLibraryFromCache() {
   }
 
   if (!entries.length) {
-    el.innerHTML = `<p style="color:var(--gris-500);text-align:center;padding:24px">Sin resultados para los filtros actuales. <button class="icon-btn" onclick="clearGhLibrarySearch()" style="margin-left:6px">Limpiar filtros</button></p>`;
+    el.innerHTML = `<div role="status" style="padding:24px;text-align:center;color:var(--gris-400)">No hay partituras que coincidan con los filtros.</div>`
+      + `<p style="text-align:center;padding:0 24px 24px"><button class="icon-btn" onclick="clearGhLibrarySearch()">Limpiar filtros</button></p>`;
     updatePlaylistBar();
     return;
   }
@@ -3123,12 +3189,37 @@ function readGamepad() {
   for (let i = 0; i < gp.axes.length; i++) lastAxisValue[i] = gp.axes[i];
 }
 
+// ---- Trampa de foco (copia de core.js) -------------------------------------
+// gh-play.html es self-contained y NO carga `stepmania-web/js/core.js`, así que
+// lleva aquí una copia idéntica de `trapTabKey`. Si tocas una copia, toca la
+// otra: las dos tienen que quedar alineadas.
+function trapTabKey(e, container) {
+  if (!e || e.key !== 'Tab' || !container) return;
+  const focusables = Array.from(
+    container.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+  ).filter(el => el.offsetParent !== null && !el.disabled);
+  if (!focusables.length) { e.preventDefault(); return; }
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  const active = document.activeElement;
+  if (!container.contains(active)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+    return;
+  }
+  if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+}
+
 // ---- Keyboard fallback (1-5 frets, Space strum) ----
 const keysHeld = { Digit1:false, Digit2:false, Digit3:false, Digit4:false, Digit5:false };
 let kbStrumQueued = false;
 window.addEventListener('keydown', e => {
   if (!game) return;
   if (e.code === 'Escape') { togglePause(); return; }
+  // Con el menú de pausa abierto el foco queda atrapado dentro del overlay,
+  // para que no se escape al topbar del shell (donde ESC dejaría de llegar).
+  if (isPaused) { trapTabKey(e, document.getElementById('pauseOverlay')); return; }
   if (keysHeld.hasOwnProperty(e.code)) keysHeld[e.code] = true;
   if (e.code === 'Space') { kbStrumQueued = true; e.preventDefault(); }
 });
@@ -4786,11 +4877,11 @@ function renderManageListFromCache() {
   }
 
   // Filtros de texto (AND entre ambos; vacío = cualquiera).
-  const qTitle  = (document.getElementById('ghManageSearchTitle')?.value || '').toLowerCase().trim();
-  const qArtist = (document.getElementById('ghManageSearchArtist')?.value || '').toLowerCase().trim();
+  const qTitle  = normalizeSearchText(document.getElementById('ghManageSearchTitle')?.value);
+  const qArtist = normalizeSearchText(document.getElementById('ghManageSearchArtist')?.value);
   const entries = allEntries.filter(e =>
-    (!qTitle  || String(e.title  || '').toLowerCase().includes(qTitle)) &&
-    (!qArtist || String(e.artist || '').toLowerCase().includes(qArtist))
+    (!qTitle  || normalizeSearchText(e.title).includes(qTitle)) &&
+    (!qArtist || normalizeSearchText(e.artist).includes(qArtist))
   );
 
   _visibleManageIds = entries.map(e => e.id);
@@ -4800,7 +4891,8 @@ function renderManageListFromCache() {
   }
 
   if (!entries.length) {
-    el.innerHTML = storageBar + `<p style="color:var(--gris-500);text-align:center;padding:24px">Sin resultados para los filtros actuales. <button class="icon-btn" onclick="clearGhManageSearch()" style="margin-left:6px">Limpiar filtros</button></p>`;
+    el.innerHTML = storageBar + `<div role="status" style="padding:24px;text-align:center;color:var(--gris-400)">No hay partituras que coincidan con los filtros.</div>`
+      + `<p style="text-align:center;padding:0 24px 24px"><button class="icon-btn" onclick="clearGhManageSearch()">Limpiar filtros</button></p>`;
     updateManageBar();
     return;
   }

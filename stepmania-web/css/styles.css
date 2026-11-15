@@ -309,6 +309,7 @@ h1 {
   gap: 18px; margin: 30px auto; max-width: 900px;
 }
 .menu-card {
+  display: block; text-decoration: none; color: inherit;
   padding: 28px 22px; background: rgba(0,0,0,0.8);
   border: 2px solid rgba(0,190,200,0.3);
   border-radius: 16px; cursor: pointer; transition: all 0.2s;
@@ -323,6 +324,10 @@ h1 {
 .menu-card .icon { font-size: 3em; margin-bottom: 10px; }
 .menu-card .title { font-family: var(--font-display); font-size: 1.2em; font-weight: 700; margin-bottom: 6px; }
 .menu-card .desc  { color: var(--gris-400); font-size: 0.85em; line-height: 1.4; }
+/* Las tarjetas del panel son <a> reales, así que el foco con teclado tiene
+   que verse (WCAG 2.4.7). Contorno propio para no depender del outline
+   por defecto del navegador. */
+.menu-card:focus-visible { outline: 3px solid var(--turquesa-400); outline-offset: 3px; }
 
 /* BUTTONS — selector sin prefijo de tag para que la misma clase funcione en
    <button>, <label>, <a> y cualquier elemento que actúe como botón. Antes
@@ -422,6 +427,11 @@ h1 {
 }
 .queue-row.selected { background: rgba(0,190,200,0.15); }
 .queue-row .name { color: #fff; word-break: break-word; }
+/* Celda de título de la fila: actúa como botón (role="button" + tabindex),
+   así que necesita contorno de foco visible al navegar con teclado. */
+.queue-row [role="button"]:focus-visible {
+  outline: 2px solid var(--turquesa-400); outline-offset: 2px; border-radius: 6px;
+}
 .queue-row .badge {
   display: inline-block; padding: 3px 8px; border-radius: 6px;
   font-size: 0.78em; font-weight: 600;
@@ -859,6 +869,8 @@ details summary:hover { color: #fff; }
   border-radius: 10px; padding: 10px 12px; cursor: pointer; user-select:none;
   transition: all 0.15s;
 }
+/* Modificadores accesibles por teclado: contorno visible al tabular. */
+.mod-toggle:focus-visible { outline: 2px solid var(--turquesa-400); outline-offset: 2px; }
 .mod-toggle.on {
   border-color: var(--turquesa-600);
   background: linear-gradient(135deg, rgba(0,190,200,0.18), rgba(234,179,8,0.12));
@@ -1513,10 +1525,12 @@ details summary:hover { color: #fff; }
 
 /* Modal de "Tu nombre para esta partida" al inicio de sesión multijugador.
    Sustituye al prompt() nativo del navegador (que en PWA standalone iOS se
-   ve feo y a veces Safari lo bloquea). Reutilizado por SM y GH — ambos
-   archivos cargan styles.css. La lógica vive en cada motor (askSessionPlayerName
-   en song-select.js para SM, copia inline en gh-play.html para GH) porque
-   no comparten JS, solo CSS. */
+   ve feo y a veces Safari lo bloquea). La lógica vive en cada motor
+   (askSessionPlayerName en song-select.js para SM, copia inline en gh-play.html
+   para GH) porque no comparten JS. gh-play.html NO carga styles.css, así que
+   lleva su propia copia de estas reglas al final de su <style>, con el acento
+   de guitarra en lugar del turquesa. Si tocas una copia, toca la otra: las dos
+   tienen que quedar alineadas. */
 .session-name-modal {
   position: fixed; inset: 0;
   background: rgba(0,0,0,0.78);
