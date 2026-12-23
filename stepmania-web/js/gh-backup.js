@@ -224,6 +224,7 @@ async function exportGHBackupZip() {
     // numérico puede coincidir entre ambos stores (autoincrement separado).
     const runs = filterRunsByGame(await dbRunsForSong(e.id), 'gh');
     meta.songs.push({
+      ...window.GhChart.normalizeTiming(e),
       title: e.title, artist: e.artist,
       bpm: e.bpm, duration: e.duration,
       audioName: e.audioName, audioPath, chartPath,
@@ -290,17 +291,15 @@ async function _ghImportAutostepperLayout(entries, setStatus) {
     setStatus('<span style="color:var(--color-error)">✗ ZIP sin metadata.json y sin notes.chart en subcarpetas — no parece un backup de Sincro GH ni un export del autostepper.</span>');
     return;
   }
-  const AUDIO_RE = /\.(mp3|ogg|oga|wav|flac|m4a|aac|opus)$/i;
   let imported = 0, skipped = 0;
   for (const chartEntry of chartEntries) {
-    const folder = chartEntry.name.slice(0, chartEntry.name.length - 'notes.chart'.length);
-    // Audio: preferimos `song.<ext>` (convención del autostepper), si no, el
-    // primer archivo de audio en la misma carpeta.
-    const audioEntry =
-      entries.find(e => /(^|\/)song\.(mp3|ogg|wav|flac|m4a)$/i.test(e.name) && e.name.startsWith(folder))
-      || entries.find(e => e.name.startsWith(folder) && AUDIO_RE.test(e.name));
+    const folder = chartEntry.name.slice(0, -'notes.chart'.length);
+    const siblings = entries.filter(e => e.name.startsWith(folder) && !e.name.slice(folder.length).includes('/'));
+    // Audio: el que elige GhChart (song.<ext> primero; si no, el mayor que no
+    // sea preview ni crowd).
+    const audioEntry = window.GhChart.pickSongAudio(siblings.map(e => ({ name: e.name, size: e.data.length, data: e.data })));
     if (!audioEntry) { skipped++; continue; }
-    const iniEntry = entries.find(e => e.name === folder + 'song.ini');
+    const iniEntry = siblings.find(e => /(^|\/)song\.ini$/i.test(e.name));
 
     const chartText = dec.decode(chartEntry.data);
     const chartMeta = window.GHLibrary.extractMeta(chartText);
@@ -316,10 +315,12 @@ async function _ghImportAutostepperLayout(entries, setStatus) {
     const mime = ext === '.wav' ? 'audio/wav'
               : ext === '.ogg' ? 'audio/ogg'
               : ext === '.flac' ? 'audio/flac'
+              : ext === '.opus' ? 'audio/ogg'
               : 'audio/mpeg';
     const audioBlob = new Blob([audioEntry.data], { type: mime });
     try {
       await window.GHLibrary.add({
+        ...window.GhChart.parseSongIni(iniEntry ? dec.decode(iniEntry.data) : ''),
         title, artist, bpm, duration: durationSec,
         chartText, audioBlob, audioName,
         diffs: chartMeta.diffs,
@@ -515,10 +516,12 @@ async function _importGHBackupZip(file, setStatus) {
       const mime = ext === '.wav' ? 'audio/wav'
                 : ext === '.ogg' ? 'audio/ogg'
                 : ext === '.flac' ? 'audio/flac'
+                : ext === '.opus' ? 'audio/ogg'
                 : 'audio/mpeg';
       const audioBlob = new Blob([audioEntry.data], { type: mime });
       const chartText = dec.decode(chartEntry.data);
       const newId = await window.GHLibrary.add({
+        ...window.GhChart.normalizeTiming(songMeta),
         // El título, el artista y el nombre del audio llegan de un fichero que
         // elige la usuaria: se normalizan a texto acotado. Sin esto, un
         // `title` que fuese un objeto se guardaba tal cual en IndexedDB y

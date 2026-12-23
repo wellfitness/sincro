@@ -1525,9 +1525,9 @@
       <span style="font-size:0.78em;color:var(--gris-500)">+ retraso · − adelanto</span>
     </div>
     <div class="form-row">
-      <label>HOPO threshold:</label>
+      <label>Umbral HOPO:</label>
       <input type="number" id="hopoThreshold" value="65" step="5">
-      <span style="font-size:0.78em;color:var(--gris-500)">CH oficial: 65 (≈1/3 beat)</span>
+      <span style="font-size:0.78em;color:var(--gris-500)">Valor habitual: 65. El song.ini de la canción manda si trae el suyo.</span>
     </div>
 
     <div class="modal-actions">
@@ -1597,6 +1597,7 @@
 <script src="stepmania-web/js/audio-metadata.js"></script>
 <script src="stepmania-web/js/radar.js"></script>
 <script src="stepmania-web/js/gh-db.js"></script>
+<script src="stepmania-web/js/gh-chart.js"></script>
 <script src="stepmania-web/js/gh-backup.js"></script>
 <script>
 // ============================================================================
@@ -1609,7 +1610,6 @@
 // ============================================================================
 
 // ---- Constantes ----
-const CHART_RESOLUTION = 192;     // ticks/quarter — debe coincidir con gh-autostepper
 
 // Timing windows (en segundos) — referencia: Clone Hero usa ~70ms para Perfect
 // y ~140ms para Good. Sincro adopta valores similares.
@@ -2005,7 +2005,7 @@ async function playFromLibrary(id) {
   if (!entry) { alert('Partitura no encontrada en biblioteca'); return; }
   try {
     const audioBytes = new Uint8Array(await entry.audioBlob.arrayBuffer());
-    await loadSong(entry.chartText, audioBytes, entry.audioName || 'song.mp3', id);
+    await loadSong(entry.chartText, audioBytes, entry.audioName || 'song.mp3', id, entry);
     document.getElementById('zipDrop')?.classList.remove('loaded');
     document.getElementById('chartDrop')?.classList.remove('loaded');
     document.getElementById('audioDrop')?.classList.remove('loaded');
@@ -2225,6 +2225,7 @@ async function startPlaylistSession() {
 
 async function loadSessionSong(idx) {
   if (!playSession || idx < 0 || idx >= playSession.queue.length) return;
+  const session = playSession;
   playSession.index = idx;
   const item = playSession.queue[idx];
   try {
@@ -2234,17 +2235,21 @@ async function loadSessionSong(idx) {
     // El 4º argumento es el id de biblioteca: sin él, loadSong deja
     // _currentGhSongId en null y finishGame no puede asociar el run a una
     // canción, así que la partida de sesión se pierde.
-    await loadSong(item.entry.chartText, audioBytes, item.entry.audioName || 'song.mp3', item.entry.id);
+    const loaded = await loadSong(item.entry.chartText, audioBytes, item.entry.audioName || 'song.mp3', item.entry.id, item.entry);
+    if (!loaded || playSession !== session) return;
     const effectiveDiff = pickClosestGHDiff(song.charts, playSession.difficultyKey);
     if (!effectiveDiff) {
       console.warn('Sin diff compatible para', item.entry.title);
+      // En la última canción no hay nada que cargar después: volver al menú.
+      if (idx + 1 >= session.queue.length) { returnToSetup(); return; }
       return loadSessionSong(idx + 1);
     }
     startGame(effectiveDiff);
   } catch (err) {
+    if (playSession !== session) return;
     console.error('Error cargando canción de sesión:', err);
     alert('Error cargando "' + (item.entry.title || 'canción') + '": ' + err.message);
-    endPlaylistSession();
+    returnToSetup();
   }
 }
 
@@ -2483,121 +2488,6 @@ function askSessionPlayerName(defaultValue = '') {
   });
 }
 
-// ============================================================================
-//                          .CHART PARSER
-// ============================================================================
-// Parsea el formato Feedback / Clone Hero. Soporta:
-//   - [Song]: metadata key=value
-//   - [SyncTrack]: 0 = TS 4 / 0 = B 120000 (BPMs en milibeats)
-//   - [Events]: ignorado por ahora (sections, lyrics)
-//   - [DifficultyName]: tick = N fret sustain (chord = múltiples líneas mismo tick)
-//
-// Para MVP soportamos solo BPM constante (la primera entrada B en SyncTrack).
-// Variable BPM queda como mejora futura — el motor de timing se puede extender
-// con un array de BPM markers y conversión tick→time por tramos.
-
-function parseChart(text) {
-  const sections = {};
-  let currentSection = null;
-  let currentBody = [];
-  const lines = text.split(/\r?\n/);
-
-  for (let raw of lines) {
-    const line = raw.trim();
-    if (!line) continue;
-    if (line.startsWith('[') && line.endsWith(']')) {
-      if (currentSection) sections[currentSection] = currentBody;
-      currentSection = line.slice(1, -1);
-      currentBody = [];
-      continue;
-    }
-    if (line === '{' || line === '}') continue;
-    if (currentSection) currentBody.push(line);
-  }
-  if (currentSection) sections[currentSection] = currentBody;
-
-  // Parse [Song]
-  const meta = {};
-  for (const line of (sections['Song'] || [])) {
-    const m = line.match(/^([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.*)$/);
-    if (!m) continue;
-    let key = m[1], val = m[2].trim();
-    if (val.startsWith('"') && val.endsWith('"')) val = val.slice(1, -1);
-    meta[key] = val;
-  }
-
-  // Parse [SyncTrack] — solo extraemos primer BPM y TS para MVP
-  let bpm = 120, timeSignature = 4;
-  for (const line of (sections['SyncTrack'] || [])) {
-    const m = line.match(/^(\d+)\s*=\s*(B|TS)\s+(\d+)/);
-    if (!m) continue;
-    if (m[2] === 'B' && parseInt(m[1]) === 0) bpm = parseInt(m[3]) / 1000;
-    if (m[2] === 'TS' && parseInt(m[1]) === 0) timeSignature = parseInt(m[3]);
-  }
-
-  // Parse cada sección de notas: [ExpertSingle], [HardSingle], etc.
-  // También soporta otras instrument modes (Bass, Drums) pero solo nos
-  // interesan las Single (guitar lead).
-  const charts = {};
-  for (const sec of Object.keys(sections)) {
-    if (!/^(Easy|Medium|Hard|Expert)Single$/.test(sec)) continue;
-    const notesByTick = new Map(); // tick → { frets: Set, sustain }
-    for (const line of sections[sec]) {
-      const m = line.match(/^(\d+)\s*=\s*N\s+(\d+)\s+(\d+)/);
-      if (!m) continue;
-      const tick = parseInt(m[1]);
-      const fret = parseInt(m[2]);
-      const sustainTicks = parseInt(m[3]);
-      // Frets 0-4 son trastes; 5/6 son flags (force HOPO/Tap); 7 es open note
-      if (fret > 7) continue;
-      if (!notesByTick.has(tick)) notesByTick.set(tick, { frets: new Set(), forceHopo: false, forceTap: false, sustain: 0 });
-      const n = notesByTick.get(tick);
-      if (fret === 5) n.forceHopo = true;
-      else if (fret === 6) n.forceTap = true;
-      else { n.frets.add(fret); n.sustain = Math.max(n.sustain, sustainTicks); }
-    }
-    // Convertir a array ordenado por tick
-    const arr = [];
-    for (const [tick, info] of notesByTick) {
-      if (info.frets.size === 0) continue; // solo flags sin notas → ignorar
-      arr.push({
-        tick,
-        frets: [...info.frets].sort((a, b) => a - b),
-        sustain: info.sustain,
-        forceHopo: info.forceHopo,
-        forceTap: info.forceTap
-      });
-    }
-    arr.sort((a, b) => a.tick - b.tick);
-
-    // Frases Star Power: S 2 <startTick> <durationTicks>
-    const spPhrases = [];
-    for (const line of sections[sec]) {
-      const s = line.match(/^(\d+)\s*=\s*S\s+2\s+(\d+)/);
-      if (!s) continue;
-      const startTick = parseInt(s[1]);
-      const endTick = startTick + parseInt(s[2]);
-      spPhrases.push({ startTick, endTick, noteCount: 0 });
-    }
-    // Precompute noteCount por frase (cuántas notas caen dentro) para
-    // calcular cuánto SP aporta cada nota al completar la frase.
-    for (const n of arr) {
-      for (const p of spPhrases) {
-        if (n.tick >= p.startTick && n.tick <= p.endTick) { p.noteCount++; break; }
-      }
-    }
-    arr.spPhrases = spPhrases;
-    charts[sec] = arr;
-  }
-
-  return { meta, bpm, timeSignature, charts };
-}
-
-// Convierte tick a tiempo (segundos) asumiendo BPM constante.
-function tickToTime(tick, bpm) {
-  return (tick / CHART_RESOLUTION) * (60 / bpm);
-}
-
 // Remapea las notas del chart maestro (5 colores) a un subconjunto reducido,
 // equivalente al patrón "dance-double + getActiveLaneConfig" del motor SM.
 // El chart .chart siempre se genera con frets [0..4]; aquí decidimos en runtime
@@ -2631,28 +2521,6 @@ function remapNotesForColorMode(notes, mode) {
   });
 }
 
-// Auto-detecta HOPOs según regla Clone Hero:
-//   - nota single (no chord) AND
-//   - distinta a la anterior (no fret en común) AND
-//   - gap de tick < hopoThreshold AND
-//   - no tiene flag forceTap (que cancelaría HOPO)
-// O si forceHopo: HOPO independiente del gap.
-function annotateHopos(notes, hopoThresholdTicks) {
-  for (let i = 0; i < notes.length; i++) {
-    const n = notes[i];
-    n.isHopo = false;
-    n.isTap = n.forceTap;
-    if (n.isTap) continue;
-    if (n.forceHopo) { n.isHopo = true; continue; }
-    if (i === 0) continue;
-    const prev = notes[i-1];
-    if (n.frets.length !== 1) continue;        // chords no son HOPO auto
-    if (prev.frets.includes(n.frets[0])) continue; // mismo fret no es HOPO
-    if (n.tick - prev.tick >= hopoThresholdTicks) continue;
-    n.isHopo = true;
-  }
-}
-
 // ============================================================================
 //                          FILE LOADING
 // ============================================================================
@@ -2667,20 +2535,16 @@ async function handleZipFile(file) {
 
   const buf = await file.arrayBuffer();
   const entries = parseZipStore(new Uint8Array(buf));
-  let chartText = null, audioBytes = null, audioFilename = null;
-  for (const e of entries) {
-    const lower = e.name.toLowerCase();
-    if (lower.endsWith('notes.chart')) {
-      chartText = new TextDecoder('utf-8').decode(e.data);
-    } else if (/\.(mp3|ogg|wav|m4a|flac)$/i.test(lower)) {
-      audioBytes = e.data;
-      audioFilename = e.name.split('/').pop();
-    }
-  }
-  if (!chartText) throw new Error('El ZIP no contiene notes.chart');
-  if (!audioBytes) throw new Error('El ZIP no contiene archivo de audio');
-
-  await loadSong(chartText, audioBytes, audioFilename);
+  const chartEntry = entries.find(e => /(^|\/)notes\.chart$/i.test(e.name));
+  if (!chartEntry) throw new Error('El ZIP no contiene notes.chart');
+  const folder = chartEntry.name.slice(0, -'notes.chart'.length);
+  const siblings = entries.filter(e => e.name.startsWith(folder) && !e.name.slice(folder.length).includes('/'));
+  const audio = window.GhChart.pickSongAudio(siblings.map(e => ({ name: e.name, size: e.data.length, data: e.data })));
+  if (!audio) throw new Error('El ZIP no contiene archivo de audio');
+  const iniEntry = siblings.find(e => /(^|\/)song\.ini$/i.test(e.name));
+  const utf8 = new TextDecoder('utf-8');
+  const timing = window.GhChart.parseSongIni(iniEntry ? utf8.decode(iniEntry.data) : '');
+  await loadSong(utf8.decode(chartEntry.data), audio.data, audio.name.split('/').pop(), null, timing);
 }
 
 async function handleChartFile(file) {
@@ -2717,15 +2581,18 @@ async function handleAudioFile(file) {
 // chart+audio drop) lo dejan en null y el run no se persiste — sin id de
 // biblioteca no hay forma de asociar el ranking a una canción concreta.
 let _currentGhSongId = null;
-async function loadSong(chartText, audioBytes, audioFilename, libraryId) {
-  _currentGhSongId = libraryId || null;
+let _ghLoadToken = 0;
+async function loadSong(chartText, audioBytes, audioFilename, libraryId, timing) {
+  const token = ++_ghLoadToken;
   try {
-    const parsed = parseChart(chartText);
+    const parsed = window.GhChart.parseChart(chartText);
+    const t = window.GhChart.normalizeTiming(timing);
     if (Object.keys(parsed.charts).length === 0) throw new Error('La partitura no tiene secciones de notas (Easy/Medium/Hard/Expert Single)');
 
     // Decode audio
     const ctx = window.AudioPipeline.ensureAudioContext();
     const audioBuffer = await ctx.decodeAudioData(audioBytes.buffer.slice(audioBytes.byteOffset, audioBytes.byteOffset + audioBytes.byteLength));
+    if (token !== _ghLoadToken) return false; // se pidió otra canción mientras tanto
 
     song = {
       meta: parsed.meta,
@@ -2734,16 +2601,25 @@ async function loadSong(chartText, audioBytes, audioFilename, libraryId) {
       charts: parsed.charts,
       audioBuffer,
       audioBytes,
-      audioFilename
+      audioFilename,
+      timing: t,
+      resolution: parsed.resolution,
+      tempoMap: window.GhChart.buildTempoMap(parsed.tempos, parsed.resolution),
+      delaySec: window.GhChart.chartDelaySec(parsed.offsetSec, t.chartDelayMs)
     };
+    _currentGhSongId = libraryId || null; // solo cuando la canción ya es esta
     renderSongInfo();
     // Si NO estamos en una sesión multi (esa tiene su propio flow controlado),
     // arrancar directo con la configuración global. Click en chart de
     // biblioteca o drop ZIP/chart+audio → toca al instante.
     if (!playSession) applyGlobalConfigAndPlay();
+    return true;
   } catch (err) {
+    if (token !== _ghLoadToken) return false;
+    if (playSession) throw err; // lo trata loadSessionSong
     alert('Error cargando: ' + err.message);
     console.error(err);
+    return false;
   }
 }
 
@@ -3090,7 +2966,15 @@ const prevAxisStrum = { down: false, up: false };
 // primer connected si nada pasa el filtro (preserva comportamiento exótico).
 const NON_CONTROLLER_PATTERN = /USB Audio|Audio Device|Headset|Headphone|Microphone|Speaker|Webcam|Camera/i;
 function pickGuitarGamepad(pads) {
-  // 1ª pasada — guitarra viable: GH PS2 vía receptor Sony-emulado tiene
+  // 1ª pasada — guitarra real: al menos 4 ejes y 5 botones. Así una alfombra
+  // de 2 ejes no le quita el sitio a la guitarra.
+  for (const p of pads) {
+    if (!p || !p.connected) continue;
+    if (NON_CONTROLLER_PATTERN.test(p.id)) continue;
+    if (p.axes.length < 4 || p.buttons.length < 5) continue;
+    return p;
+  }
+  // 2ª pasada — guitarra viable: GH PS2 vía receptor Sony-emulado tiene
   // 13 btns + 10 ejes. Mínimos suficientes para descartar alfombras (0-2 ejes)
   // y dispositivos de audio.
   for (const p of pads) {
@@ -3099,10 +2983,10 @@ function pickGuitarGamepad(pads) {
     if (p.axes.length < 2 || p.buttons.length < 5) continue;
     return p;
   }
-  // 2ª pasada — cualquier no-audio. Si la guitarra está enchufada con drivers
+  // 3ª pasada — cualquier no-audio. Si la guitarra está enchufada con drivers
   // raros que reportan menos ejes, preferimos darle eso antes que un casco USB.
   for (const p of pads) if (p && p.connected && !NON_CONTROLLER_PATTERN.test(p.id)) return p;
-  // 3ª pasada (último recurso) — primer conectado, sin filtro.
+  // 4ª pasada (último recurso) — primer conectado, sin filtro.
   for (const p of pads) if (p && p.connected) return p;
   return null;
 }
@@ -3128,6 +3012,7 @@ function normalizeWhammy(raw, rest, active) {
   return Math.max(0, Math.min(1, norm));
 }
 
+let _lastGuitar = null;
 function readGamepad() {
   // Reset edges
   inputState.strumDownEdge = false;
@@ -3139,7 +3024,11 @@ function readGamepad() {
 
   if (!guitarMapping) return;
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const lastStillThere = _lastGuitar && Array.from(pads).some(p =>
+    p && p.connected && p.index === _lastGuitar.index && p.id === _lastGuitar.id);
+  if (_lastGuitar && !lastStillThere) autoPause(PAUSE_HINT_PAD_LOST);
   const gp = pickGuitarGamepad(pads);
+  _lastGuitar = gp ? { index: gp.index, id: gp.id } : null;
   if (!gp) return;
 
   // Leer trastes (siempre buttons)
@@ -3227,13 +3116,13 @@ function trapTabKey(e, container) {
 const keysHeld = { Digit1:false, Digit2:false, Digit3:false, Digit4:false, Digit5:false };
 let kbStrumQueued = false;
 window.addEventListener('keydown', e => {
-  if (!game) return;
-  if (e.code === 'Escape') { togglePause(); return; }
-  // Con el menú de pausa abierto el foco queda atrapado dentro del overlay,
-  // para que no se escape al topbar del shell (donde ESC dejaría de llegar).
-  if (isPaused) { trapTabKey(e, document.getElementById('pauseOverlay')); return; }
+  // Los trastes se apuntan siempre, también en pausa, para que una tecla
+  // mantenida al reanudar cuente.
   if (keysHeld.hasOwnProperty(e.code)) keysHeld[e.code] = true;
-  if (e.code === 'Space') { kbStrumQueued = true; e.preventDefault(); }
+  if (!game) return;
+  if (e.code === 'Escape') { if (!e.repeat) togglePause(); return; }
+  if (isPaused) { trapTabKey(e, document.getElementById('pauseOverlay')); return; }
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) kbStrumQueued = true; }
 });
 window.addEventListener('keyup', e => {
   if (keysHeld.hasOwnProperty(e.code)) keysHeld[e.code] = false;
@@ -3285,17 +3174,21 @@ async function startGame(diffOverride) {
   // "fret distinto al anterior" depende del fret final visible).
   // Default 65 ticks = (65/192)·resolution — la fórmula canónica de Clone Hero
   // para .chart, validada en scan-chart de Geomitron (natural-hopo.ts).
-  const hopoThr = parseInt(document.getElementById('hopoThreshold').value) || 65;
-  annotateHopos(notes, hopoThr);
+  const baseTicks = parseInt(document.getElementById('hopoThreshold').value) || 65;
+  window.GhChart.annotateHopos(notes, window.GhChart.hopoThresholdTicks({
+    resolution: song.resolution, baseTicks,
+    hopoFrequency: song.timing.hopoFrequency, eighthnoteHopo: song.timing.eighthnoteHopo
+  }));
 
   // Convertir notas a representación runtime con tiempos absolutos
   const speed = parseInt(document.getElementById('speedSlider').value);
   const offsetMs = parseInt(document.getElementById('globalOffset').value) || 0;
   const offsetSec = offsetMs / 1000;
+  const timeShiftSec = song.delaySec + offsetSec;
   const runtimeNotes = notes.map(n => ({
     tick: n.tick,
-    time: tickToTime(n.tick, song.bpm) + offsetSec,
-    sustainEnd: tickToTime(n.tick + n.sustain, song.bpm) + offsetSec,
+    time: song.tempoMap.tickToTime(n.tick) + timeShiftSec,
+    sustainEnd: song.tempoMap.tickToTime(n.tick + n.sustain) + timeShiftSec,
     sustain: n.sustain > 0,
     frets: n.frets,
     isHopo: n.isHopo,
@@ -3324,10 +3217,12 @@ async function startGame(diffOverride) {
     if (n.sustainEnd > lastNoteSec) lastNoteSec = n.sustainEnd;
   }
 
+  _teardownGame();
   game = {
     notes: playableNotes,
     diff,
     speed,
+    timeShiftSec,
     score: 0,
     combo: 0,
     maxCombo: 0,
@@ -3352,6 +3247,7 @@ async function startGame(diffOverride) {
     nextNoteIdx: 0,
     activeSustains: []   // notas con sustain activo (frets correctos siendo mantenidos)
   };
+  const myGame = game;
 
   // Cambiar pantalla — ocultar todas las gh-screens (menú/tocar/library) y
   // mostrar el highway. La pantalla activa antes del juego se recuerda en
@@ -3392,6 +3288,7 @@ async function startGame(diffOverride) {
   if (ctx.state === 'suspended') {
     try { await ctx.resume(); } catch (e) { /* puede fallar sin gesto */ }
   }
+  if (game !== myGame) return; // otra partida o la salida al menú se adelantó
   game.audioSource = ctx.createBufferSource();
   game.audioSource.buffer = song.audioBuffer;
   game._wire = _wireAudio(game.audioSource, ctx);
@@ -3471,13 +3368,14 @@ function tick() {
 
   if (!isPaused) {
     readGamepad();
+    if (isPaused) { rafId = requestAnimationFrame(tick); return; }
     applyKeyboardFallback();
 
     // Star Power: activar con tilt si hay ≥0.5 acumulado
     if (inputState.tiltEdge && game.starPower >= 0.5) game.starPowerActive = true;
     // Drenar SP activo: se agota en ~32 beats a la BPM de la canción
     if (game.starPowerActive) {
-      game.starPower = Math.max(0, game.starPower - (song.bpm / 60 / 32) * deltaTime);
+      game.starPower = Math.max(0, game.starPower - (song.tempoMap.bpmAtTime(t - game.timeShiftSec) / 60 / 32) * deltaTime);
       if (game.starPower <= 0) game.starPowerActive = false;
     }
 
@@ -3547,13 +3445,27 @@ function tick() {
   // Fin natural del chart: todas las notas juzgadas y la última sustain
   // cerrada + 1 s. Cubre el caso opuesto al anterior — chart más corto que
   // el audio (outros instrumentales largos) y el usuario ha jugado todo.
-  const lastNote = game.notes[game.notes.length - 1];
-  if (lastNote && t > lastNote.sustainEnd + 1.0 && game.notes.every(n => n.judged)) {
+  if (game.lastNoteSec && t > game.lastNoteSec + 1.0 && game.notes.every(n => n.judged)) {
     finishGame();
     return;
   }
   rafId = requestAnimationFrame(tick);
 }
+
+const PAUSE_HINT = 'La canción está congelada. Elige una opción:';
+const PAUSE_HINT_PAD_LOST = 'La guitarra se ha desconectado. Vuelve a enchufarla y pulsa Reanudar.';
+
+// Pausa que no pide la usuaria. No hace nada sin partida, con la partida ya
+// pausada o terminada, ni durante el fundido final.
+function autoPause(hint) {
+  if (!game || game.finished || game.fadingOut || isPaused) return;
+  togglePause();
+  const el = document.querySelector('#pauseOverlay .pause-hint');
+  if (el) el.textContent = hint;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') autoPause(PAUSE_HINT);
+});
 
 function togglePause() {
   if (!game) return;
@@ -3565,6 +3477,9 @@ function togglePause() {
   document.getElementById('pauseOverlay').classList.toggle('show', isPaused);
   const ctx = window.AudioPipeline.ensureAudioContext();
   if (isPaused) {
+    // Texto por defecto de la pausa. autoPause lo cambia después si hace falta.
+    const hintEl = document.querySelector('#pauseOverlay .pause-hint');
+    if (hintEl) hintEl.textContent = PAUSE_HINT;
     pausedAt = ctx.currentTime;
     // Anular onended ANTES de stop(): stop() lo dispara y, sin esta línea,
     // pausar cerraría la partida (setTimeout(finishGame, 500)).
@@ -3614,24 +3529,32 @@ function resumeGame() { if (isPaused) togglePause(); }
 // dificultad guardada en `game.diff`. Conserva la cola de sesión
 // multijugador (`playSession`) sin tocar — solo reinicia la canción en
 // curso. No usamos `quitGame()` porque eso saca al usuario al setup.
-function restartSong() {
-  if (!game) return;
-  const diff = game.diff;
-  // Teardown del audio actual + cancel rAF — equivalente al stopGame() del SM.
-  if (game.audioSource) {
-    game.audioSource.onended = null;
-    try { game.audioSource.stop(); } catch(e) {}
+// Desmontaje común de la partida en curso: audio, cableado, rAF, estado de
+// pausa y HUD residual. Si no hay partida, se salta la parte del audio.
+function _teardownGame() {
+  if (game) {
+    // Anular onended ANTES de stop(): stop() también lo dispara.
+    if (game.audioSource) {
+      game.audioSource.onended = null;
+      try { game.audioSource.stop(); } catch(e) {}
+    }
+    if (game._wire) { game._wire.cleanup(); game._wire = null; }
   }
-  if (game._wire) { game._wire.cleanup(); game._wire = null; }
   if (rafId) cancelAnimationFrame(rafId);
   game = null;
-  // Limpiar UI residual: combo meter, countdown, pause overlay. Mismo
-  // cuidado que `quitGame()` para no arrastrar visuales de la run anterior.
+  // Limpiar UI residual: combo meter y overlay de pausa, para no arrastrar
+  // visuales de la partida anterior.
   const cm = document.getElementById('comboMeter');
   if (cm) cm.classList.remove('show', 'pulse', 'tier-1', 'tier-2', 'tier-3', 'tier-4', 'tier-5');
   _ghComboMeterLast = 0;
   isPaused = false;
   document.getElementById('pauseOverlay').classList.remove('show');
+}
+
+function restartSong() {
+  if (!game) return;
+  const diff = game.diff;
+  _teardownGame();
   // Relanzar con la misma diff. `startGame` recrea audioSource, countdown
   // (pintado en canvas vía render() cuando t < NOTE_DELAY_SEC), rAF loop,
   // etc. — todo desde cero como si la usuaria pulsara Iniciar.
@@ -3639,25 +3562,16 @@ function restartSong() {
 }
 
 function quitGame() {
-  // Anular onended ANTES de stop(): salir al menú no debe agendar finishGame.
-  if (game && game.audioSource) {
-    game.audioSource.onended = null;
-    try { game.audioSource.stop(); } catch(e){}
-  }
-  if (game && game._wire) { game._wire.cleanup(); game._wire = null; }
-  if (rafId) cancelAnimationFrame(rafId);
-  game = null;
-  // Oculta combo meter si quedó visible al salir (pausa/quit antes del fin
-  // natural). Sin esto la siguiente partida arrancaría con el meter mostrando
-  // el combo final de la anterior por un frame.
-  const cm = document.getElementById('comboMeter');
-  if (cm) cm.classList.remove('show', 'pulse', 'tier-1', 'tier-2', 'tier-3', 'tier-4', 'tier-5');
-  _ghComboMeterLast = 0;
+  _teardownGame();
+  // Una carga en vuelo deja de ser válida: si se completa después de salir,
+  // no debe sustituir la canción ni arrancar una partida.
+  _ghLoadToken++;
   // El countdown se pinta en canvas via render() cuando t<0, así que al
   // anular `game` y cancelar el rAF el countdown desaparece solo en el
   // siguiente frame — sin elemento HTML que limpiar.
   document.getElementById('game-screen').classList.remove('active');
   document.body.classList.remove('playing');
+  if (playSession) endPlaylistSession();
   goto(_lastSetupScreen || 'songs');
 }
 
@@ -3735,7 +3649,7 @@ function processInput(t) {
 function judgeHit(note, idx, t) {
   note.hit = true;
   note.judged = true;
-  if (note.sustain) game.activeSustains.push(note);
+  if (note.sustain) { note.sustainScored = Math.max(0, t - note.time); game.activeSustains.push(note); }
   game.hits++;
   game.combo++;
   if (game.combo > game.maxCombo) game.maxCombo = game.combo;
@@ -3782,19 +3696,23 @@ function breakCombo() {
   }
 }
 
+function markMiss(n, idx, t) {
+  n.judged = true;
+  game.misses++;
+  game.judgments.miss++;
+  flashFrets(n.frets, 'miss', t);
+  game.combo = 0;
+  if (idx === game.nextNoteIdx) game.nextNoteIdx++;
+  showJudge('miss');
+  updateHud();
+}
+
 function processMisses(t) {
   for (let i = game.nextNoteIdx; i < game.notes.length; i++) {
     const n = game.notes[i];
     if (n.judged) { if (i === game.nextNoteIdx) game.nextNoteIdx++; continue; }
     if (n.time + TIMING_BAD < t) {
-      n.judged = true;
-      game.misses++;
-      game.judgments.miss++;
-      flashFrets(n.frets, 'miss', t);
-      game.combo = 0;
-      if (i === game.nextNoteIdx) game.nextNoteIdx++;
-      showJudge('miss');
-      updateHud();
+      markMiss(n, i, t);
     } else break;
   }
 }
