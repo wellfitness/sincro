@@ -857,7 +857,7 @@ details summary:hover { color: #fff; }
 .mods-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 10px; }
 /* Grid 3×3 fijo para el container de variantes en songs-screen.
    Las 9 variantes (mirror, left, right, shuffle, hidden, sudden, solo,
-   full, randomFixed) caben exactas en 3 filas de 3 — visualmente más
+   full, randomLanes) caben exactas en 3 filas de 3 — visualmente más
    ordenado que el auto-fit que las repartía en 4-5 columnas según ancho. */
 #globalModsContainer { grid-template-columns: repeat(3, 1fr); }
 @media (max-width: 700px) {

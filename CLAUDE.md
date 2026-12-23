@@ -100,7 +100,7 @@ Al marcar ≥1 canción y "🎮 Crear partida", se pide el nombre con el cuadro 
 
 ### HOPO threshold canónico CH
 
-**65 ticks** a resolución 192 (≈ 1/3 de un beat, tresillo de corcheas). Default del cuadro «Umbral HOPO» de `gh-play.html`. El umbral es inclusivo (`<=`): una nota con un gap igual al umbral ya es HOPO. Se adapta a la `Resolution` de la partitura con `floor(65/192·resolution)`, y `hopo_frequency` y `eighthnote_hopo` se leen de `song.ini` en `gh-chart.js`. Validado contra `natural-hopo.ts` de `scan-chart` de Geomitron.
+**65 ticks** a resolución 192 (≈ 1/3 de un beat, tresillo de corcheas). Default del cuadro «Umbral HOPO» de `gh-play.html`. El umbral es inclusivo (`<=`): una nota con un gap igual al umbral ya es HOPO. Se adapta a la `Resolution` de la partitura con `floor(baseTicks/192·resolution)`, donde `baseTicks` es el valor del cuadro «Umbral HOPO» (65 por defecto), y `hopo_frequency` y `eighthnote_hopo` se leen de `song.ini` en `gh-chart.js`. Validado contra `natural-hopo.ts` de `scan-chart` de Geomitron.
 
 ### Sincro NO soporta móvil/táctil
 

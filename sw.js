@@ -18,12 +18,13 @@
 // Aviso: NO interceptamos requests POST ni con header Range (audio range
 // requests del motor son delicados — los dejamos pasar a network).
 
-// Bump 2026-11-15 (Bloque A): el precache cambia (se añade
-// /stepmania-web/js/zip.js) y cambian backup.js, gh-backup.js, scores.js,
-// game.js, library.js, song-select.js, gh-play.html, rankings.html y
-// stepmania-play.html. Sin este bump, las usuarias con el SW viejo siguen
-// sirviendo el JS viejo desde caché y ninguna de las correcciones de este
-// bloque (en especial las de seguridad) llega al navegador.
+// Bump 2026-12-23 (correcciones de mecánica): el precache añade
+// /stepmania-web/js/lane-remap.js, hold-ticks.js, gh-chart.js, gh-judge.js y
+// sm-tempo.js, y cambian game.js, song-select.js, scores.js, gh-play.html,
+// gh-backup.js, rankings.html, stepmania-play.html, autostepper.html,
+// gh-autostepper.html, tutorial.html y styles.css. Sin este bump, las usuarias
+// con el SW viejo siguen sirviendo el JS viejo desde caché y ninguna de las
+// correcciones llega al navegador.
 const CACHE_VERSION = 'sincro-v95';
 const PRECACHE      = `${CACHE_VERSION}-shell`;
 const RUNTIME       = `${CACHE_VERSION}-runtime`;

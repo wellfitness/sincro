@@ -1794,8 +1794,9 @@ function renderGhLibraryFromCache() {
     const songRuns = runsBySong.get(e.id) || [];
     let championHtml;
     if (songRuns.length > 0) {
-      const champ = rankRuns(groupRunsByColors(songRuns)[0].runs)[0];
-      const tip = `${songRuns.length} partida${songRuns.length === 1 ? '' : 's'} guardada${songRuns.length === 1 ? '' : 's'}`;
+      const grupo = groupRunsByColors(songRuns)[0];
+      const champ = rankRuns(grupo.runs)[0];
+      const tip = `${grupo.runs.length} partida${grupo.runs.length === 1 ? '' : 's'} guardada${grupo.runs.length === 1 ? '' : 's'}`;
       championHtml = `<div class="lib-row-champion-col compact" title="${escHtml(tip)}">
         👑 <strong>${escHtml(champ.playerName || 'Anónimo')}</strong>
         <span class="grade-pill grade-${escHtml(champ.grade || '')}">${escHtml(champ.grade || '')}</span>
@@ -2327,7 +2328,7 @@ function updateResultsForSession(lastResult) {
       ${breakdownHtml}
       ${summary}
       <div class="row" style="margin-top:8px;padding-top:10px;border-top:1px solid rgba(250,204,21,0.3)">
-        <strong>Score total</strong>
+        <strong>Puntos totales</strong>
         <strong style="color:var(--fret-yellow)">${Math.round(totalScore).toLocaleString()} · acc media ${avgAcc.toFixed(1)}%</strong>
       </div>`;
     resultsScreen.querySelector('.center').insertAdjacentElement('beforebegin', summaryEl);
@@ -4794,8 +4795,9 @@ function renderManageListFromCache() {
     const songRuns = _ghManageRunsBySong.get(e.id) || [];
     let championHtml;
     if (songRuns.length > 0) {
-      const champ = rankRuns(groupRunsByColors(songRuns)[0].runs)[0];
-      const tip = `${songRuns.length} partida${songRuns.length === 1 ? '' : 's'} guardada${songRuns.length === 1 ? '' : 's'}`;
+      const grupo = groupRunsByColors(songRuns)[0];
+      const champ = rankRuns(grupo.runs)[0];
+      const tip = `${grupo.runs.length} partida${grupo.runs.length === 1 ? '' : 's'} guardada${grupo.runs.length === 1 ? '' : 's'}`;
       championHtml = `<div class="lib-row-champion-col" title="${escHtml(tip)}">
         👑 <strong>${escHtml(champ.playerName || 'Anónimo')}</strong>
         <span class="champ-sep">·</span><span class="champ-diff">${escHtml(ghDiffLabel(champ.chartKey))}</span>
