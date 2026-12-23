@@ -34,6 +34,11 @@ Suite de juego rítmico en navegador para alfombra de baile (RedOctane USB Pad V
 - **`zip.js`** — Codificador y lector ZIP en modo «store», sin compresión. Es el código que usan la copia de seguridad de baile (`backup.js`) y las pruebas, para que ambas cosas usen exactamente el mismo ZIP. Marca los nombres como UTF-8 (bit 11, `0x0800`).
 - **`gh-backup.js`** — Copia de seguridad de guitarra (canciones + runs + ZIP). Autocontenido, no comparte código con `backup.js` porque `gh-play.html` no carga `core.js`.
 - **`pwa-bootstrap.js`** — Registra SW, expone `window.SincroPWA`, captura `beforeinstallprompt`, oculta topbars internos cuando está en shell y bloquea las páginas del motor en dispositivos no compatibles.
+- **`lane-remap.js`** — Reparto de las flechas de una partitura a 4, 6 u 8 carriles (`LaneRemap.remapNotes`).
+- **`hold-ticks.js`** — Puntos por mantener una nota larga en baile (`HoldTicks`).
+- **`gh-chart.js`** — Lectura de partituras `.chart`: mapa de tempo, desfase, umbral y anotación de HOPO y elección del audio (`GhChart`).
+- **`gh-judge.js`** — Margen entre rasgueo y traste (`GhJudge.stepInput`).
+- **`sm-tempo.js`** — Pulsos y `#BPMS` del generador de baile con uno o varios tempos (`SmTempo`).
 - Otros: `game.js`, `song-select.js`, `library.js`, `backup.js`, `app.js`, `pad-test.js`, `scores.js`.
 
 ### Scripts Python
@@ -46,7 +51,7 @@ Suite de juego rítmico en navegador para alfombra de baile (RedOctane USB Pad V
 
 ### Política 8-lane unificada
 
-Todos los charts del autostepper (SM integrado y standalone) son `dance-double` (8 carriles, master único). El motor decide en runtime cómo jugarlos vía `getActiveLaneConfig` en `game.js`: **default = 4 carriles**, mod Solo = 6, mod Full = 8. Mods Solo y Full mutuamente excluyentes. El remap simétrico (8→4, 8→6) vive en `game.js:279-303`. Charts antiguos `dance-single` o `dance-solo` siguen funcionando.
+Todos los charts del autostepper (SM integrado y standalone) son `dance-double` (8 carriles, master único). El motor decide en runtime cómo jugarlos vía `getActiveLaneConfig` en `game.js`: **default = 4 carriles**, mod Solo = 6, mod Full = 8. Mods Solo y Full mutuamente excluyentes. El reparto a 4, 6 u 8 carriles lo hace `lane-remap.js` (`LaneRemap.remapNotes`). Es fijo para cada canción, conserva el lado del cuerpo y nunca junta un salto en una flecha. Con el modificador "Reparto al azar" cambia en cada partida. Charts antiguos `dance-single` o `dance-solo` siguen funcionando.
 
 ### Adaptación automática de diagonales
 
@@ -95,7 +100,7 @@ Al marcar ≥1 canción y "🎮 Crear partida", se pide el nombre con el cuadro 
 
 ### HOPO threshold canónico CH
 
-**65 ticks** a resolución 192 (≈ 1/3 de un beat, tresillo de corcheas). Default en `gh-play.html`. Validado contra `natural-hopo.ts` de `scan-chart` de Geomitron. Si el `song.ini` define `hopo_frequency`, sobrescribe.
+**65 ticks** a resolución 192 (≈ 1/3 de un beat, tresillo de corcheas). Default del cuadro «Umbral HOPO» de `gh-play.html`. El umbral es inclusivo (`<=`): una nota con un gap igual al umbral ya es HOPO. Se adapta a la `Resolution` de la partitura con `floor(65/192·resolution)`, y `hopo_frequency` y `eighthnote_hopo` se leen de `song.ini` en `gh-chart.js`. Validado contra `natural-hopo.ts` de `scan-chart` de Geomitron.
 
 ### Sincro NO soporta móvil/táctil
 
@@ -103,7 +108,7 @@ Landing (`index.html`) bloquea con modal `#req-modal` enlaces al motor si viewpo
 
 ### Cuenta atrás solapada con audio (2026-05-15)
 
-`src.start()` ANTES de `await runCountdown`, así la música suena durante todo el countdown. `LEAD_IN_SEC = 5.0` (= duración countdown). Pasos numéricos `5 → 4 → 3 → 2 → 1` (sin palabras), beep ascendente 660→740→820→900→1320 Hz. Aplicado simétrico en SM (`game.js`) y GH (`gh-play.html`).
+`src.start()` ANTES de `await runCountdown`, así la música suena durante todo el countdown. `LEAD_IN_SEC = 5.0` (= duración countdown). Pasos numéricos `5 → 4 → 3 → 2 → 1` (sin palabras). Aplicado simétrico en SM (`game.js`) y GH (`gh-play.html`).
 
 **Reloj de juego = posición del audio (14-nov-2026, C-01).** El reloj de juego ES la posición del audio: en baile `gameState.startTime = audioStartAt` (en guitarra `game.audioStartTime = audioRealStartAt`), de modo que `audioTime` vale 0 en el primer sample del WAV. La cuenta atrás se pinta mientras `audioTime < LEAD_IN_SEC`, es decir durante los primeros 5 s de música, y las notas con `time < LEAD_IN_SEC` se descartan al construir la partida (no son jugables y no cuentan en resultados). Antes el cero del reloj se fijaba `LEAD_IN_SEC` segundos DESPUÉS del arranque del audio, con lo que una nota del segundo `t` se juzgaba cuando la música iba por `t+5` y las notas de los últimos 5 s no se juzgaban nunca.
 
@@ -189,7 +194,7 @@ Puntos de entrada sin shell (debug, link directo):
 
 Para los Python: `python test_pad.py` desde PowerShell (Python 3.x estándar, sin paquetes).
 
-Para tests: `pnpm install` → `pnpm test` (~1,6 s, 249 tests). Ver sección Tests.
+Para tests: `pnpm install` → `pnpm test` (~7 s, 311 tests). Ver sección Tests.
 
 ---
 
@@ -212,13 +217,13 @@ Para tests: `pnpm install` → `pnpm test` (~1,6 s, 249 tests). Ver sección Tes
 - **`bash scripts/deploy.sh --check`**: prueba la conexión (TLS, certificado, login y listado remoto) sin subir nada. El deploy normal hace la misma prueba antes de empezar y se para si falla, indicando si el problema es de certificado, de credenciales o de red.
 - **Ventaja**: añadir un asset nuevo solo requiere `git add` + commit — el deploy lo recoge automáticamente.
 - **Anti-leak**: si añades un archivo cuyo path matchea un prefijo excluido (p.ej. `notas.md` en raíz, `.py` en raíz), NO se sube.
-- **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-11-15: `'sincro-v94'` (bump único del bloque de correcciones de la auditoría QA, con `zip.js` añadido al precache).
+- **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-12-23: `'sincro-v95'` (bump del bloque de correcciones de mecánica, con `lane-remap.js`, `hold-ticks.js`, `gh-chart.js`, `gh-judge.js` y `sm-tempo.js` añadidos al precache).
 
 ---
 
 ## Tests
 
-Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 249 tests, ~1,6 s.**
+Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 311 tests en 20 archivos, ~7 s.**
 
 - `tests/parser.test.mjs` — 23 tests del parser `.ssc/.sm`.
 - `tests/difficulty-tiers.test.mjs` — 23 tests del filtrado por dificultad.
@@ -232,6 +237,14 @@ Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin 
 - `tests/backup.test.mjs` — 10 tests de la importación de la copia de seguridad de baile (`normalizeImportedCharts`, `validateBackupMeta`).
 - `tests/gh-backup.test.mjs` — 19 tests de la copia de seguridad de guitarra, incluidos los topes del lector de ZIP.
 - `tests/pwa-bootstrap.test.mjs` — 10 tests del bloqueo de páginas del motor en dispositivos no compatibles.
+- `tests/lane-remap.test.mjs` — 12 tests del reparto de las flechas a 4, 6 u 8 carriles.
+- `tests/hold-ticks.test.mjs` — 5 tests de los puntos por mantener una nota larga.
+- `tests/gh-chart.test.mjs` — 20 tests de la lectura de partituras `.chart` (tempos, desfase, HOPO y audio).
+- `tests/gh-judge.test.mjs` — 11 tests del margen entre rasgueo y traste.
+- `tests/gh-star-power.test.mjs` — 4 tests de Star Power por frase completa.
+- `tests/gh-run-colors.test.mjs` — 3 tests del ranking por número de colores.
+- `tests/gh-generated-hopos.test.mjs` — 3 tests de las notas HOPO generadas en Experto.
+- `tests/sm-tempo.test.mjs` — 4 tests de los pulsos y `#BPMS` con varios tempos.
 
 **Doble export CJS** en archivos source para que Vitest pueda `import`: `if (typeof module !== 'undefined' && module.exports) module.exports = api;` al final del módulo (ver `parser.js:275-289`, `difficulty-tiers.js:259-274`).
 
@@ -269,12 +282,10 @@ API pública: `window.SincroPWA.applyUpdate()` por si algún HTML quiere ofrecer
 
 ## Pendiente / ideas futuras
 
-- Detección de tempo variable (BPM changes) en autostepper.
 - Pitch-aware fret assignment en `gh-autostepper.html` (FFT + low→Verde, high→Naranja).
 - Generación de banner/background art automática (bloqueado por CORS — requiere proxy o backend).
 - Update mode: re-generar charts conservando BPM/offset que el usuario afinó a mano.
 - Modo couple/double y edit mode (no replicados desde StepMania nativo).
-- Variable BPM en `gh-play.html` (parser ya soporta múltiples `B` en SyncTrack pero `tickToTime` solo usa el primero).
 - Tap notes (fret 6) y open notes (fret 7) explícitos en `gh-autostepper.html`.
 - Considerar simplificar timing windows GH a hitbox único ±70 ms (más fiel a CH/YARG).
 

@@ -24,7 +24,7 @@
 // stepmania-play.html. Sin este bump, las usuarias con el SW viejo siguen
 // sirviendo el JS viejo desde caché y ninguna de las correcciones de este
 // bloque (en especial las de seguridad) llega al navegador.
-const CACHE_VERSION = 'sincro-v94';
+const CACHE_VERSION = 'sincro-v95';
 const PRECACHE      = `${CACHE_VERSION}-shell`;
 const RUNTIME       = `${CACHE_VERSION}-runtime`;
 
@@ -65,6 +65,11 @@ const PRECACHE_URLS = [
   '/stepmania-web/js/game.js',
   '/stepmania-web/js/gh-db.js',
   '/stepmania-web/js/gh-backup.js',
+  '/stepmania-web/js/lane-remap.js',
+  '/stepmania-web/js/hold-ticks.js',
+  '/stepmania-web/js/gh-chart.js',
+  '/stepmania-web/js/gh-judge.js',
+  '/stepmania-web/js/sm-tempo.js',
   '/stepmania-web/js/app.js'
 ];
 

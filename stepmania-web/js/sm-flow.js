@@ -23,10 +23,12 @@
 //  Los pivots (↑↓) heredan el pie contrario del último uso — sirven de
 //  "puente" cuando la run necesita un compás vertical sin romper alternancia.
 //
-//  El chart se genera siempre con 8 carriles. El motor (`game.js:279-303`)
-//  remapea simétricamente a 4 lanes en modo default y a 6 en Solo. La
-//  asignación de pies respeta la simetría L/R del eje vertical, así el flow
-//  sobrevive al remap.
+//  El chart se genera siempre con 8 carriles. El reparto a 4, 6 u 8 carriles
+//  lo hace `lane-remap.js` (`LaneRemap.remapNotes`). Es fijo para cada
+//  canción, conserva el lado del cuerpo y nunca junta un salto en una flecha.
+//  Con el modificador "Reparto al azar" cambia en cada partida. La asignación
+//  de pies respeta la simetría L/R del eje vertical, así el flow sobrevive al
+//  remap.
 //
 //  API:
 //    SMFlow.LANE_FOOT, LEFT_LANES, RIGHT_LANES, PIVOT_LANES

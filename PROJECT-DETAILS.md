@@ -69,7 +69,7 @@ Hash routing: `stepmania-play.html#library` aterriza directo en la biblioteca (l
 - 6 modifiers: mirror, left, right, shuffle, hidden, sudden + chartSpeed local (0.5–4x) y scrollSpeed global (0.5–3x).
 - Librería en IndexedDB con import individual (.ssc/.sm + audio), import packs SM, backup ZIP completo, restore. Los handlers en `library.js:90-220` distinguen `QuotaExceededError`: cuando IndexedDB se queda sin cuota (Safari iOS ~50MB hard cap), PARA el bucle de import, consulta `navigator.storage.estimate()` y muestra mensaje accionable con `usedMB` real.
 
-**Política unificada de carriles**: charts del autostepper son `dance-double` (8 carriles, master único). El motor decide en runtime cómo jugarlos vía `getActiveLaneConfig` en `game.js`: **default = 4 carriles**, mod Solo = 6, mod Full = 8. El bloque de redistribución (`game.js:279-303`) hace el remap simétrico (8→4, 8→6, o el caso legacy 4→6/4→8 sobre charts antiguos). Charts antiguos con `dance-single` o `dance-solo` siguen funcionando — su `nativeLanes` original se respeta como punto de partida. Mods Solo y Full mutuamente excluyentes (`song-select.js:237-238`).
+**Política unificada de carriles**: charts del autostepper son `dance-double` (8 carriles, master único). El motor decide en runtime cómo jugarlos vía `getActiveLaneConfig` en `game.js`: **default = 4 carriles**, mod Solo = 6, mod Full = 8. El reparto a 4, 6 u 8 carriles lo hace `lane-remap.js` (`LaneRemap.remapNotes`). Es fijo para cada canción, conserva el lado del cuerpo y nunca junta un salto en una flecha. Con el modificador "Reparto al azar" cambia en cada partida. Charts antiguos con `dance-single` o `dance-solo` siguen funcionando — su `nativeLanes` original se respeta como punto de partida. Mods Solo y Full mutuamente excluyentes (`song-select.js:237-238`).
 
 **Adaptación automática de diagonales al hardware (2026-05-12)**: el modo Solo tiene DOS variantes en `LANE_CONFIGS`: `[6]` con diagonales superiores ↖↗ (cabinet DDR canónica) y `['6-down']` con diagonales inferiores ↙↘ (rotaciones -135°/135°). `getActiveLaneConfig` consulta `window.MatLayout.detectMatDiagonalLayout()` (módulo `stepmania-web/js/mat-layout.js`) cuando Solo está activo y devuelve la variante apropiada según `localStorage['mat-mapping']`. Si la usuaria tiene `downLeft+downRight` asignados pero no `upLeft+upRight`, layout es `'down'`. Caso real: alfombras baratas Amazon 10-25€ con cardinales + 2 diagonales inferiores; antes la usuaria tenía que poner la alfombra del revés (rompiendo cardinales) para jugar Solo. La capa `applyMatCalibrationToConfig` invoca `getMatRolesForConfig(cfg)` que devuelve roles distintos por variante (col 1 = `downLeft` en `'6-down'` vs `upLeft` en `[6]`). **Cuando hay las 4 diagonales** el layout es `'up'` (convención DDR/ITG/Etterna prevalece). Sin setting de UI — automático y silencioso.
 
@@ -227,7 +227,7 @@ Carga charts `.chart` (formato Feedback / Clone Hero) bien sea como ZIP del auto
 - **Single notes**: anchor — el target debe estar pulsado, ningún fret más alto puede estarlo, frets más bajos pueden estar pulsados o no. Ejemplo: nota Yellow puede hitearse con (Green+Yellow), no con (Yellow+Blue).
 - **Chord notes**: match estricto.
 - **Strum-required (default)**: hit dispara solo en flanco DOWN o UP del strum bar Y match de frets. Strum sin frets correctos = combo break (overstrum).
-- **HOPOs (auto-detectados en runtime)**: si la nota tiene gap < hopoThreshold (default canónico CH **65 ticks** = `floor((65/192)·resolution)` ≈ 1/3 de un beat ≈ tresillo de corcheas) Y es single Y distinto fret al anterior Y combo > 0, basta con cambiar a los frets correctos sin strum.
+- **HOPOs (auto-detectados en runtime)**: si la nota tiene gap <= hopoThreshold (umbral inclusivo; default canónico CH **65 ticks** = `floor((65/192)·resolution)`, que se adapta a la `Resolution` de la partitura) Y es single Y distinto fret al anterior Y combo > 0, basta con cambiar a los frets correctos sin strum. `hopo_frequency` y `eighthnote_hopo` se leen de `song.ini` en `gh-chart.js`.
 - **Taps (fret 6 en .chart)**: se hitean sin strum desde combo 0; típicos de Expert+ marcados explícitamente.
 
 **Timing windows**: Perfect 45ms · Good 90ms · Bad 135ms. Multiplicador clásico: x1 / x2 (10 combo) / x3 (20) / x4 (30).
@@ -260,7 +260,6 @@ Carga charts `.chart` (formato Feedback / Clone Hero) bien sea como ZIP del auto
 - **Open notes** (fret 7): strum sin fret pulsado; barra negra horizontal en render; `fretsMatchNote` maneja fret 7.
 
 **Pendiente / mejoras futuras**:
-- Variable BPM en el player (el parser ya soporta múltiples `B` en SyncTrack pero `tickToTime` solo usa el primero).
 - Timing windows más amplias durante Star Power activo.
 - Notas de bombo / drums tracks.
 - Whammy pitch shift en sustains de open notes.
@@ -367,7 +366,7 @@ Motor de flow biomecánico que asigna flechas en el autostepper SM. Sustituye al
 
 **Por qué el threshold 24**: a 120 BPM equivale a ~250 ms entre onsets — el límite inferior cómodo para alternar pies sin pivotar tronco. Subir a 12 (semicorcheas, 125 ms a 120 BPM) generaría "rachas técnicas" en vez de caminatas bailables.
 
-**Compatibilidad con el remap del motor**: el chart se genera siempre con 8 carriles asumiendo flow biomecánico completo. El motor (`game.js:279-303`) remapea simétricamente a 4 o 6 en runtime. Como `LANE_FOOT` respeta la simetría L/R, el flow sobrevive al remap sin recalcular.
+**Compatibilidad con el remap del motor**: el chart se genera siempre con 8 carriles asumiendo flow biomecánico completo. El reparto a 4, 6 u 8 carriles lo hace `lane-remap.js` (`LaneRemap.remapNotes`). Es fijo para cada canción, conserva el lado del cuerpo y nunca junta un salto en una flecha. Con el modificador "Reparto al azar" cambia en cada partida. Como `LANE_FOOT` respeta la simetría L/R, el flow sobrevive al remap sin recalcular.
 
 API: `window.SMFlow.{LANE_FOOT, LEFT_LANES, RIGHT_LANES, PIVOT_LANES, DRILL_PAIRS, footOfLane(lane, lastFoot), computeRunInfo(positions, opts), pickArrowFlow(state, opts), pickJumpLane(primaryLane, primaryFoot, rng)}`. `state = { lastFoot, lastLane, beforeLastLane }`. `opts.rng` inyectable (default `Math.random`) — los tests usan Mulberry32 con seed fija.
 
@@ -558,7 +557,7 @@ Clone Hero es propietario; el repo `clonehero-game/releases` es solo readme admi
 return Math.floor(format === 'mid' ? 1 + resolution / 3 : (65 / 192) * resolution)
 ```
 
-Para `.chart` con resolución 192 → **65 ticks** (≈ 1/3 de un beat ≈ tresillo de corcheas). El input de `gh-play.html` usa este default. Si el `song.ini` define `hopo_frequency` o `eighthnote_hopo`, esos sobrescriben.
+Para `.chart` con resolución 192 → **65 ticks** (≈ 1/3 de un beat ≈ tresillo de corcheas). El input de `gh-play.html` usa este default y el umbral se adapta a la `Resolution` de la partitura. El umbral es inclusivo (`<=`): una nota con un gap igual al umbral ya es HOPO. `hopo_frequency` y `eighthnote_hopo` se leen de `song.ini` en `gh-chart.js` y sobrescriben el valor por defecto.
 
 - **Reglas canónicas de natural HOPO** (`isNaturalHopo`):
   1. Sin nota previa → no HOPO.
@@ -568,7 +567,7 @@ Para `.chart` con resolución 192 → **65 ticks** (≈ 1/3 de un beat ≈ tresi
   5. Solo `.mid`: anterior chord, current ⊆ chord → strum.
   6. Resto → natural HOPO.
 
-`gh-play.html:annotateHopos()` implementa todas las reglas relevantes para `.chart` (1, 2, 3, 4 — la 5 no aplica).
+`gh-chart.js:annotateHopos()` implementa todas las reglas relevantes para `.chart` (1, 2, 3, 4 — la 5 no aplica).
 
 **YARG.Core** (https://github.com/YARC-Official/YARG.Core) — engine open-source compatible con charts CH. Valores del preset oficial guitar (`YARG.Core/Game/Presets/EnginePreset.Instruments.cs`, `FiveFretGuitarPreset`):
 
@@ -649,7 +648,7 @@ Botón "Instalar app" en el shell: aparece cuando el navegador captura `beforein
   - **`fetch Google Fonts`**: stale-while-revalidate.
   - **Range requests passthrough** (`req.headers.has('range')`): el motor de audio carga segmentos, cachear esto los rompería.
   - **Cross-origin no same-origin passthrough**: no cacheamos blobs de audio ad-hoc; viven en IndexedDB.
-  - **`CACHE_VERSION = 'sincro-v94'`** (al 2026-11-15, bump único del bloque de correcciones de la auditoría QA). **Bumpear cada vez que cambien archivos del precache** para que los clientes detecten la nueva versión y purguen la antigua en `activate`. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. El precache incluye `/stepmania-web/js/zip.js` desde ese bump.
+  - **`CACHE_VERSION = 'sincro-v95'`** (al 2026-12-23, bump del bloque de correcciones de mecánica). **Bumpear cada vez que cambien archivos del precache** para que los clientes detecten la nueva versión y purguen la antigua en `activate`. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. El precache incluye `/stepmania-web/js/zip.js` desde el bump anterior y los módulos `lane-remap.js`, `hold-ticks.js`, `gh-chart.js`, `gh-judge.js` y `sm-tempo.js` desde este.
 - **`pwa-bootstrap.js`**: registra el SW (solo https/localhost), expone `window.SincroPWA.{inShell, isInstalled, canInstall, promptInstall}`, captura `beforeinstallprompt` y dispara eventos custom `sincro-pwa-installable` / `sincro-pwa-installed` / `sincro-pwa-update-available`. Además (bloque B de la auditoría QA, 2026-11-15) hace el **bloqueo de dispositivos no compatibles** de forma común a todas las páginas: si la ruta es una página del motor (`play`, `stepmania-play`, `gh-play`, `autostepper`, `gh-autostepper`, `test-pad`, `rankings`, `calibration`), no está dentro del shell y el dispositivo no cumple (viewport ≥ 1024×600 y `pointer:fine`), redirige a `app.html`, que ya muestra el cuadro de bloqueo. `index.html`, `app.html` y `tutorial.html` quedan fuera a propósito porque la portada enlaza al tutorial y debe verse en móvil.
 - **`icons/icon.svg` + `icons/icon-maskable.svg`**: flechas DDR sobre gradiente turquesa→dorado. Maskable lleva 10% de padding interno (safe-zone). Chrome moderno y iOS 16+ aceptan SVG en manifest.
 
@@ -697,8 +696,16 @@ Desde un test: `import pkg from '../stepmania-web/js/parser.js'; const { parseSs
 - **`tests/backup.test.mjs`** — 10 tests: `normalizeImportedCharts` y `validateBackupMeta` de la copia de seguridad de baile. `backup.js` toca el DOM al cargarse, pero el acceso va protegido con `typeof document !== 'undefined'`, así que el módulo es importable en Node.
 - **`tests/gh-backup.test.mjs`** — 19 tests: la copia de seguridad de guitarra, incluidos los topes del lector de ZIP (entradas de más, directorio central que no cabe, datos que no caben, CRC que no coincide).
 - **`tests/pwa-bootstrap.test.mjs`** — 10 tests: el bloqueo de páginas del motor en dispositivos no compatibles.
+- **`tests/lane-remap.test.mjs`** — 12 tests: el reparto de las flechas a 4, 6 u 8 carriles.
+- **`tests/hold-ticks.test.mjs`** — 5 tests: los puntos por mantener una nota larga.
+- **`tests/gh-chart.test.mjs`** — 20 tests: la lectura de partituras `.chart` (mapa de tempo, desfase, umbral y anotación de HOPO y elección del audio).
+- **`tests/gh-judge.test.mjs`** — 11 tests: el margen entre rasgueo y traste.
+- **`tests/gh-star-power.test.mjs`** — 4 tests: Star Power por frase completa.
+- **`tests/gh-run-colors.test.mjs`** — 3 tests: el ranking por número de colores.
+- **`tests/gh-generated-hopos.test.mjs`** — 3 tests: las notas HOPO generadas en Experto.
+- **`tests/sm-tempo.test.mjs`** — 4 tests: los pulsos y `#BPMS` del generador de baile con varios tempos.
 
-**Total: 249 tests (12 archivos), ~1,6 s.**
+**Total: 311 tests (20 archivos), ~7 s.**
 
 ### Lo que NO se testea (decisión consciente)
 
