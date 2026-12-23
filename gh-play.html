@@ -2004,6 +2004,7 @@ function cancelGHAudioPreview() {
 async function playFromLibrary(id) {
   if (!window.GHLibrary) return;
   cancelGHAudioPreview();
+  abandonSessionForSingleSong();
   const entry = await window.GHLibrary.get(id);
   if (!entry) { alert('Partitura no encontrada en biblioteca'); return; }
   try {
@@ -2238,6 +2239,7 @@ async function loadSessionSong(idx) {
     // El 4º argumento es el id de biblioteca: sin él, loadSong deja
     // _currentGhSongId en null y finishGame no puede asociar el run a una
     // canción, así que la partida de sesión se pierde.
+    if (playSession !== session) return; // se abandonó mientras se leía el audio
     const loaded = await loadSong(item.entry.chartText, audioBytes, item.entry.audioName || 'song.mp3', item.entry.id, item.entry);
     if (!loaded || playSession !== session) return;
     const effectiveDiff = pickClosestGHDiff(song.charts, playSession.difficultyKey);
@@ -2265,6 +2267,15 @@ function endPlaylistSession() {
   // Quitar banner si quedó renderizado
   const banner = document.querySelector('#results-screen .session-next-banner');
   if (banner) banner.remove();
+}
+
+// Pedir una canción suelta abandona la sesión en curso, también si su primera
+// canción aún se está cargando. Sin esto la carga suelta anulaba la de la
+// sesión y, al seguir la sesión abierta, no arrancaba ninguna de las dos.
+function abandonSessionForSingleSong() {
+  if (!playSession) return;
+  endPlaylistSession();
+  _ghLoadToken++; // la carga de la sesión, si sigue en vuelo, ya no vale
 }
 
 function continueSessionNow() {
@@ -2528,6 +2539,7 @@ function remapNotesForColorMode(notes, mode) {
 //                          FILE LOADING
 // ============================================================================
 async function handleZipFile(file) {
+  abandonSessionForSingleSong();
   document.getElementById('zipName').textContent = file.name;
   document.getElementById('zipDrop').classList.add('loaded');
   // Reset chart/audio drops si los hubiera
@@ -2551,6 +2563,7 @@ async function handleZipFile(file) {
 }
 
 async function handleChartFile(file) {
+  abandonSessionForSingleSong();
   document.getElementById('chartName').textContent = file.name;
   document.getElementById('chartDrop').classList.add('loaded');
   document.getElementById('zipDrop').classList.remove('loaded');
@@ -2566,6 +2579,7 @@ async function handleChartFile(file) {
   }
 }
 async function handleAudioFile(file) {
+  abandonSessionForSingleSong();
   document.getElementById('audioName').textContent = file.name;
   document.getElementById('audioDrop').classList.add('loaded');
   document.getElementById('zipDrop').classList.remove('loaded');
@@ -3527,13 +3541,6 @@ function togglePause() {
 }
 function resumeGame() { if (isPaused) togglePause(); }
 
-// Reiniciar la canción actual desde el principio (botón "↻ Reiniciar
-// canción" del menú de pausa). Análogo a `restartSong()` del motor DDR
-// (`stepmania-web/js/game.js`): teardown limpio del audio + rAF actual,
-// reset del estado de pausa/HUD, y relanzar `startGame(diff)` con la misma
-// dificultad guardada en `game.diff`. Conserva la cola de sesión
-// multijugador (`playSession`) sin tocar — solo reinicia la canción en
-// curso. No usamos `quitGame()` porque eso saca al usuario al setup.
 // Desmontaje común de la partida en curso: audio, cableado, rAF, estado de
 // pausa y HUD residual. Si no hay partida, se salta la parte del audio.
 function _teardownGame() {
@@ -3556,6 +3563,13 @@ function _teardownGame() {
   document.getElementById('pauseOverlay').classList.remove('show');
 }
 
+// Reiniciar la canción actual desde el principio (botón "↻ Reiniciar
+// canción" del menú de pausa). Análogo a `restartSong()` del motor DDR
+// (`stepmania-web/js/game.js`): teardown limpio del audio + rAF actual,
+// reset del estado de pausa/HUD, y relanzar `startGame(diff)` con la misma
+// dificultad guardada en `game.diff`. Conserva la cola de sesión
+// multijugador (`playSession`) sin tocar — solo reinicia la canción en
+// curso. No usamos `quitGame()` porque eso saca al usuario al setup.
 function restartSong() {
   if (!game) return;
   const diff = game.diff;

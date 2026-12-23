@@ -20,7 +20,7 @@
 
 // Bump 2026-12-23 (correcciones de mecánica): el precache añade
 // /stepmania-web/js/lane-remap.js, hold-ticks.js, gh-chart.js, gh-judge.js,
-// gh-colors.js y sm-tempo.js, y cambian game.js, song-select.js, scores.js, gh-play.html,
+// gh-colors.js y sm-tempo.js, y cambian game.js, song-select.js, gh-play.html,
 // gh-backup.js, rankings.html, stepmania-play.html, autostepper.html,
 // gh-autostepper.html, tutorial.html y styles.css. Sin este bump, las usuarias
 // con el SW viejo siguen sirviendo el JS viejo desde caché y ninguna de las
