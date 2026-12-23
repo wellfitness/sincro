@@ -712,6 +712,7 @@
 <script src="stepmania-web/js/difficulty-tiers.js"></script>
 <script src="stepmania-web/js/audio-metadata.js"></script>
 <script src="stepmania-web/js/gh-db.js"></script>
+<script src="stepmania-web/js/gh-chart.js"></script>
 <script>
 // ============================================================================
 //  GH AutoStepper — generador de charts Guitar Hero (.chart Clone Hero format)
@@ -1239,7 +1240,8 @@ function pickNextFret(last, range) {
 // Las notas se escriben como `<tick> = N <fret> <sustain>`.
 //   fret: 0=Green, 1=Red, 2=Yellow, 3=Blue, 4=Orange, 7=Open (sin traste)
 // Múltiples líneas en el mismo tick = chord. CH auto-detecta HOPOs por
-// proximidad al onset anterior (no marcamos forzados).
+// proximidad al onset anterior. En Experto además se escriben las marcas
+// `N 5` de las sueltas fuera del pulso que calcula markGeneratedHopos.
 
 function buildChartFile(meta, charts) {
   const lines = [];
@@ -1313,6 +1315,7 @@ function buildChartFile(meta, charts) {
       for (const f of n.frets) {
         lines.push(`  ${n.tick + shift} = N ${f} ${n.sustain}`);
       }
+      if (n.forceFlip) lines.push(`  ${n.tick + shift} = N 5 0`);
     }
     for (const sp of spMarkers) lines.push(sp);
     lines.push('}');
@@ -1543,12 +1546,17 @@ async function processOne(q, opts) {
   const presetMul = (window.DifficultyTiers
     && window.DifficultyTiers.PRESET_MULTIPLIER[activePreset]) || 1.0;
 
-  const charts = DIFFICULTIES.map(d => ({
-    name: d.name,
-    section: d.section,
-    notes: generateNotesForDifficulty(uniqueTicks, d, opts.chordProb, opts.sustainProb, bpm, offsetSec, presetMul),
-    meter: d.meter
-  }));
+  const charts = DIFFICULTIES.map(d => {
+    const notes = generateNotesForDifficulty(uniqueTicks, d, opts.chordProb, opts.sustainProb, bpm, offsetSec, presetMul);
+    return {
+      name: d.name,
+      section: d.section,
+      // En Experto se marcan las sueltas fuera del pulso como notas ligadas.
+      // Las demás dificultades no cambian.
+      notes: d.section === 'ExpertSingle' ? window.GhChart.markGeneratedHopos(notes, CHART_RESOLUTION) : notes,
+      meter: d.meter
+    };
+  });
   for (const c of charts) {
     log(`  ${ghDiffLabel(c.name).padEnd(12)} · ${c.notes.length} notas`);
   }
@@ -1706,6 +1714,7 @@ async function saveOneToLibrary(id) {
       bpm: q.result.bpm,
       offsetSec: q.result.offsetSec,
       duration: q.result.duration,
+      tickTimeline: q.result.tickTimeline,
       audioFilename, genre, diffGuitar: 4
     };
     const chartText = buildChartFile(meta, q.result.charts);
@@ -1777,6 +1786,7 @@ function downloadAllZip() {
         name: q.title, artist: q.artist, charter: document.getElementById('charter').value,
         bpm: q.result.bpm, offsetSec: q.result.offsetSec, duration: q.result.duration,
         audioFilename: `song.${audioExt}`, genre: document.getElementById('genre').value,
+        tickTimeline: q.result.tickTimeline,
         diffGuitar: 4
       }, q.result.charts);
       const iniText = buildSongIni({

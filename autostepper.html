@@ -797,6 +797,7 @@
 <script src="stepmania-web/js/difficulty-tiers.js"></script>
 <script src="stepmania-web/js/audio-metadata.js"></script>
 <script src="stepmania-web/js/sm-flow.js"></script>
+<script src="stepmania-web/js/sm-tempo.js"></script>
 <script>
 // ============================================================
 //                  GLOBAL STATE
@@ -1231,14 +1232,7 @@ function ensureAudioCtx() {
 const VALID_SUBDIVISIONS = [4, 8, 12, 16, 24, 32, 48, 64, 96, 192];
 const RES_SPACING = { '4': 48, '8': 24, '12': 16, '16': 12, '32': 6 };
 
-function quantizeOnsetsTo192(onsetTimesSec, bpm, offsetSec) {
-  const beatPerSec = bpm / 60;
-  const positions = onsetTimesSec.map(t => {
-    const beat = (t - offsetSec) * beatPerSec;
-    return Math.round(beat * 48); // 48 units per beat
-  }).filter(p => p >= 0);
-  return [...new Set(positions)].sort((a,b) => a-b);
-}
+
 
 // Snap raw positions to the user's chosen rhythmic resolution
 // resolution: '4' (quarter), '8' (eighth), '12' (triplet), '16' (sixteenth), '32' (thirtysecond)
@@ -1509,24 +1503,7 @@ function pickSampleStart(beatsList, onsetTimesSec, duration) {
 //                  SM / SSC FILE BUILDERS
 // ============================================================
 
-// Convierte segmentos de BPM al formato #BPMS de StepMania (beat=bpm pairs).
-// El beat de cada cambio se acumula en función de la duración del segmento previo.
-function bpmSegmentsToBpmsString(bpmSegments, offsetSec) {
-  if (!bpmSegments || bpmSegments.length <= 1) {
-    return `0.000=${(bpmSegments?.[0]?.bpm ?? 120).toFixed(3)}`;
-  }
-  let cumBeats = 0;
-  let prevRelSec = 0;
-  const parts = [`0.000=${bpmSegments[0].bpm.toFixed(3)}`];
-  for (let i = 1; i < bpmSegments.length; i++) {
-    const relSec = Math.max(0, bpmSegments[i].timeSec - offsetSec);
-    if (relSec <= prevRelSec) continue;
-    cumBeats += (relSec - prevRelSec) * bpmSegments[i - 1].bpm / 60;
-    parts.push(`${cumBeats.toFixed(3)}=${bpmSegments[i].bpm.toFixed(3)}`);
-    prevRelSec = relSec;
-  }
-  return parts.join(',');
-}
+
 
 function buildHeaderCommon(meta, audioFilename, bpm, offsetSec, sampleStart, bpmStr) {
   const smOffset = (-offsetSec).toFixed(3);
@@ -1734,9 +1711,9 @@ async function analyzeOne(q) {
   const jumpProb    = parseFloat(document.getElementById('jumpProb').value);
   const handsProb   = 0.15; // for Challenge
 
-  const rawPositions = quantizeOnsetsTo192(onsetTimesSec, bpm, offsetSec);
+  const rawPositions = window.SmTempo.quantizeOnsets(onsetTimesSec, bpmSegments, offsetSec);
   const positions    = snapToResolution(rawPositions, resolution);
-  const totalBeats   = (effectiveDuration - offsetSec) * beatPerSec;
+  const totalBeats   = window.SmTempo.secToBeat(effectiveDuration, bpmSegments, offsetSec);
   const totalUnits   = Math.ceil(totalBeats * 48);   // 48 = 192/4
 
   const sampleStart = pickSampleStart(beatsList, onsetTimesSec, effectiveDuration);
@@ -2090,7 +2067,7 @@ function audioNameFor(q) {
 
 function buildSmForSong(q) {
   const bpmStr = q.result.bpmSegments
-    ? bpmSegmentsToBpmsString(q.result.bpmSegments, q.result.offsetSec)
+    ? window.SmTempo.toBpmsString(q.result.bpmSegments, q.result.offsetSec)
     : undefined;
   return buildSmFile(
     { title: q.title, artist: q.artist },
@@ -2105,7 +2082,7 @@ function buildSmForSong(q) {
 
 function buildSscForSong(q) {
   const bpmStr = q.result.bpmSegments
-    ? bpmSegmentsToBpmsString(q.result.bpmSegments, q.result.offsetSec)
+    ? window.SmTempo.toBpmsString(q.result.bpmSegments, q.result.offsetSec)
     : undefined;
   return buildSscFile(
     { title: q.title, artist: q.artist },

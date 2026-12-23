@@ -542,12 +542,12 @@ input[type="file"] { display: none; }
 
 /* HUD persistente como FOOTER delgado.
    Antes vivía en la esquina superior izquierda (top:60px; left:20px) y tapaba
-   las flechas en pantallas verticales. Ahora es una barra de ~52px pegada al
+   las flechas en pantallas verticales. Ahora es una barra de ~72px pegada al
    borde inferior con título de canción + score + combo en columnas, dejando
    todo el ancho del playfield libre arriba. */
 .gameHUD {
   position: fixed; left: 0; right: 0; bottom: 0;
-  height: 52px; padding: 0 18px;
+  height: 72px; padding: 0 18px;
   display: flex; align-items: center; gap: 18px;
   background: rgba(0,0,0,0.78);
   border-top: 1px solid rgba(0,190,200,0.35);
@@ -558,16 +558,16 @@ input[type="file"] { display: none; }
 }
 .gameHUD .hud-cell { display: flex; align-items: center; gap: 6px; }
 .gameHUD .hud-cell .lbl {
-  font-size: 0.7em; color: var(--gris-400);
+  font-size: 14px; color: var(--gris-400);
   text-transform: uppercase; letter-spacing: 0.06em;
 }
 .gameHUD .hud-song {
   flex: 1; min-width: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  color: var(--gris-300); font-weight: 500;
+  color: var(--gris-300); font-weight: 500; font-size: 18px;
 }
-.gameHUD .score { font-size: 1.5em; color: #ffbe0b; line-height: 1; }
-.gameHUD .combo { font-size: 1.2em; color: #00ff64; line-height: 1; }
+.gameHUD .score { font-size: 32px; color: #ffbe0b; line-height: 1; }
+.gameHUD .combo { font-size: 28px; color: #00ff64; line-height: 1; }
 /* Judgment text — vive como hijo de #play-screen (NO de .gameHUD) para no
    heredar el stacking context z-index:20 del HUD. La posición vertical (top)
    la calcula showJudgment() en JS proporcional a receptorY × uiScale, así

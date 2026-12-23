@@ -254,6 +254,19 @@ function bestRunPerPlayer(runs) {
   return rankRuns(Array.from(byPlayer.values()));
 }
 
+// Número de colores con el que se jugó una partida de guitarra. Las partidas
+// antiguas no lo guardaban y devuelven null.
+const GH_COLOR_GROUPS = [['5', '5 colores'], ['4', '4 colores'], ['3', '3 colores'], [null, 'Sin especificar']];
+function runColors(run) {
+  const c = run && run.mods && run.mods.colors;
+  return c === '3' || c === '4' || c === '5' ? c : null;
+}
+function groupRunsByColors(runs) {
+  return GH_COLOR_GROUPS
+    .map(([colors, label]) => ({ colors, label, runs: runs.filter(r => runColors(r) === colors) }))
+    .filter(g => g.runs.length > 0);
+}
+
 // ----- Último nombre de jugador (localStorage) ------------------------------
 const LAST_PLAYER_KEY = 'sincro-last-player';
 function getLastPlayerName() {
@@ -377,6 +390,8 @@ if (typeof module !== 'undefined' && module.exports) {
     sanitizeImportedSettings,
     rankRuns,
     bestRunPerPlayer,
+    runColors,
+    groupRunsByColors,
     filterRunsByGame,
     dbRunsClearForSongByGame
   };

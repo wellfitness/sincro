@@ -197,9 +197,43 @@
     return tracks.sort((a, b) => b.size - a.size)[0] || null;
   }
 
+  // Frases de Star Power con las notas que de verdad se juegan.
+  function buildSpPhrases(phrases, notes) {
+    return phrases
+      .map(p => ({
+        startTick: p.startTick, endTick: p.endTick, hits: 0, failed: false,
+        noteCount: notes.filter(n => n.tick >= p.startTick && n.tick <= p.endTick).length
+      }))
+      .filter(p => p.noteCount > 0);
+  }
+
+  // Devuelve la energía ganada: 0.5 al completar la frase y 0 en otro caso.
+  function registerSpNote(phrases, tick, hit) {
+    const p = phrases.find(x => tick >= x.startTick && tick <= x.endTick);
+    if (!p) return 0;
+    if (!hit) { p.failed = true; return 0; }
+    p.hits++;
+    return !p.failed && p.hits === p.noteCount ? 0.5 : 0;
+  }
+
+  // Marca con N 5 las sueltas fuera del pulso, a una corchea como mucho de la
+  // anterior y con otro traste. Las que ya serían HOPO no se marcan, porque
+  // N 5 las convertiría en rasgueo.
+  function markGeneratedHopos(notes, resolution) {
+    const threshold = hopoThresholdTicks({ resolution });
+    return notes.map((n, i) => {
+      const prev = notes[i - 1];
+      if (!prev || n.frets.length !== 1 || prev.frets.includes(n.frets[0])) return n;
+      const gap = n.tick - prev.tick;
+      const mark = gap > threshold && gap <= resolution / 2 && n.tick % resolution !== 0;
+      return mark ? { ...n, forceFlip: true } : n;
+    });
+  }
+
   const api = {
     parseChart, buildTempoMap, normalizeTiming, parseSongIni,
-    hopoThresholdTicks, chartDelaySec, annotateHopos, pickSongAudio
+    hopoThresholdTicks, chartDelaySec, annotateHopos, pickSongAudio,
+    buildSpPhrases, registerSpNote, markGeneratedHopos
   };
   if (typeof window !== 'undefined') window.GhChart = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

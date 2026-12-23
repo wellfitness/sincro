@@ -230,7 +230,10 @@ async function loadRankings(gameType) {
 
   list.innerHTML = songsWithRuns.map(s => {
     const songRuns = runsBySong.get(s.id);
-    const champ = rankRuns(songRuns)[0];
+    // En guitarra la corona es la mejor partida del grupo con más colores.
+    const champ = gameType === 'gh'
+      ? rankRuns(groupRunsByColors(songRuns)[0].runs)[0]
+      : rankRuns(songRuns)[0];
     // Agrupar por dificultad
     const byChart = new Map();
     for (const r of songRuns) {
@@ -245,11 +248,16 @@ async function loadRankings(gameType) {
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
 
-    const sections = orderedKeys.map(chartKey => {
+    const sections = orderedKeys.flatMap(chartKey => {
       const chartRuns = byChart.get(chartKey);
-      const top = bestRunPerPlayer(chartRuns).slice(0, 10);
-      return `
-        <h4>${escapeHtml(labelFor(chartKey))} <span class="muted" style="color:var(--gris-500);font-size:0.92em;font-weight:400;text-transform:none;letter-spacing:0">· ${chartRuns.length} partida${chartRuns.length === 1 ? '' : 's'}</span></h4>
+      // En guitarra, una lista por cada número de colores con el que se jugó.
+      // En baile no hay colores y queda una sola lista por dificultad.
+      const groups = gameType === 'gh' ? groupRunsByColors(chartRuns) : [{ label: null, runs: chartRuns }];
+      return groups.map(group => {
+        const top = bestRunPerPlayer(group.runs).slice(0, 10);
+        const title = group.label ? `${labelFor(chartKey)} · ${group.label}` : labelFor(chartKey);
+        return `
+        <h4>${escapeHtml(title)} <span class="muted" style="color:var(--gris-500);font-size:0.92em;font-weight:400;text-transform:none;letter-spacing:0">· ${group.runs.length} partida${group.runs.length === 1 ? '' : 's'}</span></h4>
         <ol class="ranking-list">
           ${top.map((r, i) => `
             <li class="ranking-row">
@@ -259,6 +267,7 @@ async function loadRankings(gameType) {
               <span class="rank-score">${escapeHtml(String((r.score || 0).toLocaleString()))}</span>
             </li>`).join('')}
         </ol>`;
+      });
     }).join('');
 
     const songLabel = s.title || 'Sin título';

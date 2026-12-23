@@ -54,7 +54,7 @@ const LANE_CONFIGS = {
     mirrorPerm:[3, 2, 1, 0],
     leftPerm:  [1, 3, 0, 2],
     rightPerm: [2, 0, 3, 1],
-    label:     'Single (4)',
+    label:     'Clásico (4)',
     stepType:  'dance-single'
   },
   6: {
@@ -243,10 +243,10 @@ function recomputePlayfieldSize() {
   buildArrowSprites();
 }
 function resizeCanvas() {
-  // Reservamos 52px abajo para el footer .gameHUD, que es position:fixed.
+  // Reservamos 72px abajo para el footer .gameHUD, que es position:fixed.
   // Sin esto las notas que aún no han llegado al receptor (viven en la mitad
   // inferior del canvas mientras caen) se ocultarían tras el footer.
-  const HUD_FOOTER_H = 52;
+  const HUD_FOOTER_H = 72;
   const newW = window.innerWidth;
   const newH = Math.max(200, window.innerHeight - HUD_FOOTER_H);
   // Guard anti-parpadeo (2026-05-29): reasignar canvas.width/height SIEMPRE

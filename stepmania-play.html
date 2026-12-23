@@ -251,84 +251,6 @@
       <div id="matCalibStatus"></div>
     </div>
 
-    <!-- ============== CONFIGURACIÓN DE PARTIDA ==============
-         Patrón arcade: PRIMERO eliges nivel y modificadores (atributos
-         globales de la próxima partida), DESPUÉS la canción/canciones.
-         Esto unifica el flow single y playlist — la config aplica igual a
-         1 o N canciones. -->
-    <div class="card config-card">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px">
-        <h2 style="font-family:var(--font-display);color:var(--turquesa-400);font-size:1em;margin-bottom:0;letter-spacing:0.02em">
-          ⚙ Configuración de la partida
-        </h2>
-        <button class="action-btn secondary" onclick="openSettings()" style="font-size:0.85em;padding:9px 16px">⚙ Ajustes</button>
-      </div>
-
-      <!-- Layout: preview izquierda · variantes + dificultad/anticipación
-           DENTRO de la columna derecha. El preview queda "limpio" sin nada
-           debajo — los controles textuales viven todos pegados a las
-           variantes, que es donde el ojo ya está leyendo. -->
-      <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start">
-        <!-- Columna izquierda: solo preview canvas, sin nada debajo -->
-        <div style="flex-shrink:0">
-          <div style="color:var(--gris-400);font-size:0.78em;margin-bottom:4px;letter-spacing:0.04em;text-transform:uppercase">Vista previa</div>
-          <canvas id="previewCanvas" width="420" height="320" style="background:linear-gradient(180deg,#000,#0a0a14);border-radius:8px;border:1px solid rgba(0,190,200,0.25);display:block"></canvas>
-          <div style="color:var(--gris-500);font-size:0.74em;margin-top:4px;text-align:center">Patrón sintético · 120 BPM · ajusta speed y mods</div>
-        </div>
-        <!-- Columna derecha: variantes 3×3, dificultad + anticipación, y tip -->
-        <div style="flex:1;min-width:280px;display:flex;flex-direction:column;gap:14px">
-          <div>
-            <div style="color:var(--gris-400);font-size:0.85em;margin-bottom:8px">Variantes (modificadores)</div>
-            <div class="mods-grid" id="globalModsContainer">
-              <div class="mod-toggle" data-mod="mirror" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">🪞 Mirror</div><div class="mod-help">Invierte izquierda↔derecha</div></div>
-              <div class="mod-toggle" data-mod="left" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">↺ Left</div><div class="mod-help">Rota carriles 90° antihorario</div></div>
-              <div class="mod-toggle" data-mod="right" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">↻ Right</div><div class="mod-help">Rota carriles 90° horario</div></div>
-              <div class="mod-toggle" data-mod="shuffle" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">🔀 Shuffle</div><div class="mod-help">Cambia carriles al azar</div></div>
-              <div class="mod-toggle" data-mod="hidden" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">👁 Hidden</div><div class="mod-help">Flechas se ocultan antes de llegar</div></div>
-              <div class="mod-toggle" data-mod="sudden" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">💨 Sudden</div><div class="mod-help">Aparecen tarde, ya cerca</div></div>
-              <div class="mod-toggle" data-mod="solo" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">🎯 Solo (6)</div><div class="mod-help">↖ ↗ + 4 cardinales</div></div>
-              <div class="mod-toggle" data-mod="full" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">🌟 Full (8)</div><div class="mod-help">8 carriles con diagonales</div></div>
-              <div class="mod-toggle" data-mod="randomLanes" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">🎲 Reparto al azar</div><div class="mod-help">Flechas distintas en cada partida</div></div>
-            </div>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:14px;padding-top:10px;border-top:1px solid rgba(0,190,200,0.12)">
-            <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end">
-              <div style="display:flex;flex-direction:column;gap:4px;min-width:160px">
-                <label for="globalDiff" style="color:var(--gris-400);font-size:0.82em">Dificultad</label>
-                <select id="globalDiff" onchange="onGlobalDiffChange()" style="background:rgba(0,0,0,0.5);border:1px solid rgba(0,190,200,0.3);color:#fff;padding:8px 10px;border-radius:6px;font-size:0.95em">
-                  <option value="Beginner">Principiante</option>
-                  <option value="Easy">Fácil</option>
-                  <option value="Medium" selected>Intermedio</option>
-                  <option value="Hard">Difícil</option>
-                  <option value="Challenge">Experto</option>
-                </select>
-              </div>
-              <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:6px">
-                <span style="color:var(--gris-400);font-size:0.82em">Densidad de pasos</span>
-                <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-                  <div id="diffDensityBars" class="diff-density-bars" role="img" aria-label="Comparativa de densidad entre las 5 dificultades">
-                    <div class="db-bar" data-tier="Beginner"  title="Principiante · ~1 pisada/seg"></div>
-                    <div class="db-bar" data-tier="Easy"      title="Fácil · ~2 pisadas/seg"></div>
-                    <div class="db-bar" data-tier="Medium"    title="Intermedio · ~3-4 pisadas/seg"></div>
-                    <div class="db-bar" data-tier="Hard"      title="Difícil · ~5-6 pisadas/seg"></div>
-                    <div class="db-bar" data-tier="Challenge" title="Experto · hasta 9 pisadas/seg"></div>
-                  </div>
-                  <span id="diffDensityText" style="color:var(--turquesa-400);font-size:0.85em;line-height:1.3">—</span>
-                </div>
-              </div>
-            </div>
-            <div>
-              <div class="param-header"><span class="param-label">⏱ Velocidad de desplazamiento</span><span class="param-value" id="globalChartSpeedVal">1.0x</span></div>
-              <input type="range" id="globalChartSpeed" min="0.5" max="4.0" step="0.1" value="1.0">
-            </div>
-          </div>
-          <p style="color:var(--gris-300);font-size:0.85em;line-height:1.5;margin:0">
-            <strong style="color:var(--turquesa-400)">Tip:</strong> a la <strong>derecha</strong> las flechas bajan más rápido (menos tiempo para leerlas). A la <strong>izquierda</strong> bajan más lento y tienes más anticipación para preparar el pie. No cambia el ritmo de la canción.
-          </p>
-        </div>
-      </div>
-    </div>
-
     <!-- Barra de acción: "Crear partida" se activa con ≥1 canción marcada.
          Para partidas single (click directo en una canción), el flow no
          necesita esta barra. -->
@@ -385,6 +307,85 @@
         </aside>
       </div>
     </div>
+
+    <!-- ============== CONFIGURACIÓN DE PARTIDA ==============
+         La lista de canciones va antes: primero se elige la canción (o las
+         canciones de una sesión) y después se ajustan nivel y modificadores,
+         que son atributos globales de la próxima partida. La config aplica
+         igual a 1 o N canciones. -->
+    <div class="card config-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px">
+        <h2 style="font-family:var(--font-display);color:var(--turquesa-400);font-size:1em;margin-bottom:0;letter-spacing:0.02em">
+          ⚙ Configuración de la partida
+        </h2>
+        <button class="action-btn secondary" onclick="openSettings()" style="font-size:0.85em;padding:9px 16px">⚙ Ajustes</button>
+      </div>
+
+      <!-- Layout: preview izquierda · variantes + dificultad/anticipación
+           DENTRO de la columna derecha. El preview queda "limpio" sin nada
+           debajo — los controles textuales viven todos pegados a las
+           variantes, que es donde el ojo ya está leyendo. -->
+      <div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start">
+        <!-- Columna izquierda: solo preview canvas, sin nada debajo -->
+        <div style="flex-shrink:0">
+          <div style="color:var(--gris-400);font-size:0.78em;margin-bottom:4px;letter-spacing:0.04em;text-transform:uppercase">Vista previa</div>
+          <canvas id="previewCanvas" width="420" height="320" style="background:linear-gradient(180deg,#000,#0a0a14);border-radius:8px;border:1px solid rgba(0,190,200,0.25);display:block"></canvas>
+          <div style="color:var(--gris-500);font-size:0.74em;margin-top:4px;text-align:center">Patrón sintético · 120 BPM · ajusta speed y mods</div>
+        </div>
+        <!-- Columna derecha: variantes 3×3, dificultad + anticipación, y tip -->
+        <div style="flex:1;min-width:280px;display:flex;flex-direction:column;gap:14px">
+          <div>
+            <div style="color:var(--gris-400);font-size:0.85em;margin-bottom:8px">Variantes (modificadores)</div>
+            <div class="mods-grid" id="globalModsContainer">
+              <div class="mod-toggle" data-mod="mirror" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">🪞 Espejo</div><div class="mod-help">Invierte izquierda↔derecha</div></div>
+              <div class="mod-toggle" data-mod="left" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">↺ Giro izquierda</div><div class="mod-help">Rota carriles 90° antihorario</div></div>
+              <div class="mod-toggle" data-mod="right" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">↻ Giro derecha</div><div class="mod-help">Rota carriles 90° horario</div></div>
+              <div class="mod-toggle" data-mod="shuffle" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">🔀 Mezclar carriles</div><div class="mod-help">Cambia carriles al azar</div></div>
+              <div class="mod-toggle" data-mod="hidden" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">👁 Ocultas</div><div class="mod-help">Flechas se ocultan antes de llegar</div></div>
+              <div class="mod-toggle" data-mod="sudden" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">💨 De golpe</div><div class="mod-help">Aparecen tarde, ya cerca</div></div>
+              <div class="mod-toggle" data-mod="solo" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">🎯 Solo (6)</div><div class="mod-help">↖ ↗ + 4 cardinales</div></div>
+              <div class="mod-toggle" data-mod="full" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">🌟 Full (8)</div><div class="mod-help">8 carriles con diagonales</div></div>
+              <div class="mod-toggle" data-mod="randomLanes" role="button" tabindex="0" aria-pressed="false"><div class="mod-name">🎲 Reparto al azar</div><div class="mod-help">Flechas distintas en cada partida</div></div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:14px;padding-top:10px;border-top:1px solid rgba(0,190,200,0.12)">
+            <div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end">
+              <div style="display:flex;flex-direction:column;gap:4px;min-width:160px">
+                <label for="globalDiff" style="color:var(--gris-400);font-size:0.82em">Dificultad</label>
+                <select id="globalDiff" onchange="onGlobalDiffChange()" style="background:rgba(0,0,0,0.5);border:1px solid rgba(0,190,200,0.3);color:#fff;padding:8px 10px;border-radius:6px;font-size:0.95em">
+                  <option value="Beginner">Principiante</option>
+                  <option value="Easy">Fácil</option>
+                  <option value="Medium" selected>Intermedio</option>
+                  <option value="Hard">Difícil</option>
+                  <option value="Challenge">Experto</option>
+                </select>
+              </div>
+              <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:6px">
+                <span style="color:var(--gris-400);font-size:0.82em">Densidad de pasos</span>
+                <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                  <div id="diffDensityBars" class="diff-density-bars" role="img" aria-label="Comparativa de densidad entre las 5 dificultades">
+                    <div class="db-bar" data-tier="Beginner"  title="Principiante · hasta 1 pisada/seg"></div>
+                    <div class="db-bar" data-tier="Easy"      title="Fácil · hasta 2 pisadas/seg"></div>
+                    <div class="db-bar" data-tier="Medium"    title="Intermedio · hasta 2,2 pisadas/seg"></div>
+                    <div class="db-bar" data-tier="Hard"      title="Difícil · hasta 3,5 pisadas/seg"></div>
+                    <div class="db-bar" data-tier="Challenge" title="Experto · hasta 7 pisadas/seg"></div>
+                  </div>
+                  <span id="diffDensityText" style="color:var(--turquesa-400);font-size:0.85em;line-height:1.3">—</span>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div class="param-header"><span class="param-label">⏱ Velocidad de desplazamiento</span><span class="param-value" id="globalChartSpeedVal">1.0x</span></div>
+              <input type="range" id="globalChartSpeed" min="0.5" max="4.0" step="0.1" value="1.0">
+            </div>
+          </div>
+          <p style="color:var(--gris-300);font-size:0.85em;line-height:1.5;margin:0">
+            <strong style="color:var(--turquesa-400)">Tip:</strong> a la <strong>derecha</strong> las flechas suben más rápido (menos tiempo para leerlas). A la <strong>izquierda</strong> suben más lento y tienes más anticipación para preparar el pie. No cambia el ritmo de la canción.
+          </p>
+        </div>
+      </div>
+    </div>
+
   </div>
 </div>
 
@@ -434,7 +435,7 @@
   <div class="gameHUD" id="gameHUD">
     <!-- Footer delgado: título canción a la izquierda, métricas a la derecha. -->
     <div class="hud-song" id="hudSongInfo"></div>
-    <div class="hud-cell"><span class="lbl">Score</span><span class="score" id="hudScore">0</span></div>
+    <div class="hud-cell"><span class="lbl">Puntos</span><span class="score" id="hudScore">0</span></div>
     <div class="hud-cell"><span class="lbl">Combo</span><span class="combo" id="hudCombo">0</span></div>
   </div>
   <!-- El judgment se renderiza FUERA del gameHUD para escapar de su

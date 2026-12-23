@@ -421,11 +421,11 @@ function onGlobalDiffChange() {
 //   - Media de pasos real en la biblioteca para esa dificultad, si existe
 //     al menos una canción con ese tier (degrada con elegancia si no).
 const _DIFF_LEGEND = {
-  Beginner:  { rate: '~1 pisada/seg',     mood: 'ritmo lento, solo los tiempos fuertes' },
-  Easy:      { rate: '~2 pisadas/seg',    mood: 'ritmo cómodo, una pisada por beat' },
-  Medium:    { rate: '~3-4 pisadas/seg',  mood: 'ritmo medio, corcheas frecuentes' },
-  Hard:      { rate: '~5-6 pisadas/seg',  mood: 'ritmo rápido, casi semicorcheas' },
-  Challenge: { rate: 'hasta 9 pisadas/seg', mood: 'sin descanso, todo el detalle' }
+  Beginner:  { rate: 'hasta 1 pisada/seg',    mood: 'ritmo lento, solo los tiempos fuertes' },
+  Easy:      { rate: 'hasta 2 pisadas/seg',   mood: 'ritmo cómodo, una pisada por beat' },
+  Medium:    { rate: 'hasta 2,2 pisadas/seg', mood: 'ritmo medio, con algunas corcheas' },
+  Hard:      { rate: 'hasta 3,5 pisadas/seg', mood: 'ritmo rápido, corcheas seguidas' },
+  Challenge: { rate: 'hasta 7 pisadas/seg',   mood: 'sin descanso, todo el detalle' }
 };
 
 function updateDiffDensityIndicator() {

@@ -454,10 +454,10 @@
   #setup-screen.hidden { display: none; }
 
   #game-screen {
-    /* bottom:52px reserva el espacio del footer .hud (position:fixed). El
+    /* bottom:72px reserva el espacio del footer .hud (position:fixed). El
        canvas#highway hereda esa altura vía width/height:100%, así su bitmap
-       (dimensionado en JS a innerHeight-52) se mapea 1:1 sin distorsión. */
-    position: fixed; top: 0; left: 0; right: 0; bottom: 52px;
+       (dimensionado en JS a innerHeight-72) se mapea 1:1 sin distorsión. */
+    position: fixed; top: 0; left: 0; right: 0; bottom: 72px;
     background: linear-gradient(180deg, #000 0%, #0a0a14 100%);
   }
   canvas#highway {
@@ -465,12 +465,12 @@
     display: block;
   }
 
-  /* HUD = footer delgado (52px) anclado al borde inferior. Estructura:
+  /* HUD = footer (72px) anclado al borde inferior. Estructura:
      [título canción] · [Score] · [Combo · multiplicador] · [Notas hit/total].
      El judge-text vuela centrado sobre el highway, no en el footer. */
   .hud {
     position: fixed; left: 0; right: 0; bottom: 0;
-    height: 52px; padding: 0 18px;
+    height: 72px; padding: 0 18px;
     display: flex; align-items: center; gap: 18px;
     background: rgba(0,0,0,0.78);
     border-top: 1px solid rgba(250,204,21,0.35);
@@ -481,19 +481,19 @@
   .hud .hud-song {
     flex: 1; min-width: 0;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    color: var(--gris-300); font-size: 0.9em;
+    color: var(--gris-300); font-size: 18px;
     font-family: var(--font-mono); font-weight: 700;
   }
   .hud .label {
-    font-size: 0.68em; color: var(--gris-400);
+    font-size: 14px; color: var(--gris-400);
     text-transform: uppercase; letter-spacing: 0.06em;
   }
   .hud .value {
-    font-family: var(--font-display); font-size: 1.3em; color: #fff;
+    font-family: var(--font-display); font-size: 30px; color: #fff;
     line-height: 1;
   }
   .hud .multiplier {
-    font-family: var(--font-display); font-size: 1.5em;
+    font-family: var(--font-display); font-size: 32px;
     color: var(--fret-yellow); line-height: 1;
     text-shadow: 0 0 10px rgba(250,204,21,0.6);
   }
@@ -1370,10 +1370,10 @@
         <span class="field-label">Densidad de notas</span>
         <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
           <div id="ghDiffDensityBars" class="diff-density-bars" role="img" aria-label="Comparativa de densidad entre las 4 dificultades">
-            <div class="db-bar" data-tier="EasySingle"   title="Fácil · ~1-1.5 notas/seg"></div>
-            <div class="db-bar" data-tier="MediumSingle" title="Intermedio · ~2-3 notas/seg"></div>
-            <div class="db-bar" data-tier="HardSingle"   title="Difícil · ~4-5 notas/seg"></div>
-            <div class="db-bar" data-tier="ExpertSingle" title="Experto · hasta 7-8 notas/seg"></div>
+            <div class="db-bar" data-tier="EasySingle"   title="Fácil · hasta 1,4 notas/seg"></div>
+            <div class="db-bar" data-tier="MediumSingle" title="Intermedio · hasta 1,9 notas/seg"></div>
+            <div class="db-bar" data-tier="HardSingle"   title="Difícil · hasta 3,5 notas/seg"></div>
+            <div class="db-bar" data-tier="ExpertSingle" title="Experto · hasta 6 notas/seg"></div>
           </div>
           <span id="ghDiffDensityText" style="color:#fcd34d;font-size:0.88em;line-height:1.35;font-weight:500">—</span>
         </div>
@@ -1549,7 +1549,7 @@
     <!-- Footer delgado: título canción + métricas en cells horizontales.
          El judge-text (PERFECT/GOOD/MISS) sigue volando centrado en pantalla. -->
     <div class="hud-song" id="hudSong"></div>
-    <div class="hud-cell"><span class="label">Score</span><span class="value" id="hudScore">0</span></div>
+    <div class="hud-cell"><span class="label">Puntos</span><span class="value" id="hudScore">0</span></div>
     <div class="hud-cell"><span class="label">Combo</span><span class="value" id="hudCombo">0</span><span class="multiplier" id="hudMult">x1</span></div>
     <div class="hud-cell"><span class="label">Notas</span><span class="value"><span id="hudHit">0</span>/<span id="hudTotal">0</span></span></div>
     <div class="hud-cell hud-sp"><span class="label sp-label">⭐</span><div class="sp-bar-track"><div class="sp-bar-fill" id="hudSP"></div></div></div>
@@ -1598,6 +1598,7 @@
 <script src="stepmania-web/js/radar.js"></script>
 <script src="stepmania-web/js/gh-db.js"></script>
 <script src="stepmania-web/js/gh-chart.js"></script>
+<script src="stepmania-web/js/gh-judge.js"></script>
 <script src="stepmania-web/js/gh-backup.js"></script>
 <script>
 // ============================================================================
@@ -1668,7 +1669,7 @@ function refreshCalibStatus() {
     el.innerHTML = '<div class="calib-banner error">' +
       '<strong>⚠ Sin calibración.</strong> Tu guitarra no está calibrada todavía. ' +
       'Ve a <a href="test-pad.html" style="color:var(--gh-accent)">Comprobar el equipo → Guitarra → Calibrar</a> ' +
-      'antes de tocar. Mientras tanto puedes jugar con teclado: trastes <strong>1-5</strong>, strum <strong>Espacio</strong>.' +
+      'antes de tocar. Mientras tanto puedes jugar con teclado: trastes <strong>1-5</strong>, rasgueo <strong>Espacio</strong>.' +
       '</div>';
     return;
   }
@@ -1678,8 +1679,8 @@ function refreshCalibStatus() {
               && (typeof guitarMapping.strumUp === 'number' || (guitarMapping.strumUp && typeof guitarMapping.strumUp.axis === 'number'));
   const cls = (fretCount >= 5 && strumOk) ? 'ok' : 'error';
   const verdict = (fretCount >= 5 && strumOk)
-    ? `<strong>✓ Lista.</strong> ${fretCount}/5 trastes + strum bar ${strumOk ? 'configurado' : 'NO configurado'}.`
-    : `<strong>⚠ Calibración incompleta:</strong> ${fretCount}/5 trastes${strumOk ? '' : ', strum NO detectado'}. Re-calibra.`;
+    ? `<strong>✓ Lista.</strong> ${fretCount}/5 trastes + barra de rasgueo ${strumOk ? 'configurado' : 'NO configurado'}.`
+    : `<strong>⚠ Calibración incompleta:</strong> ${fretCount}/5 trastes${strumOk ? '' : ', rasgueo NO detectado'}. Re-calibra.`;
   el.innerHTML = `<div class="calib-banner ${cls}">${verdict}</div>`;
 }
 refreshCalibStatus();
@@ -1793,7 +1794,7 @@ function renderGhLibraryFromCache() {
     const songRuns = runsBySong.get(e.id) || [];
     let championHtml;
     if (songRuns.length > 0) {
-      const champ = rankRuns(songRuns)[0];
+      const champ = rankRuns(groupRunsByColors(songRuns)[0].runs)[0];
       const tip = `${songRuns.length} partida${songRuns.length === 1 ? '' : 's'} guardada${songRuns.length === 1 ? '' : 's'}`;
       championHtml = `<div class="lib-row-champion-col compact" title="${escHtml(tip)}">
         👑 <strong>${escHtml(champ.playerName || 'Anónimo')}</strong>
@@ -2663,14 +2664,14 @@ function onGHColorModeChange() {
 })();
 
 // Leyenda de densidad por dificultad GH. Cadencias teóricas alineadas con
-// los caps NPS de difficulty-tiers.js (Easy 1.4 / Medium 2.5 / Hard 4.5 /
-// Expert 7.5 notas/seg) — calibrados a charts oficiales GH 1/2/3 y a la
+// los caps NPS de difficulty-tiers.js (Easy 1,4 / Medium 1,9 / Hard 3,5 /
+// Expert 6,0 notas/seg) — calibrados a charts oficiales GH 1/2/3 y a la
 // guía diff_guitar de la comunidad Clone Hero.
 const _GH_DIFF_LEGEND = {
-  EasySingle:   { rate: '~1-1.5 notas/seg',  mood: 'pocas notas, sin chords' },
-  MediumSingle: { rate: '~2-3 notas/seg',    mood: 'ritmo cómodo, chords ocasionales' },
-  HardSingle:   { rate: '~4-5 notas/seg',    mood: 'ritmo rápido, los 5 trastes y chords' },
-  ExpertSingle: { rate: 'hasta 7-8 notas/seg', mood: 'sin descanso, HOPOs y chords frecuentes' }
+  EasySingle:   { rate: 'hasta 1,4 notas/seg', mood: 'pocas notas, sin acordes' },
+  MediumSingle: { rate: 'hasta 1,9 notas/seg', mood: 'ritmo cómodo, acordes ocasionales' },
+  HardSingle:   { rate: 'hasta 3,5 notas/seg', mood: 'ritmo rápido, los 5 trastes y acordes' },
+  ExpertSingle: { rate: 'hasta 6 notas/seg',   mood: 'sin descanso, con acordes y notas ligadas (HOPO)' }
 };
 
 // Traducción de claves de sección .chart al castellano. Las claves
@@ -2753,7 +2754,7 @@ function renderSongInfo() {
     .join(' · ');
   el.innerHTML = `
     <div class="info-item"><div class="key">Título</div><div class="val">${escHtml(song.meta.Name || '?')}</div></div>
-    <div class="info-item"><div class="key">Artista</div><div class="val">${escHtml(song.meta.Artist || '?')}</div></div>
+    <div class="info-item"><div class="key">Artista</div><div class="val">${escHtml(displayArtist(song.meta.Artist))}</div></div>
     <div class="info-item"><div class="key">BPM</div><div class="val">${song.bpm.toFixed(1)}</div></div>
     <div class="info-item"><div class="key">Duración</div><div class="val">${Math.floor(dur/60)}:${('0'+Math.floor(dur%60)).slice(-2)}</div></div>
     <div class="info-item"><div class="key">Notas por dificultad</div><div class="val">${diffBreakdown}</div></div>
@@ -3222,6 +3223,7 @@ async function startGame(diffOverride) {
     notes: playableNotes,
     diff,
     speed,
+    colors: colorMode === '5tilt' ? '5' : colorMode,
     timeShiftSec,
     score: 0,
     combo: 0,
@@ -3238,14 +3240,15 @@ async function startGame(diffOverride) {
     fretFlashes: [null, null, null, null, null],
     starPower: 0,
     starPowerActive: false,
-    spPhrases: masterNotes.spPhrases || [],
+    spPhrases: window.GhChart.buildSpPhrases(masterNotes.spPhrases || [], playableNotes),
     audioStartTime: 0,
     audioSource: null,
     audioGain: null, // se asigna en startGame y se reasigna en togglePause
     lastNoteSec, // segundos absolutos del último evento del chart (incluye sustain)
     fadingOut: false, // se activa al arrancar el fade final
     nextNoteIdx: 0,
-    activeSustains: []   // notas con sustain activo (frets correctos siendo mantenidos)
+    activeSustains: [],  // notas con sustain activo (frets correctos siendo mantenidos)
+    judgeState: window.GhJudge.createInputState()
   };
   const myGame = game;
 
@@ -3265,7 +3268,7 @@ async function startGame(diffOverride) {
   updateComboMeter(0);
   // Título canción + dificultad en el footer (truncado por CSS si no cabe).
   const songTitle = (song.meta && (song.meta.Name || song.meta.Title)) || 'Sin título';
-  const songArtist = (song.meta && song.meta.Artist) ? ' — ' + song.meta.Artist : '';
+  const songArtist = (song.meta && song.meta.Artist) ? ' — ' + displayArtist(song.meta.Artist) : '';
   const diffShort = ghDiffLabel(diff);
   document.getElementById('hudSong').textContent =
     `${songTitle}${songArtist}${diffShort ? '  ·  ' + diffShort : ''}`;
@@ -3586,64 +3589,19 @@ function quitGame() {
 //   - Para chords (>1 fret): match estricto (no anchoring entre frets)
 //     Para single (1 fret): frets < M pueden estar pulsados (anchor)
 
-function fretsMatchNote(noteFrets, fretsHeld) {
-  // Open note (fret 7): ningún fret [0-4] debe estar pulsado
-  if (noteFrets.length === 1 && noteFrets[0] === 7) {
-    for (let i = 0; i < 5; i++) if (fretsHeld[i]) return false;
-    return true;
-  }
-  const M = noteFrets[noteFrets.length - 1];
-  if (noteFrets.length === 1) {
-    // Single note: anchor — debe estar pulsado el target Y nada más alto
-    if (!fretsHeld[M]) return false;
-    for (let i = M + 1; i < 5; i++) if (fretsHeld[i]) return false;
-    return true;
-  }
-  // Chord: match estricto, todos los frets de la nota pulsados Y ningún otro
-  for (let i = 0; i < 5; i++) {
-    const inChord = noteFrets.includes(i);
-    if (inChord && !fretsHeld[i]) return false;
-    if (!inChord && fretsHeld[i]) return false;
-  }
-  return true;
-}
-
 function processInput(t) {
-  // Buscar la próxima nota no juzgada en ventana Bad
-  let target = null, targetIdx = -1;
-  for (let i = game.nextNoteIdx; i < game.notes.length; i++) {
-    const n = game.notes[i];
-    if (n.judged) continue;
-    const dt = n.time - t;
-    if (dt > TIMING_BAD) break;       // todavía muy lejos en el futuro
-    if (dt < -TIMING_BAD) continue;   // ya pasó la ventana
-    target = n; targetIdx = i; break;
-  }
-  if (!target) return;
-
-  const isHopoOrTap = target.isHopo || target.isTap;
-  const matched = fretsMatchNote(target.frets, inputState.fretsHeld);
-
-  // Ruta 1: strum — siempre puede activar la nota si frets matchean
-  if (inputState.strumDownEdge || inputState.strumUpEdge) {
-    if (matched) {
-      judgeHit(target, targetIdx, t);
-    } else {
-      // Strum sin frets correctos = combo break (overstrum)
-      breakCombo();
-    }
-    return;
-  }
-
-  // Ruta 2: HOPO/Tap — sin strum, basta cambio de fret state que matchee
-  if (isHopoOrTap && matched && (game.combo > 0 || target.isTap)) {
-    // HOPOs requieren combo > 0 (vienes de hit anterior); Taps no.
-    // Solo dispara si el state cambió este frame (evita auto-fire en cada tick)
-    const stateChanged = inputState.fretsHeld.some((v, i) => v !== inputState.prevFretsHeld[i]);
-    if (stateChanged) {
-      judgeHit(target, targetIdx, t);
-    }
-  }
+  const r = window.GhJudge.stepInput(game.judgeState, {
+    t,
+    strum: inputState.strumDownEdge || inputState.strumUpEdge,
+    held: inputState.fretsHeld,
+    prevHeld: inputState.prevFretsHeld,
+    notes: game.notes,
+    nextIdx: game.nextNoteIdx,
+    combo: game.combo
+  });
+  for (let i = 0; i < r.overstrums; i++) breakCombo();
+  for (const idx of r.skipped) markMiss(game.notes[idx], idx, t);
+  if (r.hit !== null) judgeHit(game.notes[r.hit], r.hit, t);
 }
 
 function judgeHit(note, idx, t) {
@@ -3660,17 +3618,7 @@ function judgeHit(note, idx, t) {
   game.score += SCORES[kind] * getMultiplier();
   game.judgments[kind]++;
   flashFrets(note.frets, kind, t);
-  // Star Power: acumular cuando la nota cae dentro de una frase SP.
-  // Cada frase completa aporta 0.5 (con max 2 = 4 activaciones posibles).
-  // sp / noteCount por nota = 0.5 / noteCount al completar la frase entera.
-  if (game.spPhrases.length) {
-    for (const p of game.spPhrases) {
-      if (p.noteCount > 0 && note.tick >= p.startTick && note.tick <= p.endTick) {
-        game.starPower = Math.min(2, game.starPower + 0.5 / p.noteCount);
-        break;
-      }
-    }
-  }
+  game.starPower = Math.min(2, game.starPower + window.GhChart.registerSpNote(game.spPhrases, note.tick, true));
   if (idx === game.nextNoteIdx) game.nextNoteIdx++;
   showJudge(kind);
   updateHud();
@@ -3698,6 +3646,7 @@ function breakCombo() {
 
 function markMiss(n, idx, t) {
   n.judged = true;
+  window.GhChart.registerSpNote(game.spPhrases, n.tick, false);
   game.misses++;
   game.judgments.miss++;
   flashFrets(n.frets, 'miss', t);
@@ -3749,7 +3698,7 @@ function processSustains(t) {
   for (const n of game.activeSustains) {
     if (n.sustainBroken) continue;
     if (t > n.sustainEnd) { n.sustainBroken = true; continue; }
-    if (!fretsMatchNote(n.frets, inputState.fretsHeld)) {
+    if (!window.GhJudge.fretsMatchNote(n.frets, inputState.fretsHeld)) {
       n.sustainBroken = true;
       continue;
     }
@@ -3783,7 +3732,7 @@ function showJudge(kind) {
   //   overstrum        → strum extra · ruido del controller, NO es un fallo
   const text = {
     perfect: '¡EXCELENTE!', good: 'GENIAL', bad: 'BIEN',
-    miss: 'FALLO', overstrum: 'strum',
+    miss: 'FALLO', overstrum: 'RASGUEO',
   }[kind];
   el.textContent = text;
   el.className = 'judge-text show judge-' + kind;
@@ -3837,10 +3786,10 @@ function updateComboMeter(combo) {
 //                          RENDER
 // ============================================================================
 function resizeCanvas() {
-  // Reservamos 52px abajo para el footer .hud (position:fixed). Sin esto el
+  // Reservamos 72px abajo para el footer .hud (position:fixed). Sin esto el
   // hit zone (canvasH*0.88 ≈ 950px en 1080p) acabaría parcialmente tapado
   // por el footer y los receptores quedarían escondidos.
-  const HUD_FOOTER_H = 52;
+  const HUD_FOOTER_H = 72;
   const newW = window.innerWidth;
   const newH = Math.max(200, window.innerHeight - HUD_FOOTER_H);
   // Guard anti-parpadeo (paridad con game.js v92): reasignar canvas.width/height
@@ -4308,7 +4257,7 @@ async function finishGame() {
       </div>`;
   }).join('') + `
       <div class="judgment-row j-overstrum">
-        <span class="jname">Strum vacío</span>
+        <span class="jname">Rasgueo en vacío</span>
         <span class="jbar"><i style="width:0%"></i></span>
         <span class="jcount">${game.overstrums}</span>
       </div>`;
@@ -4327,7 +4276,7 @@ async function finishGame() {
       accuracy:  +accuracy.toFixed(2),
       maxCombo:  game.maxCombo,
       judgments: { ...j, overstrums: game.overstrums },
-      mods:      {},
+      mods:      { colors: game.colors },
       playedAt:  Date.now()
     };
   } else {
@@ -4435,7 +4384,7 @@ async function saveCurrentGhRun() {
   panel.id = 'ghResultsRankingPanel';
   panel.className = 'ranking-panel';
   form.replaceWith(panel);
-  await renderGhRankingPanel(panel, songId, chartKey, newId, name);
+  await renderGhRankingPanel(panel, songId, chartKey, newId, name, run.mods.colors);
 }
 
 // Posición del run recién guardado + 2 tabs CSS-only (Top de la canción /
@@ -4443,8 +4392,11 @@ async function saveCurrentGhRun() {
 // styles.css. Filtramos por gameType='gh' para no mezclar con runs SM que
 // puedan compartir songId (los stores de canciones son autoincrement
 // independientes).
-async function renderGhRankingPanel(container, songId, chartKey, justSavedId, playerName) {
-  const allRuns = filterRunsByGame(await dbRunsForChart(songId, chartKey), 'gh');
+async function renderGhRankingPanel(container, songId, chartKey, justSavedId, playerName, colors) {
+  // Los colores llegan de fuera porque `game` ya es null cuando se pinta este
+  // panel: finishGame lo anula antes de que la usuaria guarde la puntuación.
+  const allRuns = filterRunsByGame(await dbRunsForChart(songId, chartKey), 'gh')
+    .filter(r => runColors(r) === colors);
   const bestRanking = bestRunPerPlayer(allRuns);
   const myRuns = allRuns
     .filter(r => r.playerLower === playerName.toLowerCase())
@@ -4842,7 +4794,7 @@ function renderManageListFromCache() {
     const songRuns = _ghManageRunsBySong.get(e.id) || [];
     let championHtml;
     if (songRuns.length > 0) {
-      const champ = rankRuns(songRuns)[0];
+      const champ = rankRuns(groupRunsByColors(songRuns)[0].runs)[0];
       const tip = `${songRuns.length} partida${songRuns.length === 1 ? '' : 's'} guardada${songRuns.length === 1 ? '' : 's'}`;
       championHtml = `<div class="lib-row-champion-col" title="${escHtml(tip)}">
         👑 <strong>${escHtml(champ.playerName || 'Anónimo')}</strong>
@@ -5015,25 +4967,28 @@ async function openGhSongScoresModal(songId) {
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
   });
 
-  const sections = orderedKeys.map(chartKey => {
+  const sections = orderedKeys.flatMap(chartKey => {
     const chartRuns = byChart.get(chartKey);
-    const ranking = bestRunPerPlayer(chartRuns).slice(0, 10);
-    const totalPlays = chartRuns.length;
-    const rankRows = ranking.map((r, i) => `
+    // Una lista por cada número de colores con el que se jugó la dificultad.
+    return groupRunsByColors(chartRuns).map(group => {
+      const ranking = bestRunPerPlayer(group.runs).slice(0, 10);
+      const totalPlays = group.runs.length;
+      const rankRows = ranking.map((r, i) => `
       <li class="ranking-row">
         <span class="rank-num">#${i + 1}</span>
         <span class="rank-name">${escHtml(r.playerName || 'Anónimo')}</span>
         <span class="rank-grade g-${escHtml((r.grade || '').toLowerCase())}">${escHtml(r.grade || '—')}</span>
         <span class="rank-score">${escHtml(String((r.score || 0).toLocaleString()))}</span>
       </li>`).join('');
-    return `
+      return `
       <details class="scores-modal-chart" open>
         <summary>
-          <strong>${escHtml(ghDiffLabel(chartKey))}</strong>
+          <strong>${escHtml(ghDiffLabel(chartKey))} · ${escHtml(group.label)}</strong>
           <span class="muted">${totalPlays} partida${totalPlays === 1 ? '' : 's'} · ${ranking.length} jugador${ranking.length === 1 ? '' : 'es'}</span>
         </summary>
         <ol class="ranking-list">${rankRows}</ol>
       </details>`;
+    });
   }).join('');
 
   const overlay = document.createElement('div');
