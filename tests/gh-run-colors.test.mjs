@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import scores from '../stepmania-web/js/scores.js';
+import scores from '../stepmania-web/js/gh-colors.js';
 
 const run = (id, colors) => ({ id, score: id, playedAt: id, playerName: 'A', mods: colors ? { colors } : {} });
 

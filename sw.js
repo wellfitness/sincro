@@ -19,8 +19,8 @@
 // requests del motor son delicados — los dejamos pasar a network).
 
 // Bump 2026-12-23 (correcciones de mecánica): el precache añade
-// /stepmania-web/js/lane-remap.js, hold-ticks.js, gh-chart.js, gh-judge.js y
-// sm-tempo.js, y cambian game.js, song-select.js, scores.js, gh-play.html,
+// /stepmania-web/js/lane-remap.js, hold-ticks.js, gh-chart.js, gh-judge.js,
+// gh-colors.js y sm-tempo.js, y cambian game.js, song-select.js, scores.js, gh-play.html,
 // gh-backup.js, rankings.html, stepmania-play.html, autostepper.html,
 // gh-autostepper.html, tutorial.html y styles.css. Sin este bump, las usuarias
 // con el SW viejo siguen sirviendo el JS viejo desde caché y ninguna de las
@@ -70,6 +70,7 @@ const PRECACHE_URLS = [
   '/stepmania-web/js/hold-ticks.js',
   '/stepmania-web/js/gh-chart.js',
   '/stepmania-web/js/gh-judge.js',
+  '/stepmania-web/js/gh-colors.js',
   '/stepmania-web/js/sm-tempo.js',
   '/stepmania-web/js/app.js'
 ];

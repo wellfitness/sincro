@@ -1594,6 +1594,7 @@
 
 <script src="stepmania-web/js/audio-pipeline.js"></script>
 <script src="stepmania-web/js/scores.js"></script>
+<script src="stepmania-web/js/gh-colors.js"></script>
 <script src="stepmania-web/js/audio-metadata.js"></script>
 <script src="stepmania-web/js/radar.js"></script>
 <script src="stepmania-web/js/gh-db.js"></script>
@@ -1679,7 +1680,7 @@ function refreshCalibStatus() {
               && (typeof guitarMapping.strumUp === 'number' || (guitarMapping.strumUp && typeof guitarMapping.strumUp.axis === 'number'));
   const cls = (fretCount >= 5 && strumOk) ? 'ok' : 'error';
   const verdict = (fretCount >= 5 && strumOk)
-    ? `<strong>✓ Lista.</strong> ${fretCount}/5 trastes + barra de rasgueo ${strumOk ? 'configurado' : 'NO configurado'}.`
+    ? `<strong>✓ Lista.</strong> ${fretCount}/5 trastes + barra de rasgueo configurada.`
     : `<strong>⚠ Calibración incompleta:</strong> ${fretCount}/5 trastes${strumOk ? '' : ', rasgueo NO detectado'}. Re-calibra.`;
   el.innerHTML = `<div class="calib-banner ${cls}">${verdict}</div>`;
 }

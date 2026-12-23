@@ -38,6 +38,7 @@ Suite de juego rítmico en navegador para alfombra de baile (RedOctane USB Pad V
 - **`hold-ticks.js`** — Puntos por mantener una nota larga en baile (`HoldTicks`).
 - **`gh-chart.js`** — Lectura de partituras `.chart`: mapa de tempo, desfase, umbral y anotación de HOPO y elección del audio (`GhChart`).
 - **`gh-judge.js`** — Margen entre rasgueo y traste (`GhJudge.stepInput`).
+- **`gh-colors.js`** — Ranking de guitarra por número de colores (`groupRunsByColors`). Va aparte de `scores.js` para que el HTML nuevo no falle con el JS viejo en caché.
 - **`sm-tempo.js`** — Pulsos y `#BPMS` del generador de baile con uno o varios tempos (`SmTempo`).
 - Otros: `game.js`, `song-select.js`, `library.js`, `backup.js`, `app.js`, `pad-test.js`, `scores.js`.
 
@@ -217,7 +218,7 @@ Para tests: `pnpm install` → `pnpm test` (~7 s, 311 tests). Ver sección Tests
 - **`bash scripts/deploy.sh --check`**: prueba la conexión (TLS, certificado, login y listado remoto) sin subir nada. El deploy normal hace la misma prueba antes de empezar y se para si falla, indicando si el problema es de certificado, de credenciales o de red.
 - **Ventaja**: añadir un asset nuevo solo requiere `git add` + commit — el deploy lo recoge automáticamente.
 - **Anti-leak**: si añades un archivo cuyo path matchea un prefijo excluido (p.ej. `notas.md` en raíz, `.py` en raíz), NO se sube.
-- **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-12-23: `'sincro-v95'` (bump del bloque de correcciones de mecánica, con `lane-remap.js`, `hold-ticks.js`, `gh-chart.js`, `gh-judge.js` y `sm-tempo.js` añadidos al precache).
+- **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-12-23: `'sincro-v95'` (bump del bloque de correcciones de mecánica, con `lane-remap.js`, `hold-ticks.js`, `gh-chart.js`, `gh-judge.js`, `gh-colors.js` y `sm-tempo.js` añadidos al precache).
 
 ---
 
