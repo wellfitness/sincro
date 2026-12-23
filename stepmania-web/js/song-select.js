@@ -5,9 +5,9 @@
 
 let selectedSong = null;
 let selectedChart = null;
-// solo/full are mutually exclusive lane-count overrides; randomFixed pins
-// the redistribution to a per-song seed (vs full random each play).
-const activeMods = { mirror:false, left:false, right:false, shuffle:false, hidden:false, sudden:false, solo:false, full:false, randomFixed:false, chartSpeed: 1.0 };
+// solo/full son excluyentes entre sí y cambian el número de carriles;
+// randomLanes reparte las flechas al azar en cada partida.
+const activeMods = { mirror:false, left:false, right:false, shuffle:false, hidden:false, sudden:false, solo:false, full:false, randomLanes:false, chartSpeed: 1.0 };
 let _allSongsCache = [];
 
 // ----- PLAYLIST SESSION STATE -----------------------------------------------
@@ -802,27 +802,32 @@ let _previewSrc = null;
 let _previewGain = null;
 let _previewTimer = null;
 let _previewCurrentId = null;
+let _previewReq = 0;
 
 async function startSongPreview(songId) {
+  stopSongPreview();
+  const req = _previewReq;
   let song = _allSongsCache.find(s => s.id === songId);
   // La pantalla "Mis canciones" carga sin pasar por renderSongList, así que
   // _allSongsCache puede estar vacío. Fallback a IndexedDB sin afectar el caché
   // de la lista (evita efectos secundarios en el orden de renderizado).
   if (!song) song = await dbGet(songId);
+  if (req !== _previewReq) return;
   if (!song || !song.audioBlob) return;
-  stopSongPreview();
   _previewCurrentId = songId;
   ensureAudioCtx();
   if (audioCtx.state === 'suspended') await audioCtx.resume();
+  if (req !== _previewReq) return;
   let buffer = _previewCache.get(songId);
   if (!buffer) {
     try {
       const arr = await song.audioBlob.arrayBuffer();
+      if (req !== _previewReq) return;
       buffer = await audioCtx.decodeAudioData(arr.slice(0));
+      if (req !== _previewReq) return;
       _previewCache.set(songId, buffer);
     } catch (e) { return; }
   }
-  if (_previewCurrentId !== songId) return; // user moved on while decoding
   const src = audioCtx.createBufferSource();
   const gain = audioCtx.createGain();
   src.buffer = buffer;
@@ -841,6 +846,7 @@ async function startSongPreview(songId) {
 }
 
 function stopSongPreview() {
+  _previewReq++;
   _previewCurrentId = null;
   if (_previewTimer) { clearTimeout(_previewTimer); _previewTimer = null; }
   if (_previewSrc && _previewGain) {

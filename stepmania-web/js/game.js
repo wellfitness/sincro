@@ -64,8 +64,8 @@ const LANE_CONFIGS = {
     rotations: [-90, -45, 0, 180, 45, 90],
     tints:     ['#ff006e', '#a259ff', '#00ff64', '#3a86ff', '#ffbe0b', '#ff8800'],
     mirrorPerm:[5, 4, 3, 2, 1, 0],
-    leftPerm:  [3, 0, 5, 1, 2, 4],   // approx CCW: down→left, ul→down, etc
-    rightPerm: [1, 3, 4, 0, 5, 2],   // approx CW
+    leftPerm:  [3, 4, 0, 5, 1, 2],   // approx CCW: down→left, ul→down, etc
+    rightPerm: [2, 4, 5, 0, 1, 3],   // approx CW
     label:     'Solo (6)',
     stepType:  'dance-solo',
     _diagonalLayout: 'up'
@@ -84,8 +84,8 @@ const LANE_CONFIGS = {
     rotations: [-90, -135, 0, 180, 135, 90],
     tints:     ['#ff006e', '#a259ff', '#00ff64', '#3a86ff', '#ffbe0b', '#ff8800'],
     mirrorPerm:[5, 4, 3, 2, 1, 0],
-    leftPerm:  [3, 0, 5, 1, 2, 4],
-    rightPerm: [1, 3, 4, 0, 5, 2],
+    leftPerm:  [3, 4, 0, 5, 1, 2],
+    rightPerm: [2, 4, 5, 0, 1, 3],
     label:     'Solo (6) ↙↘',
     stepType:  'dance-solo',
     _diagonalLayout: 'down'
@@ -97,8 +97,8 @@ const LANE_CONFIGS = {
     rotations: [-90, -45, -135, 0, 180, 45, 135, 90],
     tints:     ['#ff006e', '#a259ff', '#ff66c4', '#00ff64', '#3a86ff', '#ffbe0b', '#ff8800', '#00f5d4'],
     mirrorPerm:[7, 6, 5, 4, 3, 2, 1, 0],
-    leftPerm:  [4, 1, 0, 3, 5, 7, 6, 2],
-    rightPerm: [3, 1, 7, 6, 0, 5, 2, 4],
+    leftPerm:  [4, 2, 6, 0, 7, 1, 5, 3],
+    rightPerm: [3, 5, 1, 7, 0, 6, 2, 4],
     label:     'Full (8)',
     stepType:  'dance-double',
     _diagonalLayout: 'both'
@@ -456,7 +456,8 @@ async function startGame() {
 
   // Parse chart from sscText with timing engine
   const parsed = parseSscOrSm(selectedSong.sscText);
-  const chartData = parsed.charts.find(c => (c.DIFFICULTY||'').toLowerCase() === selectedChart.key) || parsed.charts[0];
+  const chartData = parsed.charts.find(c => (c.DIFFICULTY || 'edit').toLowerCase() === selectedChart.key);
+  if (!chartData) throw new Error('La canción no tiene la dificultad elegida. Vuelve a importarla o elige otra.');
   const tEngine = buildTimingEngine(parsed.header, chartData);
   // Parse #ATTACKS — chart-level overrides song-level. Stored on gameState
   // and applied per-frame in gameLoop. Snapshot user mods so attacks don't
@@ -470,32 +471,12 @@ async function startGame() {
   // the chart's native lane count by REDISTRIBUTING notes; otherwise we play
   // with whatever the chart was authored for.
   const laneConfig = applyMatCalibrationToConfig(getActiveLaneConfig(nativeLanes));
-  if (laneConfig.lanes !== nativeLanes) {
-    // Redistribute notes from `nativeLanes` to `laneConfig.lanes`. Fixed mode
-    // (random per song-id+noteIndex) gives memorable charts; full random mode
-    // re-shuffles every play.
-    const fixedSeed = !!activeMods.randomFixed;
-    const songSeed = (selectedSong.id || 0) + ':' + (selectedSong.title || '');
-    // Group hold-tail to its head: same-lane mapping per beat.
-    // Approach: for each unique (beat, originalLane) pair pick one new lane
-    // and apply it consistently (so head + tail map to same target).
-    const remap = new Map();
-    notes.forEach((n, idx) => {
-      const key = n.beat + ':' + n.lane;
-      if (!remap.has(key)) {
-        let target;
-        if (fixedSeed) {
-          let h = 0; const s = songSeed + ':' + key;
-          for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
-          target = Math.abs(h) % laneConfig.lanes;
-        } else {
-          target = Math.floor(Math.random() * laneConfig.lanes);
-        }
-        remap.set(key, target);
-      }
-      n.lane = remap.get(key);
-    });
-  }
+  // Reparto fiel a la coreografía. Se aplica también cuando el número de
+  // carriles coincide, porque la partitura y la pantalla ordenan las columnas
+  // de forma distinta (N-03).
+  notes = window.LaneRemap.remapNotes(notes, nativeLanes, getMatRolesForConfig(laneConfig), {
+    randomize: !!activeMods.randomLanes
+  });
   // Apply lane permutation modifiers (mirror/left/right/shuffle) on the FINAL lane count
   if (activeMods.shuffle) rerollShuffle(laneConfig.lanes);
   for (const n of notes) n.lane = applyModsToLane(n.lane, laneConfig.lanes);
@@ -697,6 +678,9 @@ function togglePause() {
   if (overlay) overlay.classList.toggle('show', isPaused);
 
   if (isPaused) {
+    // Texto por defecto de la pausa. autoPause lo cambia después si hace falta.
+    const hintEl = document.querySelector('#pauseOverlay .pause-hint');
+    if (hintEl) hintEl.textContent = PAUSE_HINT;
     // PAUSAR — parar el audio y memorizar el instante. El gameLoop ya
     // estaba en marcha; al detectar isPaused=true en su próxima iteración,
     // hará return temprano sin avanzar lógica.
@@ -779,6 +763,22 @@ window.togglePause = togglePause;
 window.restartSong = restartSong;
 window.quitToMenu  = quitToMenu;
 
+const PAUSE_HINT = 'La canción está congelada. Elige una opción:';
+const PAUSE_HINT_PAD_LOST = 'La alfombra se ha desconectado. Vuelve a enchufarla y pulsa Reanudar.';
+
+// Pausa que no pide la usuaria. No hace nada sin partida, con la partida ya
+// pausada o terminada, ni durante el fundido final.
+function autoPause(hint) {
+  if (!gameState || gameState.finished || gameState.fadingOut || isPaused) return;
+  togglePause();
+  const el = document.querySelector('#pauseOverlay .pause-hint');
+  if (el) el.textContent = hint;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') autoPause(PAUSE_HINT);
+});
+window.addEventListener('sincro-pad-lost', () => autoPause(PAUSE_HINT_PAD_LOST));
+
 // ----- Inputs soportados ----------------------------------------------------
 // Sincro se juega EXCLUSIVAMENTE con alfombra USB (Gamepad API + calibración
 // por roles) o con teclado físico como fallback de desarrollo/testing. No hay
@@ -794,7 +794,7 @@ function onKeyDown(e) {
   // ESC = abrir/cerrar menú de pausa (canónico SM5/ITG arcade). Antes
   // destruía la partida directamente; ahora la usuaria puede Reanudar,
   // Reiniciar o Salir desde el overlay.
-  if (e.code === 'Escape') { e.preventDefault(); togglePause(); return; }
+  if (e.code === 'Escape') { e.preventDefault(); if (!e.repeat) togglePause(); return; }
   // Durante pausa, ignoramos cualquier otra tecla — no se juzgan pisadas,
   // no se marcan flashes, no se actualiza keyHeld (los holds quedan
   // congelados en el estado pre-pausa hasta que el flujo se reanude).
@@ -813,12 +813,10 @@ function onKeyDown(e) {
 }
 function onKeyUp(e) {
   if (!gameState) return;
-  // Durante pausa NO procesamos releases: un hold que la usuaria seguía
-  // pisando antes de pausar debe sobrevivir a la pausa. Si soltara y volviera
-  // a pisar durante el menú, eso es input fantasma que ignoramos.
-  if (isPaused) return;
   const lane = gameState.laneConfig.keyMap.indexOf(e.code);
   if (lane === -1) return;
+  // En pausa solo se apunta que la tecla ya no está pisada, sin juzgar.
+  if (isPaused) { gameState.keyHeld[lane] = false; return; }
   gameState.keyHeld[lane] = false;
   if (!gamepadButtonState[gameState.laneConfig.padMap[lane]]) {
     gameState.pressedLanes[lane] = false;
@@ -937,20 +935,25 @@ function gameLoop() {
     if (!n.judged || n.endTime === null) continue;
     if (!['marvelous','perfect','great','good','bad'].includes(n.judged)) continue;
     if (n.holdState === 'ok' || n.holdState === 'ng') continue;
+    const firstFrame = n.holdState === null;
     if (n.holdState === null) {
       n.holdState = 'active';
       n.lastHoldHeldAt = audioTime;
       n.lastTickAt = n.time; // first tick eligible at note's start time
     }
+    const held = window.HoldTicks.advanceHoldTicks({
+      lastTickAt: n.lastTickAt,
+      interval: n.tickInterval || 0.125, // ~4 por pulso a 120 BPM
+      audioTime,
+      endTime: n.endTime,
+      pressed: !!gameState.pressedLanes[n.lane],
+      award: !firstFrame // no cobra el tramo anterior a un golpe tardío
+    });
+    n.lastTickAt = held.lastTickAt;
+    gameState.score += held.ticks * 5;
     if (gameState.pressedLanes[n.lane]) {
       n.lastHoldHeldAt = audioTime;
       if (n.holdState === 'released-grace') n.holdState = 'active';
-      // Award +5 per tick interval the user holds correctly
-      const interval = n.tickInterval || 0.125; // ~4 ticks/beat at 120bpm
-      while (n.lastTickAt + interval <= Math.min(audioTime, n.endTime)) {
-        n.lastTickAt += interval;
-        gameState.score += 5;
-      }
     } else if (n.holdState === 'active') {
       if (audioTime - n.lastHoldHeldAt > HOLD_LIFE) n.holdState = 'released-grace';
     }
@@ -1110,6 +1113,7 @@ const JUDGMENT_LABELS = {
   miss:      'FALLO',
 };
 
+let _judgmentTimer = null;
 function showJudgment(judg) {
   // TODOS los juicios se muestran (incluido FALLO) porque el usuario necesita
   // saber qué pasó al pulsar — sin canal "verbal" se confunde "no llegué a
@@ -1139,7 +1143,8 @@ function showJudgment(judg) {
   const receptorTop = receptorY - ARROW_SIZE / 2;
   const halfH = (el.offsetHeight || 50) / 2;
   el.style.top = Math.max(halfH + 2, receptorTop - 10 - halfH) + 'px';
-  setTimeout(() => { if (el.classList) el.classList.remove('show'); }, 700);
+  clearTimeout(_judgmentTimer);
+  _judgmentTimer = setTimeout(() => { el.classList.remove('show'); }, 700);
 }
 
 // Combo meter (estilo SM clásico). Visible a partir de combo ≥ 4 — los
@@ -1324,6 +1329,7 @@ function render(audioTime) {
 
   // Holds first (so notes draw above)
   for (const n of gameState.notes) {
+    if (n.holdState === 'ok') continue;
     if (n.type !== 'hold' && n.type !== 'roll') continue;
     if (n.endTime === null) continue;
     const dtH = n.time - audioTime;
@@ -1358,6 +1364,7 @@ function render(audioTime) {
 
   // Note heads (taps + mines + hold heads + lifts + fakes)
   for (const n of gameState.notes) {
+    if (n.holdState === 'ok') continue;
     const dt = n.time - audioTime;
     if (dt > 5 || dt < -1) continue;
     if (['marvelous','perfect','great','good','bad'].includes(n.judged) && n.type !== 'hold' && n.type !== 'roll') continue;
@@ -1577,7 +1584,7 @@ function render(audioTime) {
   // overlay HTML grande dejaba "1 residual" y se duplicaba con cualquier
   // render auxiliar.
   if (audioTime < LEAD_IN_SEC) {
-    const sec = Math.max(1, Math.ceil(LEAD_IN_SEC - audioTime));
+    const sec = Math.min(LEAD_IN_SEC, Math.max(1, Math.ceil(LEAD_IN_SEC - audioTime)));
     ctx2d.fillStyle = 'rgba(255,255,255,0.92)';
     ctx2d.font = `bold ${H * 0.18}px ${getComputedStyle(document.body).getPropertyValue('--font-display') || 'sans-serif'}`;
     ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'middle';

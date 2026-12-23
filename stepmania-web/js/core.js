@@ -90,6 +90,7 @@ async function ensureAudioCtxRunning() {
 // shell (futuras páginas satellite). Se cachea una sola vez y se usa con
 // optional chaining para que el polling no muera si falta el elemento.
 let gamepadConnected = false;
+let _lastPad = null;
 const gamepadButtonState = new Array(20).fill(false);
 const gamepadJustPressed = new Array(20).fill(false);
 let _padPillEl = null;
@@ -133,6 +134,14 @@ function pollGamepad() {
   try {
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const gp = pickMatGamepad(pads);
+    const lastStillThere = _lastPad && Array.from(pads).some(p =>
+      p && p.connected && p.index === _lastPad.index && p.id === _lastPad.id);
+    if (_lastPad && !lastStillThere) {
+      gamepadButtonState.fill(false);
+      gamepadJustPressed.fill(false);
+      window.dispatchEvent(new CustomEvent('sincro-pad-lost'));
+    }
+    _lastPad = gp ? { index: gp.index, id: gp.id } : null;
 
     if (gp) {
       if (!gamepadConnected) {

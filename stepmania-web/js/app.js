@@ -56,6 +56,11 @@ function goto(name) {
   // en su próximo await. Imprescindible para evitar que startGame() siga
   // creando estado tras un ESC durante decodeAudioData (~3s en charts grandes).
   bumpNavToken();
+  // Salir de la partida o de los resultados abandona la sesión en curso. Sin
+  // esto, la siguiente partida suelta se guardaba con el nombre de la sesión.
+  if (typeof playSession !== 'undefined' && playSession && name !== 'play' && name !== 'results') {
+    endPlaylistSession();
+  }
   if (currentScreen === 'play' && name !== 'play') stopGame();
   if (currentScreen === 'songs' && name !== 'songs') {
     if (typeof cancelSongPreview === 'function') cancelSongPreview();
@@ -187,7 +192,8 @@ function autoDetectLatency() {
   document.getElementById('globalOffset').value = clamped;
   document.getElementById('globalOffsetVal').textContent = clamped + ' ms';
   saveSettings();
-  hint.textContent = `base ${base.toFixed(1)}ms + output ${out.toFixed(1)}ms = ${total}ms aplicado.`;
+  const limitNote = clamped !== total ? ` Tu equipo indica ${total} ms y el máximo es 200 ms.` : '';
+  hint.textContent = `Aplicados ${clamped} ms.${limitNote}`;
   hint.style.color = 'var(--color-success)';
 }
 
