@@ -177,7 +177,30 @@ TOTAL=${#FILES[@]}
 echo "Archivos a subir: $TOTAL"
 echo ""
 
+# Orden de subida: primero los recursos (JS, CSS, imágenes), luego los HTML y
+# sw.js el último. Los HTML piden el JS con la versión en la dirección
+# (`?v=N`). Si subieran antes, quien entrase a mitad del deploy guardaría el JS
+# viejo en su caché bajo la dirección nueva.
+ASSETS=(); PAGES=(); SW=()
 for f in "${FILES[@]}"; do
+  case "$f" in
+    sw.js)  SW+=("$f") ;;
+    *.html) PAGES+=("$f") ;;
+    *)      ASSETS+=("$f") ;;
+  esac
+done
+
+for f in "${ASSETS[@]}"; do
+  upload_file "$f" "$f"
+done
+if [ "$ERRORS" -gt 0 ]; then
+  echo ""
+  echo "ERROR: han fallado $ERRORS recursos. No se suben los HTML ni sw.js, así la"
+  echo "web publicada sigue con sus páginas anteriores. Repite el deploy."
+  printf '  - %s\n' "${FAILED_FILES[@]}"
+  exit 1
+fi
+for f in "${PAGES[@]}" "${SW[@]}"; do
   upload_file "$f" "$f"
 done
 

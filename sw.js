@@ -29,6 +29,13 @@ const CACHE_VERSION = 'sincro-v95';
 const PRECACHE      = `${CACHE_VERSION}-shell`;
 const RUNTIME       = `${CACHE_VERSION}-runtime`;
 
+// Versión que llevan las direcciones de JS y CSS (`?v=95`), en el precache y en
+// las etiquetas de los HTML. El HTML llega de la red y el JS de la caché, así
+// que sin ella una usuaria con el SW anterior recibe HTML nuevo con JS viejo
+// hasta pulsar "Actualizar ahora". Al subir CACHE_VERSION hay que cambiar
+// también el `?v=` de los HTML; `tests/asset-version.test.mjs` falla si no.
+const ASSET_VERSION = CACHE_VERSION.replace('sincro-v', '');
+
 const PRECACHE_URLS = [
   '/',
   '/app.html',
@@ -73,7 +80,7 @@ const PRECACHE_URLS = [
   '/stepmania-web/js/gh-colors.js',
   '/stepmania-web/js/sm-tempo.js',
   '/stepmania-web/js/app.js'
-];
+].map((url) => url.startsWith('/stepmania-web/') ? `${url}?v=${ASSET_VERSION}` : url);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

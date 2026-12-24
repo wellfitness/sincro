@@ -195,7 +195,7 @@ Puntos de entrada sin shell (debug, link directo):
 
 Para los Python: `python test_pad.py` desde PowerShell (Python 3.x estándar, sin paquetes).
 
-Para tests: `pnpm install` → `pnpm test` (~7 s, 311 tests). Ver sección Tests.
+Para tests: `pnpm install` → `pnpm test` (~7 s, 315 tests). Ver sección Tests.
 
 ---
 
@@ -219,12 +219,14 @@ Para tests: `pnpm install` → `pnpm test` (~7 s, 311 tests). Ver sección Tests
 - **Ventaja**: añadir un asset nuevo solo requiere `git add` + commit — el deploy lo recoge automáticamente.
 - **Anti-leak**: si añades un archivo cuyo path matchea un prefijo excluido (p.ej. `notas.md` en raíz, `.py` en raíz), NO se sube.
 - **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-12-23: `'sincro-v95'` (bump del bloque de correcciones de mecánica, con `lane-remap.js`, `hold-ticks.js`, `gh-chart.js`, `gh-judge.js`, `gh-colors.js` y `sm-tempo.js` añadidos al precache).
+- **Versión en las direcciones (2026-12-24)**: los HTML piden el JS y el CSS de `stepmania-web/` con `?v=N`, el mismo número que `CACHE_VERSION`. El HTML llega de la red y el JS de la caché, así que sin esa versión quien tuviera el SW anterior recibía HTML nuevo con JS viejo hasta pulsar «Actualizar ahora». Al bumpear hay que cambiar también el `?v=` de todos los HTML. `tests/asset-version.test.mjs` falla si alguno se queda atrás o si falta en el precache.
+- **Orden de subida**: `deploy.sh` sube primero los recursos, luego los HTML y `sw.js` el último. Si falla algún recurso, se para antes de los HTML.
 
 ---
 
 ## Tests
 
-Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 311 tests en 20 archivos, ~7 s.**
+Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 315 tests en 21 archivos, ~7 s.**
 
 - `tests/parser.test.mjs` — 23 tests del parser `.ssc/.sm`.
 - `tests/difficulty-tiers.test.mjs` — 23 tests del filtrado por dificultad.
@@ -246,6 +248,7 @@ Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin 
 - `tests/gh-run-colors.test.mjs` — 3 tests del ranking por número de colores.
 - `tests/gh-generated-hopos.test.mjs` — 3 tests de las notas HOPO generadas en Experto.
 - `tests/sm-tempo.test.mjs` — 4 tests de los pulsos y `#BPMS` con varios tempos.
+- `tests/asset-version.test.mjs` — 4 tests de la versión en las direcciones de JS y CSS y del precache.
 
 **Doble export CJS** en archivos source para que Vitest pueda `import`: `if (typeof module !== 'undefined' && module.exports) module.exports = api;` al final del módulo (ver `parser.js:275-289`, `difficulty-tiers.js:259-274`).
 

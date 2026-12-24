@@ -705,7 +705,7 @@ Desde un test: `import pkg from '../stepmania-web/js/parser.js'; const { parseSs
 - **`tests/gh-generated-hopos.test.mjs`** — 3 tests: las notas HOPO generadas en Experto.
 - **`tests/sm-tempo.test.mjs`** — 4 tests: los pulsos y `#BPMS` del generador de baile con varios tempos.
 
-**Total: 311 tests (20 archivos), ~7 s.**
+**Total: 315 tests (21 archivos), ~7 s.**
 
 ### Lo que NO se testea (decisión consciente)
 
