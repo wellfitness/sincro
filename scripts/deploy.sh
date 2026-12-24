@@ -190,33 +190,43 @@ for f in "${FILES[@]}"; do
   esac
 done
 
-for f in "${ASSETS[@]}"; do
-  upload_file "$f" "$f"
-done
-if [ "$ERRORS" -gt 0 ]; then
+# Cada tanda se para si falla algún archivo. sw.js solo sube con todo lo demás
+# en su sitio: si se publicara con un HTML viejo en el servidor, quien
+# actualizase guardaría esa página para uso sin conexión, y repetir el deploy
+# no lo corregiría sin cambiar CACHE_VERSION.
+upload_batch() {
+  local pending="$1"; shift
+  local f
+  for f in "$@"; do
+    upload_file "$f" "$f"
+  done
+  [ "$ERRORS" -eq 0 ] && return 0
+
   echo ""
-  echo "ERROR: han fallado $ERRORS recursos. No se suben los HTML ni sw.js, así la"
-  echo "web publicada sigue con sus páginas anteriores. Repite el deploy."
+  echo "=========================================="
+  echo "  DEPLOY INCOMPLETO"
+  echo "=========================================="
+  echo "Subidos: $COUNTER / $TOTAL archivos. Han fallado $ERRORS:"
   printf '  - %s\n' "${FAILED_FILES[@]}"
+  if [ -n "$pending" ]; then
+    echo "No se ha subido: $pending."
+  fi
+  echo ""
+  echo "La web publicada mezcla ahora archivos nuevos y anteriores, y puede fallar a"
+  echo "quien entre sin caché. Repite el deploy enseguida."
   exit 1
-fi
-for f in "${PAGES[@]}" "${SW[@]}"; do
-  upload_file "$f" "$f"
-done
+}
+
+upload_batch "los HTML ni sw.js" "${ASSETS[@]}"
+upload_batch "sw.js" "${PAGES[@]}"
+upload_batch "" "${SW[@]}"
 
 echo ""
 echo "=========================================="
 echo "  Deploy completado"
 echo "=========================================="
 echo "Subidos: $COUNTER / $TOTAL archivos"
-if [ $ERRORS -gt 0 ]; then
-  echo "ERRORES: $ERRORS archivos"
-  for f in "${FAILED_FILES[@]}"; do
-    echo "  - $f"
-  done
-else
-  echo "Errores: 0"
-fi
+echo "Errores: 0"
 echo ""
 echo "URL: https://play.movimientofuncional.app"
 echo ""

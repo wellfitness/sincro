@@ -704,6 +704,7 @@ Desde un test: `import pkg from '../stepmania-web/js/parser.js'; const { parseSs
 - **`tests/gh-run-colors.test.mjs`** — 3 tests: el ranking por número de colores.
 - **`tests/gh-generated-hopos.test.mjs`** — 3 tests: las notas HOPO generadas en Experto.
 - **`tests/sm-tempo.test.mjs`** — 4 tests: los pulsos y `#BPMS` del generador de baile con varios tempos.
+- **`tests/asset-version.test.mjs`** — 4 tests: la versión `?v=N` en las direcciones de JS y CSS de los HTML y su presencia en el precache de `sw.js`.
 
 **Total: 315 tests (21 archivos), ~7 s.**
 

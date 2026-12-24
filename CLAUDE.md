@@ -220,7 +220,7 @@ Para tests: `pnpm install` → `pnpm test` (~7 s, 315 tests). Ver sección Tests
 - **Anti-leak**: si añades un archivo cuyo path matchea un prefijo excluido (p.ej. `notas.md` en raíz, `.py` en raíz), NO se sube.
 - **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-12-23: `'sincro-v95'` (bump del bloque de correcciones de mecánica, con `lane-remap.js`, `hold-ticks.js`, `gh-chart.js`, `gh-judge.js`, `gh-colors.js` y `sm-tempo.js` añadidos al precache).
 - **Versión en las direcciones (2026-12-24)**: los HTML piden el JS y el CSS de `stepmania-web/` con `?v=N`, el mismo número que `CACHE_VERSION`. El HTML llega de la red y el JS de la caché, así que sin esa versión quien tuviera el SW anterior recibía HTML nuevo con JS viejo hasta pulsar «Actualizar ahora». Al bumpear hay que cambiar también el `?v=` de todos los HTML. `tests/asset-version.test.mjs` falla si alguno se queda atrás o si falta en el precache.
-- **Orden de subida**: `deploy.sh` sube primero los recursos, luego los HTML y `sw.js` el último. Si falla algún recurso, se para antes de los HTML.
+- **Orden de subida**: `deploy.sh` sube primero los recursos, luego los HTML y `sw.js` el último. Si falla algún archivo, se para antes de la tanda siguiente, termina con código 1 y avisa de que hay que repetirlo enseguida, porque la web queda con archivos nuevos y anteriores mezclados.
 
 ---
 
