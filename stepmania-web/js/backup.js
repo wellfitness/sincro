@@ -32,9 +32,10 @@ async function exportBackupZip() {
       const audioBytes = new Uint8Array(await s.audioBlob.arrayBuffer());
       files.push({ name: audioName, data: audioBytes });
       files.push({ name: sscName,  data: enc.encode(s.sscText) });
-      // Solo runs SM — la DB es compartida con GH; si exportamos sin filtrar
-      // metemos runs de guitarra en el backup de stepmania.
-      const runs = filterRunsByGame(await dbRunsForSong(s.id), 'sm');
+      // Runs de los dos juegos que cuelgan de esta biblioteca: baile y Luchar.
+      // La DB es compartida con GH; si exportamos sin filtrar metemos runs de
+      // guitarra en el backup de stepmania.
+      const runs = (await dbRunsForSong(s.id)).filter(r => ['sm', 'luchar'].includes(r.gameType || 'sm'));
       // Strip campos regenerables al importar (id viene del autoincrement nuevo,
       // chartId y playerLower se recalculan en función del nuevo songId).
       meta.songs.push({
@@ -90,6 +91,56 @@ function normalizeImportedCharts(charts) {
 // vive en scores.js (normalizeImportedGrade) y la comparten las tres rutas de
 // importación: copia de seguridad de baile, copia de seguridad de guitarra y
 // JSON de puntuaciones.
+
+// Los helpers de puntuación (sanitizePlayerName, chartIdOf y
+// normalizeImportedGrade) son globales en el navegador: scores.js se carga
+// antes que este fichero. En Node, donde las pruebas importan este módulo
+// suelto, no existen; se cargan con require para que runImportado siga siendo
+// una función pura y testeable sin DOM.
+function _helpersPuntuacion() {
+  if (typeof sanitizePlayerName === 'function') return { sanitizePlayerName, chartIdOf, normalizeImportedGrade, normalizeImportedText };
+  return require('./scores.js');
+}
+
+// Copia de un objeto de un run (judgments, mods) con lista blanca: solo claves
+// propias con valores primitivos y acotados. Un ZIP manipulado no puede meter
+// objetos anidados, arrays ni cadenas enormes en la base de datos local.
+function _objetoDeRun(valor) {
+  if (!valor || typeof valor !== 'object' || Array.isArray(valor)) return {};
+  const salida = {};
+  for (const [clave, v] of Object.entries(valor).slice(0, 24)) {
+    const k = String(clave).slice(0, 24);
+    if (typeof v === 'number' && Number.isFinite(v)) salida[k] = v;
+    else if (typeof v === 'boolean') salida[k] = v;
+    else if (typeof v === 'string') salida[k] = v.slice(0, 24);
+  }
+  return salida;
+}
+
+// Normaliza un run que viene de una copia de seguridad y lo recoloca en la canción
+// recién insertada. Solo se admiten los juegos de la biblioteca de baile: 'sm' y
+// 'luchar'. Cualquier otro valor (o un ZIP manipulado) se guarda como 'sm'. El
+// run se reconstruye con lista blanca: no se arrastra nada más del fichero.
+function runImportado(runData, newId) {
+  const { sanitizePlayerName, chartIdOf, normalizeImportedGrade, normalizeImportedText } = _helpersPuntuacion();
+  const playerName = sanitizePlayerName(runData.playerName);
+  const chartKey = normalizeImportedText(runData.chartKey, 32);
+  return {
+    songId: newId,
+    chartKey,
+    chartId: chartIdOf(newId, chartKey),
+    playerName,
+    playerLower: playerName.toLowerCase(),
+    grade: normalizeImportedGrade(runData.grade),
+    score:    Number.isFinite(+runData.score)    ? Math.round(+runData.score)    : 0,
+    accuracy: Number.isFinite(+runData.accuracy) ? +runData.accuracy             : 0,
+    maxCombo: Number.isFinite(+runData.maxCombo) ? Math.round(+runData.maxCombo) : 0,
+    judgments: _objetoDeRun(runData.judgments),
+    mods: _objetoDeRun(runData.mods),
+    playedAt: Number.isFinite(+runData.playedAt) ? +runData.playedAt : Date.now(),
+    gameType: runData.gameType === 'luchar' ? 'luchar' : 'sm'
+  };
+}
 
 // ----- Minimal ZIP reader (store mode only) ---------------------------------
 // La función readZip vive ahora en "zip.js" (módulo propio y testeable).
@@ -303,21 +354,10 @@ async function _importBackupZip(file, status) {
             // El `id` del backup se descarta. El store de runs usa autoincrement,
             // así que un id repetido hace fallar `add` con ConstraintError.
             const { id: _discardedRunId, ...runData } = run;
-            const playerName = sanitizePlayerName(runData.playerName);
-            await dbRunAdd({
-              ...runData,
-              grade: normalizeImportedGrade(runData.grade),
-              // Los numéricos se coaccionan: llegan de un fichero que elige la
-              // usuaria y se pintan sin escapar en la Biblioteca y los rankings.
-              score:    Number.isFinite(+runData.score)    ? Math.round(+runData.score)    : 0,
-              accuracy: Number.isFinite(+runData.accuracy) ? +runData.accuracy             : 0,
-              maxCombo: Number.isFinite(+runData.maxCombo) ? Math.round(+runData.maxCombo) : 0,
-              gameType: 'sm',  // backup SM solo importa runs SM
-              songId: newId,
-              chartId: chartIdOf(newId, runData.chartKey),
-              playerName,
-              playerLower: playerName.toLowerCase()
-            });
+            // Los numéricos se coaccionan y el juego se valida dentro de
+            // runImportado: llegan de un fichero que elige la usuaria y se
+            // pintan sin escapar en la Biblioteca y los rankings.
+            await dbRunAdd(runImportado(runData, newId));
           } catch (runErr) {
             runsSkipped++;
             console.warn('Puntuación no restaurada de "' + (songMeta.title || '?') + '":', runErr);
@@ -362,6 +402,7 @@ if (typeof document !== 'undefined') {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     normalizeImportedCharts,
-    validateBackupMeta
+    validateBackupMeta,
+    runImportado
   };
 }

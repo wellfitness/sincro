@@ -9,8 +9,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<script src="stepmania-web/js/pwa-bootstrap.js?v=96"></script>
-<link rel="stylesheet" href="stepmania-web/css/styles.css?v=96">
+<script src="stepmania-web/js/pwa-bootstrap.js?v=97"></script>
+<link rel="stylesheet" href="stepmania-web/css/styles.css?v=97">
 <style>
   /* Estilos específicos de esta página: tabs grandes, song-card expandible.
      El detail/summary es CSS-only (mismo patrón que el modal acordeón). */
@@ -122,6 +122,7 @@
     <div class="rankings-tabs-main">
       <button id="tabSM" class="active" onclick="switchTab('sm')">🦶 Bailar</button>
       <button id="tabGH" onclick="switchTab('gh')">🎸 Tocar</button>
+      <button id="tabLU" onclick="switchTab('luchar')">🥊 Luchar</button>
     </div>
 
     <div id="rankingsList"></div>
@@ -141,10 +142,10 @@
   </div>
 </div>
 
-<script src="stepmania-web/js/scores.js?v=96"></script>
-<script src="stepmania-web/js/gh-colors.js?v=96"></script>
-<script src="stepmania-web/js/core.js?v=96"></script>
-<script src="stepmania-web/js/gh-db.js?v=96"></script>
+<script src="stepmania-web/js/scores.js?v=97"></script>
+<script src="stepmania-web/js/gh-colors.js?v=97"></script>
+<script src="stepmania-web/js/core.js?v=97"></script>
+<script src="stepmania-web/js/gh-db.js?v=97"></script>
 <script>
 // =============================================================================
 //  RANKINGS — vista agregada de puntuaciones para SM + GH.
@@ -165,6 +166,7 @@ function switchTab(tab) {
   _currentTab = tab;
   document.getElementById('tabSM').classList.toggle('active', tab === 'sm');
   document.getElementById('tabGH').classList.toggle('active', tab === 'gh');
+  document.getElementById('tabLU').classList.toggle('active', tab === 'luchar');
   loadRankings(tab);
 }
 
@@ -174,17 +176,14 @@ async function loadRankings(gameType) {
 
   // Cargamos canciones (de la biblioteca del juego correspondiente) Y runs en
   // paralelo. Filtramos los runs por gameType porque la DB se comparte.
-  let songs;
-  if (gameType === 'sm') {
-    songs = await dbAll();
-  } else {
-    songs = await window.GHLibrary.all();
-  }
+  // Luchar usa la biblioteca de baile: solo la guitarra tiene la suya.
+  const songs = gameType === 'gh' ? await window.GHLibrary.all() : await dbAll();
   const runsAll = filterRunsByGame(await dbRunsAll(), gameType);
+  // A dónde lleva cada juego cuando la biblioteca está vacía o sin puntuaciones.
+  const INFO = { sm: ['stepmania-play.html', 'Bailar'], gh: ['gh-play.html', 'Tocar'], luchar: ['luchar.html', 'Luchar'] };
+  const [otherUrl, label] = INFO[gameType] || INFO.sm;
 
   if (!songs.length) {
-    const otherUrl = gameType === 'sm' ? 'stepmania-play.html' : 'gh-play.html';
-    const label = gameType === 'sm' ? 'Bailar' : 'Tocar';
     list.innerHTML = `
       <div class="rankings-empty-state">
         <div class="icon">📚</div>
@@ -206,7 +205,7 @@ async function loadRankings(gameType) {
   const songsWithRuns = songs.filter(s => runsBySong.has(s.id));
 
   if (!songsWithRuns.length) {
-    const playUrl = gameType === 'sm' ? 'stepmania-play.html' : 'gh-play.html';
+    const playUrl = otherUrl;
     list.innerHTML = `
       <div class="rankings-empty-state">
         <div class="icon">🎮</div>
@@ -225,9 +224,9 @@ async function loadRankings(gameType) {
   });
 
   // Función para traducir chartKey según el juego.
-  const labelFor = gameType === 'sm'
-    ? (k) => diffLabel(k)
-    : (k) => ghDiffLabelLocal(k);
+  const labelFor = gameType === 'sm' ? (k) => diffLabel(k)
+    : gameType === 'gh' ? (k) => ghDiffLabelLocal(k)
+    : (k) => lucharDiffLabelLocal(k);
 
   list.innerHTML = songsWithRuns.map(s => {
     const songRuns = runsBySong.get(s.id);
@@ -241,9 +240,9 @@ async function loadRankings(gameType) {
       if (!byChart.has(r.chartKey)) byChart.set(r.chartKey, []);
       byChart.get(r.chartKey).push(r);
     }
-    const chartOrder = gameType === 'sm'
-      ? ['Beginner', 'Easy', 'Medium', 'Hard', 'Challenge', 'Edit']
-      : ['EasySingle', 'MediumSingle', 'HardSingle', 'ExpertSingle'];
+    const chartOrder = gameType === 'sm' ? ['Beginner', 'Easy', 'Medium', 'Hard', 'Challenge', 'Edit']
+      : gameType === 'gh' ? ['EasySingle', 'MediumSingle', 'HardSingle', 'ExpertSingle']
+      : ['luchar-suave', 'luchar-normal', 'luchar-intenso'];
     const orderedKeys = Array.from(byChart.keys()).sort((a, b) => {
       const ia = chartOrder.indexOf(a), ib = chartOrder.indexOf(b);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
@@ -297,6 +296,12 @@ async function loadRankings(gameType) {
 // Aquí lo reimplementamos para no tener que importar gh-play.html entero.
 function ghDiffLabelLocal(key) {
   const map = { EasySingle: 'Fácil', MediumSingle: 'Intermedio', HardSingle: 'Difícil', ExpertSingle: 'Experto' };
+  return map[key] || key;
+}
+
+// Niveles de Luchar: el chartKey es 'luchar-' + el nivel elegido en el menú.
+function lucharDiffLabelLocal(key) {
+  const map = { 'luchar-suave': 'Suave', 'luchar-normal': 'Normal', 'luchar-intenso': 'Intenso' };
   return map[key] || key;
 }
 

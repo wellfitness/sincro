@@ -9,7 +9,7 @@
 
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/backup.js';
-const { normalizeImportedCharts, validateBackupMeta } = pkg;
+const { normalizeImportedCharts, validateBackupMeta, runImportado } = pkg;
 
 describe('normalizeImportedCharts', () => {
   it('devuelve array vacío si la entrada no es un array', () => {
@@ -106,5 +106,43 @@ describe('validateBackupMeta', () => {
     const res = validateBackupMeta({ songs: 5 });
     expect(res.message).not.toContain('<');
     expect(res.message).not.toContain('>');
+  });
+});
+
+// Un run que llega en una copia de seguridad se recoloca en la canción recién
+// insertada y conserva su juego. Luchar comparte la biblioteca de baile, así
+// que la copia de baile lleva sus runs y hay que restaurarlos como 'luchar'.
+describe('runImportado', () => {
+  const base = { chartKey: 'luchar-normal', playerName: '  Elena  ', score: '1200.4', accuracy: '87.5', maxCombo: '31', grade: 'A', gameType: 'luchar', playedAt: 1700000000000 };
+  it('recoloca el run en la canción nueva y conserva su juego', () => {
+    const r = runImportado(base, 9);
+    expect(r.songId).toBe(9);
+    expect(r.chartId).toBe('9:luchar-normal');
+    expect(r.playerName).toBe('Elena');
+    expect(r.playerLower).toBe('elena');
+    expect(r.score).toBe(1200);
+    expect(r.maxCombo).toBe(31);
+    expect(r.gameType).toBe('luchar');
+  });
+  it('trata como baile cualquier juego que no sea Luchar', () => {
+    expect(runImportado({ ...base, gameType: 'gh' }, 9).gameType).toBe('sm');
+    expect(runImportado({ ...base, gameType: undefined }, 9).gameType).toBe('sm');
+    expect(runImportado({ ...base, gameType: 7 }, 9).gameType).toBe('sm');
+  });
+  it('descarta lo que no es del run y acota los objetos', () => {
+    const r = runImportado({ ...base, chartKey: 'x'.repeat(80), judgments: { Perfecto: 3, malo: { a: 1 } }, mods: [1, 2], extra: 'sobra', playedAt: 'ayer' }, 9);
+    expect(r.chartKey).toHaveLength(32);
+    expect(r.judgments).toEqual({ Perfecto: 3 });
+    expect(r.mods).toEqual({});
+    expect(r).not.toHaveProperty('extra');
+    expect(Number.isFinite(r.playedAt)).toBe(true);
+  });
+  it('sanea nombre, nota y números', () => {
+    const r = runImportado({ ...base, playerName: null, grade: '<b>', score: 'x', accuracy: null, maxCombo: NaN }, 9);
+    expect(r.playerName).toBe('Anónimo');
+    expect(r.grade).toBe('b');
+    expect(r.score).toBe(0);
+    expect(r.accuracy).toBe(0);
+    expect(r.maxCombo).toBe(0);
   });
 });

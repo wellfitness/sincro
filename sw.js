@@ -28,7 +28,10 @@
 // Bump 2026-12-25 (Luchar): entran en el precache la página del modo, su hoja
 // de estilos, sus scripts y el worker del detector. Los binarios de MediaPipe
 // (stepmania-web/js/luchar-lib/) quedan fuera y se cachean en tiempo de ejecución.
-const CACHE_VERSION = 'sincro-v96';
+// Bump 2026-12-25 (Luchar, fase B): cambian ficheros que ya están en el precache
+// con la versión 96 (luchar.js, backup.js, library.js, rankings.html y
+// styles.css), así que hay que subirla para que no se sirvan viejos.
+const CACHE_VERSION = 'sincro-v97';
 const PRECACHE      = `${CACHE_VERSION}-shell`;
 const RUNTIME       = `${CACHE_VERSION}-runtime`;
 

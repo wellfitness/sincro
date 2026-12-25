@@ -231,6 +231,16 @@ body.playing #play-screen { top: 0 !important; }
   color: var(--gris-300);
   background: rgba(0,0,0,0.7);
 }
+/* Luchar: rosa, el acento de marca, para distinguirlo de Bailar y de Tocar.
+   No hay token rosa claro en la paleta, así que el texto del título va con un
+   rosa claro literal para conservar el contraste sobre la banda. */
+.dashboard-section.lu-section {
+  border: 2px solid rgba(225,29,72,0.5);
+}
+.dashboard-section.lu-section .section-title {
+  color: #ffc2d0;
+  background: linear-gradient(135deg, rgba(225,29,72,0.55), rgba(45,4,18,0.92));
+}
 
 /* Dashboard pegado al topbar: .screen lleva padding:24px global (lo necesitan
    otras vistas con sticky bars top:8px como #songs-screen) que aquí no nos
@@ -1790,6 +1800,7 @@ details summary:hover { color: #fff; }
    (uppercase), aquí extendemos para el formato lowercase usado en runs. */
 .rank-grade.g-aaa, .champ-grade.g-aaa { background: linear-gradient(90deg,#00f5d4,#ffbe0b); color:#000; }
 .rank-grade.g-aa,  .champ-grade.g-aa  { background: rgba(0,245,212,0.2); color: #00f5d4; }
+.rank-grade.g-s,  .champ-grade.g-s  { background: rgba(0,245,212,0.2); color: #00f5d4; }
 .rank-grade.g-a,   .champ-grade.g-a   { background: rgba(0,255,100,0.2); color: #66ff99; }
 .rank-grade.g-b,   .champ-grade.g-b   { background: rgba(58,134,255,0.2); color: #88b4ff; }
 .rank-grade.g-c,   .champ-grade.g-c   { background: rgba(255,190,11,0.2); color: #ffbe0b; }

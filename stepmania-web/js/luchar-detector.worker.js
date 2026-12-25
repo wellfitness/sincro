@@ -11,6 +11,15 @@ self.fetch = (recurso, opciones) => {
   return destino.origin === self.location.origin ? pedir(recurso, opciones) : Promise.reject(new TypeError('Petición externa bloqueada'));
 };
 
+// El pegamento de Emscripten también puede usar XMLHttpRequest, que no pasa por
+// el envoltorio de fetch: se bloquea igual cualquier destino fuera del origen.
+const abrir = XMLHttpRequest.prototype.open;
+XMLHttpRequest.prototype.open = function (metodo, url, ...resto) {
+  const destino = new URL(url, self.location.href);
+  if (destino.origin !== self.location.origin) throw new TypeError('Petición externa bloqueada');
+  return abrir.call(this, metodo, url, ...resto);
+};
+
 var exports = {};
 var module = { exports };
 importScripts('luchar-lib/vision_bundle.js');

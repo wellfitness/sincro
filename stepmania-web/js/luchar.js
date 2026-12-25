@@ -55,6 +55,8 @@ async function prepararCamara(sigue) {
     video.srcObject = camara;
   }
   await video.play();
+  // Si se ha cancelado mientras el vídeo arrancaba, se apaga la cámara.
+  if (!sigue()) apagarCamara();
 }
 function crearDetector(preferido) {
   return new Promise((ok, mal) => {
@@ -579,6 +581,9 @@ function apagarCamara() { video.srcObject?.getTracks().forEach((p) => p.stop());
 
 function terminar() {
   fase = 'final'; parar(); apagarCamara(); olvidarSilueta();
+  // El bucle no pide otro frame al terminar: se apaga su bandera para que
+  // «Otra más» pueda volver a arrancarlo.
+  bucleVivo = false;
   if (!DEMO && !VIDEO_PRUEBA) guardarAjuste('retraso', retraso);
   const { cuenta } = partida, media = costes.reduce((a, b) => a + b, 0) / (costes.length || 1);
   const fps = fotogramas.length > 1 ? (fotogramas.length - 1) * 1000 / (fotogramas.at(-1) - fotogramas[0]) : 0;
@@ -597,7 +602,33 @@ function terminar() {
   const lista = (l) => l.flatMap(([a, b]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = a; dd.textContent = b; return [dt, dd]; });
   $('datos').replaceChildren(...lista(filas)); $('tecnicos').replaceChildren(...lista(tecnicas));
   ver('final'); $('otra').focus();
+  // En los modos de prueba (sin cámara o con vídeo) la partida no se guarda: no
+  // es una marca real y no debe entrar en Puntuaciones ni en la copia de
+  // seguridad. El guardado tampoco puede tapar el resultado: si falla, se avisa
+  // y la pantalla final se queda tal cual.
+  if (!DEMO && !VIDEO_PRUEBA) {
+    guardarPartida().catch((e) => { console.error('guardarPartida:', e); avisar('No se ha podido guardar la puntuación'); });
+  }
 }
+// Guarda la partida terminada en el store `runs` con gameType 'luchar', para
+// que aparezca en Puntuaciones y viaje en la copia de seguridad de baile.
+async function guardarPartida() {
+  const chartKey = 'luchar-' + nivel();
+  const playerName = sanitizePlayerName(leerAjustes().nombre || getLastPlayerName());
+  setLastPlayerName(playerName);
+  const cuenta = partida.cuenta;
+  await dbRunAdd({
+    songId: cancion.id, chartKey, chartId: chartIdOf(cancion.id, chartKey),
+    playerName, playerLower: playerName.toLowerCase(),
+    score: partida.puntos, grade: partida.letra, accuracy: partida.precision,
+    maxCombo: partida.mejorCombo,
+    judgments: { ...cuenta },
+    mods: { ...opciones() },
+    playedAt: Date.now(),
+    gameType: 'luchar'
+  });
+}
+
 function alMenu() { arranque++; fase = 'menu'; pausa = false; parar(); apagarCamara(); olvidarSilueta(); if (ctx?.state === 'suspended') ctx.resume(); avisar(''); ver('menu'); $('jugar').focus(); }
 
 // ---------- Canciones de la biblioteca ----------
@@ -662,7 +693,11 @@ async function jugar() {
     if (!sigue()) return;
     alMenu();
     avisar(textoDeError(e));
-  } finally { preparando = false; rehabilitar(); }
+  } finally {
+    preparando = false; rehabilitar();
+    // Un intento abandonado (cancelado o fallido) no puede dejar la cámara encendida.
+    if (fase === 'menu') apagarCamara();
+  }
 }
 const pausar = (si) => {
   if (fase !== 'jugando') return;
@@ -672,7 +707,7 @@ const pausar = (si) => {
 $('jugar').onclick = jugar; $('otra').onclick = jugar; $('volver').onclick = alMenu;
 document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(true); });
 document.addEventListener('keydown', (e) => {
-  if (fase === 'menu' && preparando && e.code === 'Escape') { arranque++; rehabilitar(); avisar('Cancelado'); return; }
+  if (fase === 'menu' && preparando && e.code === 'Escape') { arranque++; apagarCamara(); rehabilitar(); avisar('Cancelado'); return; }
   if (fase !== 'jugando' && fase !== 'colocar') return;
   if (e.code === 'Escape') alMenu();
   if (e.code === 'Space') { e.preventDefault(); pausar(!pausa); }
@@ -682,8 +717,10 @@ document.addEventListener('keydown', (e) => {
 // La barra superior no puede usar atributos onclick: la CSP de la página no los permite.
 document.querySelector('#topbar .logo').addEventListener('click', () => { window.location.href = 'play.html'; });
 $('homeBtn').addEventListener('click', () => { window.location.href = 'play.html'; });
-// Si los scripts cargan es que la página se sirve por http, así que el aviso de doble clic se oculta.
-$('avisoProtocolo').hidden = true;
+// El aviso de doble clic solo se oculta cuando la página se sirve por http(s):
+// abierto como fichero local los scripts sí cargan, pero el worker y fetch no,
+// así que la partida no puede empezar.
+if (location.protocol === 'http:' || location.protocol === 'https:') $('avisoProtocolo').hidden = true;
 const ajustesIniciales = leerAjustes();
 $('nombre').value = ajustesIniciales.nombre || getLastPlayerName() || '';
 $('nombre').addEventListener('change', () => guardarAjuste('nombre', $('nombre').value.trim().slice(0, 12)));

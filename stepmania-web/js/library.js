@@ -296,6 +296,9 @@ async function bulkDeleteFromLibrary() {
   for (const id of ids) {
     await dbDelete(id);
     await dbRunsClearForSongByGame(id, 'sm');
+    // Luchar comparte la biblioteca de baile: si no se borran aquí, quedan runs
+    // huérfanos apuntando a una canción que ya no existe.
+    await dbRunsClearForSongByGame(id, 'luchar');
   }
   selectedLibraryIds.clear();
   refreshLibrary();
@@ -312,6 +315,9 @@ async function deleteSong(id) {
   if (typeof cancelSongPreview === 'function') cancelSongPreview();
   await dbDelete(id);
   await dbRunsClearForSongByGame(id, 'sm');
+  // Luchar comparte la biblioteca de baile: si no se borran aquí, quedan runs
+  // huérfanos apuntando a una canción que ya no existe.
+  await dbRunsClearForSongByGame(id, 'luchar');
   selectedLibraryIds.delete(id);
   refreshLibrary();
 }
@@ -623,6 +629,9 @@ async function openSongScoresModal(songId) {
     // comparte numeración con esta canción. Con `dbRunsClearForSong` (sin
     // filtro) sus partidas caerían también.
     await dbRunsClearForSongByGame(songId, 'sm');
+    // Luchar comparte la biblioteca de baile y el botón dice «todas»: también
+    // se borran sus runs.
+    await dbRunsClearForSongByGame(songId, 'luchar');
     close();
   });
 }
