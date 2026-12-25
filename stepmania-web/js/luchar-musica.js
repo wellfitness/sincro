@@ -1,0 +1,239 @@
+// ============================================================================
+//  LUCHAR — análisis del audio, tempo y coreografía.
+//  Portado del juego de cámara del Oráculo (solo lectura) a script clásico.
+// ============================================================================
+
+// El BPM detectado sale de un retardo entero. Se afina probando tempos cercanos
+// y quedándose con la rejilla de pulsos que más ataques recoge en toda la canción.
+(function () {
+function afinarPulso(odf, fps, bpm0) {
+  let mejor = { bpm: bpm0, inicio: 0, valor: -1 };
+  const probar = (bpm, saltoFase) => {
+    const paso = fps * 60 / bpm;
+    for (let fase = 0; fase < paso; fase += saltoFase) {
+      let suma = 0, n = 0;
+      for (let x = fase; x < odf.length - 1; x += paso, n++) {
+        const i = Math.floor(x), k = x - i;
+        suma += odf[i] * (1 - k) + odf[i + 1] * k;
+      }
+      if (n && suma / n > mejor.valor) mejor = { bpm, inicio: fase / fps, valor: suma / n };
+    }
+  };
+  for (let d = -0.025; d <= 0.025; d += 0.00025) probar(bpm0 * (1 + d), 1);
+  const centro = mejor.bpm;
+  for (let d = -0.0003; d <= 0.0003; d += 0.00003) probar(centro * (1 + d), 0.5);
+  return mejor;
+}
+
+// El detector a veces confunde el pulso con otro que encaja cada tres golpes (140 en lugar de 210).
+// Gana la rejilla de medios pulsos que más ataques recoge por encima de lo que recogería al azar.
+function elegirPulso(odf, fps, bpm0) {
+  const total = odf.reduce((a, v) => a + v, 0) || 1, margen = Math.round(fps * 0.02);
+  const opciones = [1, 1.5, 2 / 3].map((x) => bpm0 * x).filter((b) => b >= 85 && b <= 215).map((b) => {
+    const pulso = afinarPulso(odf, fps, b), paso = fps * 30 / pulso.bpm;
+    let dentro = 0;
+    for (let x = pulso.inicio * fps; x < odf.length; x += paso) for (let i = Math.round(x) - margen; i <= Math.round(x) + margen; i++) dentro += odf[i] || 0;
+    return { ...pulso, encaje: dentro / total - Math.min(1, (2 * margen + 1) / paso) };
+  });
+  // Solo se cambia el primero si otro es claramente mejor.
+  return opciones.reduce((m, o) => (o.encaje > m.encaje * 1.15 ? o : m));
+}
+
+// Mide cada 10 ms cuánto suenan graves, medios y agudos, y cuánto suben de golpe (los ataques).
+const PASO_SONIDO = 0.01;
+const percentil = (l, p) => Float32Array.from(l).sort()[Math.floor((l.length - 1) * p)] || 0;
+function escuchar(buffer, dur) {
+  const sr = buffer.sampleRate, salto = Math.round(sr * PASO_SONIDO), total = Math.floor(Math.min(buffer.length, dur * sr) / salto);
+  const canales = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+  const nivel = [0, 1, 2].map(() => new Float32Array(total)), volumen = new Float32Array(total);
+  const a = 1 - Math.exp(-2 * Math.PI * 200 / sr), b = 1 - Math.exp(-2 * Math.PI * 2500 / sr);
+  let g1 = 0, g2 = 0, m1 = 0, m2 = 0;
+  for (let f = 0; f < total; f++) {
+    let eg = 0, em = 0, ea = 0, ev = 0;
+    for (let k = f * salto; k < (f + 1) * salto; k++) {
+      let x = 0;
+      for (const canal of canales) x += canal[k];
+      x /= canales.length;
+      g1 += a * (x - g1); g2 += a * (g1 - g2); m1 += b * (x - m1); m2 += b * (m1 - m2);
+      eg += g2 * g2; em += (m2 - g2) ** 2; ea += (x - m2) ** 2; ev += x * x;
+    }
+    [eg, em, ea].forEach((e, i) => { nivel[i][f] = Math.sqrt(e / salto); });
+    volumen[f] = Math.sqrt(ev / salto);
+  }
+  const ataques = nivel.map((n) => {
+    const s = new Float32Array(total);
+    for (let i = 3; i < total - 2; i++) s[i] = Math.max(0, (n[i] + n[i + 1] + n[i + 2] - n[i - 1] - n[i - 2] - n[i - 3]) / 3);
+    const tope = percentil(s, 0.98) || 1;
+    return s.map((v) => Math.min(1.5, v / tope));
+  });
+  // Los niveles se dejan de 0 a 1 para que el escenario se mueva con ellos.
+  return { ataques, volumen, nivel: nivel.map((n) => { const tope = percentil(n, 0.98) || 1; return n.map((v) => Math.min(1, v / tope)); }) };
+}
+
+function azar(semilla) {
+  let h = 2166136261;
+  for (const ch of semilla) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let x = Math.imul(h ^ (h >>> 15), 1 | h);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Carriles: 0 pecho izquierdo, 1 cabeza izquierda, 2 cabeza derecha, 3 pecho derecho,
+// 4 patada izquierda, 5 patada derecha.
+// `flechas` es el mínimo y el máximo por compás, según lo fuerte que suene. `hueco` es
+// la separación mínima en segundos. `bloque` es cada cuántos compases toca agacharse.
+const NIVELES = {
+  suave:   { flechas: [1, 3], hueco: 0.8,  dobles: false, minas: 0.12, bloque: 32 },
+  normal:  { flechas: [1, 4], hueco: 0.24, dobles: true,  minas: 0.2,  bloque: 16 },
+  intenso: { flechas: [3, 8], hueco: 0.2,  dobles: true,  minas: 0.3,  bloque: 16 },
+};
+const HUECO_MANO = 0.45, HUECO_PATADA = 0.8;
+
+// Qué suena en cada casilla de cada compás. Las casillas son medios pulsos.
+function leerCompases(cancion, primero, beat) {
+  const { ataques, volumen } = cancion.sonido, n = 8, paso = beat / 2;
+  const lista = [];
+  for (let b = primero; cancion.inicio + (b + 4) * beat < cancion.dur - 2; b += 4) {
+    const t0 = cancion.inicio + b * beat;
+    const casillas = Array.from({ length: n }, (_, k) => {
+      const t = t0 + k * paso, c = Math.round(t / PASO_SONIDO);
+      const [grave, medio, agudo] = ataques.map((s) => { let v = 0; for (let f = c - 5; f <= c + 5; f++) v = Math.max(v, s[f] || 0); return v; });
+      return { t, k, grave, medio, agudo, fuerza: 0.6 * grave + medio + 0.5 * agudo };
+    });
+    const trozo = volumen.subarray(Math.round(t0 / PASO_SONIDO), Math.round((t0 + 4 * beat) / PASO_SONIDO));
+    lista.push({ t0, casillas, fuerte: Math.sqrt(trozo.reduce((a, v) => a + v * v, 0) / (trozo.length || 1)) });
+  }
+  const bajo = percentil(lista.map((c) => c.fuerte), 0.1), alto = percentil(lista.map((c) => c.fuerte), 0.9);
+  // Si toda la canción suena igual de fuerte, se queda en un punto medio alto.
+  for (const c of lista) c.intensidad = alto - bajo < 0.15 * alto ? 0.7 : Math.max(0, Math.min(1, (c.fuerte - bajo) / (alto - bajo)));
+  return lista;
+}
+const parecido = (a, b) => {
+  let ab = 0, aa = 0, bb = 0;
+  a.casillas.forEach((x, i) => ['grave', 'medio', 'agudo'].forEach((k) => { const y = b.casillas[i][k]; ab += x[k] * y; aa += x[k] ** 2; bb += y ** 2; }));
+  return aa && bb ? ab / Math.sqrt(aa * bb) : 0;
+};
+
+function crearCancion({ id, nombre, buffer, bpm, inicio, dur }) {
+  const d = Math.min(buffer.duration, dur || 150);
+  return { id, nombre, buffer, bpm, inicio, dur: d, sonido: escuchar(buffer, d) };
+}
+
+function detectarPulso(buffer) {
+  const P = window.AudioPipeline;
+  const graves = P.bassEmphasize(P.toMono(buffer), buffer.sampleRate);
+  const { env, framesPerSec } = P.computeEnergyEnvelope(graves, buffer.sampleRate);
+  const odf = P.computeODF(env);
+  const { bpm, inicio } = elegirPulso(odf, framesPerSec, P.detectBPM(odf, framesPerSec));
+  if (!Number.isFinite(bpm) || bpm <= 0) throw new window.LucharAvisos.Aviso('No encuentro el pulso de esta canción.');
+  // La ventana de análisis dura 23 ms y nota el golpe en cuanto lo roza: lo marca unos 20 ms antes.
+  return { bpm, inicio: inicio + 0.02 };
+}
+
+function cancionDeBiblioteca(song, buffer) {
+  const bpmOk = Number.isFinite(+song.bpm) && +song.bpm >= 40 && +song.bpm <= 300;
+  const offsetOk = Number.isFinite(+song.offsetSec);
+  const detectado = bpmOk && offsetOk ? null : detectarPulso(buffer);
+  return crearCancion({
+    id: song.id,
+    nombre: song.title || 'Sin título',
+    buffer,
+    bpm: bpmOk ? +song.bpm : detectado.bpm,
+    inicio: offsetOk ? +song.offsetSec : detectado.inicio
+  });
+}
+
+function crearCoreografia(cancion, nivel, opciones, dia) {
+  const { agacharse = true, patadas = true, trampas = true, saltar = true, esquivar = true } = opciones || {};
+  const cfg = NIVELES[nivel], rnd = azar(`${cancion.id}|${nivel}|${dia}`), beat = 60 / cancion.bpm;
+  const primero = Math.ceil((3 - cancion.inicio) / beat / 4) * 4;
+  const compases = leerCompases(cancion, primero, beat), todas = compases.flatMap((c) => c.casillas);
+  const umbral = 0.2 * percentil(todas.map((c) => c.fuerza), 0.95), muyFuerte = percentil(todas.map((c) => c.fuerza), 0.85);
+  const brillo = (c) => c.agudo + 0.5 * c.medio - c.grave, brilloMedio = percentil(todas.filter((c) => c.fuerza > umbral).map(brillo), 0.5);
+  // En canciones muy rápidas los obstáculos se espacian al doble, para que dé tiempo a hacerlos.
+  const largo = cancion.bpm > 150 ? 2 : 1, bloque = cfg.bloque * largo, ciclo = 32 * largo;
+  const barras = [], propuestas = [], vistos = [];
+  let lados = [], ultimaDoble = -9;
+
+  // Elige las casillas de un compás: las que más suenan, hasta el cupo que marca su intensidad.
+  const elegir = (compas) => {
+    const [min, max] = cfg.flechas, cupo = Math.round(min + (max - min) * compas.intensidad), elegidas = [];
+    const peso = (c) => c.fuerza * (c.k % (compas.casillas.length / 4) === 0 ? 1.15 : 1);
+    for (const c of [...compas.casillas].sort((a, b) => peso(b) - peso(a))) {
+      if (elegidas.length >= cupo || c.fuerza < umbral) break;
+      if (elegidas.every((e) => Math.abs(e.t - c.t) >= cfg.hueco)) elegidas.push(c);
+    }
+    let mano = rnd() < 0.5 ? 0 : 1;
+    const pasos = elegidas.sort((a, b) => a.k - b.k).map((c) => {
+      mano = 1 - mano;
+      // Lo agudo va arriba y lo grave a los lados.
+      return { k: c.k, mano, arriba: brillo(c) > brilloMedio };
+    });
+    if (patadas) {
+      const grave = elegidas.filter((c) => brillo(c) <= brilloMedio).sort((a, b) => b.grave - a.grave)[0];
+      if (grave) pasos.find((p) => p.k === grave.k).patada = true;
+    }
+    return pasos;
+  };
+
+  compases.forEach((compas, i) => {
+    const pos = i * 4, reservar = (tipo, extra) => barras.push({ t: compas.t0 + 2 * beat, tipo, estado: 'viva', ok: false, ...extra });
+    // El último compás de cada bloque es para agacharse.
+    if (agacharse && pos % bloque === bloque - 4) { reservar('agacharse'); return; }
+    // El salto va a mitad de bloque, lejos de agacharse. En bloques cortos, uno de cada dos.
+    if (saltar && pos % ciclo === bloque / 2 - 4) { reservar('salto'); return; }
+    // Objetos que esquivar, a medio camino entre las dos veces de agacharse del bloque.
+    if (esquivar && pos % ciclo === 20 * largo) {
+      if (!lados.length) lados = ['puerta', 'izquierda', 'derecha'].sort(() => rnd() - 0.5);
+      reservar('objeto', { lado: lados.pop() }); return;
+    }
+    // Si este compás suena como uno anterior, se repiten sus golpes. En la frase siguiente, en espejo.
+    let modelo = vistos.find((v) => Math.abs(v.compas.intensidad - compas.intensidad) < 0.2 && parecido(v.compas, compas) > 0.96);
+    if (!modelo) vistos.push(modelo = { compas, pasos: elegir(compas) });
+    const espejo = Math.floor(i / 4) % 2;
+    for (const p of modelo.pasos) {
+      const c = compas.casillas[p.k], mano = espejo ? 1 - p.mano : p.mano;
+      if (p.patada) { propuestas.push({ t: c.t, patada: true, mano }); continue; }
+      const sola = modelo.pasos.every((q) => q === p || Math.abs(compas.casillas[q.k].t - c.t) >= HUECO_MANO);
+      if (cfg.dobles && sola && c.fuerza >= muyFuerte && i - ultimaDoble >= 2) {
+        ultimaDoble = i; propuestas.push({ t: c.t, doble: true, arriba: p.arriba });
+      } else propuestas.push({ t: c.t, mano, arriba: p.arriba });
+    }
+  });
+
+  // La mano tiene que poder llegar. Si no le da tiempo, golpea la otra, y si tampoco, se quita el golpe.
+  const jugables = [], ultimaMano = [-9, -9], ultimaPatada = [-9, -9];
+  const libre = (m, t) => t - ultimaMano[m] >= HUECO_MANO;
+  const poner = (t, mano, arriba) => { ultimaMano[mano] = t; jugables.push({ t, carril: mano ? (arriba ? 2 : 3) : (arriba ? 1 : 0), estado: 'viva' }); };
+  for (const p of propuestas) {
+    if (barras.some((b) => Math.abs(b.t - p.t) < 0.8)) continue;
+    if (p.patada) {
+      if (p.t - Math.max(...ultimaPatada) < HUECO_PATADA) continue;
+      const lado = ultimaPatada[0] <= ultimaPatada[1] ? 0 : 1;
+      ultimaPatada[lado] = p.t; jugables.push({ t: p.t, carril: 4 + lado, estado: 'viva' });
+    } else if (p.doble && libre(0, p.t) && libre(1, p.t)) { poner(p.t, 0, p.arriba); poner(p.t, 1, p.arriba); }
+    else {
+      const mano = p.mano ?? 0;
+      if (libre(mano, p.t)) poner(p.t, mano, p.arriba); else if (libre(1 - mano, p.t)) poner(p.t, 1 - mano, p.arriba);
+    }
+  }
+  // Trampas en pulsos con el carril despejado, para que siempre se puedan evitar.
+  const minas = [];
+  if (trampas) {
+    for (let b = primero + 8; cancion.inicio + b * beat < cancion.dur - 3; b += 2) {
+      const t = cancion.inicio + b * beat;
+      if (rnd() > cfg.minas || barras.some((x) => Math.abs(x.t - t) < 2 * beat)) continue;
+      const libres = [0, 1, 2, 3].filter((l) => !jugables.some((n) => n.carril === l && Math.abs(n.t - t) < 0.45));
+      if (libres.length) minas.push({ t, carril: libres[Math.floor(rnd() * libres.length)], estado: 'viva' });
+    }
+  }
+  return { notas: jugables, barras, minas };
+}
+
+const api = { PASO_SONIDO, NIVELES, HUECO_MANO, HUECO_PATADA, afinarPulso, elegirPulso, escuchar, crearCancion, cancionDeBiblioteca, detectarPulso, crearCoreografia };
+if (typeof window !== 'undefined') window.LucharMusica = api;
+if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})();

@@ -25,7 +25,10 @@
 // gh-autostepper.html, tutorial.html y styles.css. Sin este bump, las usuarias
 // con el SW viejo siguen sirviendo el JS viejo desde caché y ninguna de las
 // correcciones llega al navegador.
-const CACHE_VERSION = 'sincro-v95';
+// Bump 2026-12-25 (Luchar): entran en el precache la página del modo, su hoja
+// de estilos, sus scripts y el worker del detector. Los binarios de MediaPipe
+// (stepmania-web/js/luchar-lib/) quedan fuera y se cachean en tiempo de ejecución.
+const CACHE_VERSION = 'sincro-v96';
 const PRECACHE      = `${CACHE_VERSION}-shell`;
 const RUNTIME       = `${CACHE_VERSION}-runtime`;
 
@@ -49,6 +52,7 @@ const PRECACHE_URLS = [
   '/tutorial.html',
   '/calibration.html',
   '/rankings.html',
+  '/luchar.html',
   '/manifest.webmanifest',
   '/icons/icon.svg',
   '/icons/icon-maskable.svg',
@@ -79,7 +83,15 @@ const PRECACHE_URLS = [
   '/stepmania-web/js/gh-judge.js',
   '/stepmania-web/js/gh-colors.js',
   '/stepmania-web/js/sm-tempo.js',
-  '/stepmania-web/js/app.js'
+  '/stepmania-web/js/app.js',
+  '/stepmania-web/css/luchar.css',
+  '/stepmania-web/js/luchar.js',
+  '/stepmania-web/js/luchar-avisos.js',
+  '/stepmania-web/js/luchar-reglas.js',
+  '/stepmania-web/js/luchar-musica.js',
+  '/stepmania-web/js/luchar-escenario.js',
+  '/stepmania-web/js/luchar-ajustes.js',
+  '/stepmania-web/js/luchar-detector.worker.js'
 ].map((url) => url.startsWith('/stepmania-web/') ? `${url}?v=${ASSET_VERSION}` : url);
 
 self.addEventListener('install', (event) => {
@@ -165,6 +177,7 @@ function networkFirst(req) {
                            url.pathname.startsWith('/play') ||
                            url.pathname.startsWith('/stepmania-play') ||
                            url.pathname.startsWith('/gh-') ||
+                           url.pathname.startsWith('/luchar') ||
                            url.pathname.startsWith('/autostepper') ||
                            url.pathname.startsWith('/test-pad') ||
                            url.pathname.startsWith('/tutorial') ||

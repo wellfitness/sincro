@@ -9,8 +9,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<script src="stepmania-web/js/pwa-bootstrap.js?v=95"></script>
-<link rel="stylesheet" href="stepmania-web/css/styles.css?v=95">
+<script src="stepmania-web/js/pwa-bootstrap.js?v=96"></script>
+<link rel="stylesheet" href="stepmania-web/css/styles.css?v=96">
 </head>
 <body>
 
@@ -21,6 +21,7 @@
   <div class="topbar-nav">
     <button class="topbar-link" onclick="window.location.href='stepmania-play.html'" title="Bailar con alfombra">🦶 Bailar</button>
     <button class="topbar-link" onclick="window.location.href='gh-play.html'" title="Tocar guitarra">🎸 Tocar</button>
+    <button class="topbar-link" onclick="window.location.href='luchar.html'" title="Luchar con el cuerpo">🥊 Luchar</button>
     <button class="topbar-link" onclick="window.location.href='test-pad.html'" title="Comprobar el equipo">🛠️ Equipo</button>
     <button class="topbar-link" onclick="window.location.href='rankings.html'" title="Puntuaciones">🏆 Puntuaciones</button>
     <button class="topbar-link" onclick="window.location.href='tutorial.html'" title="Tutorial">📖 Tutorial</button>
@@ -170,6 +171,18 @@
       </div>
     </section>
 
+    <!-- ===== SECCIÓN LUCHAR (cámara) ===== -->
+    <section class="dashboard-section lu-section">
+      <h2 class="section-title">🥊 Luchar</h2>
+      <div class="menu-grid">
+        <a class="menu-card" href="luchar.html">
+          <div class="icon">&#9654;</div>
+          <div class="title">Luchar</div>
+          <div class="desc">Golpea con manos y pies los objetos que llegan al ritmo, delante de la cámara y sin alfombra ni guitarra.</div>
+        </a>
+      </div>
+    </section>
+
   </div>
 </div>
 
@@ -180,8 +193,8 @@
   gh-play.html. Aquí solo cargamos lo mínimo: core.js para gamepad pill +
   settings modal.
 -->
-<script src="stepmania-web/js/scores.js?v=95"></script>
-<script src="stepmania-web/js/core.js?v=95"></script>
+<script src="stepmania-web/js/scores.js?v=96"></script>
+<script src="stepmania-web/js/core.js?v=96"></script>
 <script>
   // Kickoff: solo el polling de gamepad (para que el padPill se actualice
   // cuando la alfombra esté conectada) y bindings del settings modal.

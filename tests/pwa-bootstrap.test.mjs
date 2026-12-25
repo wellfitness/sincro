@@ -26,6 +26,7 @@ const PAGINAS_MOTOR = [
   'test-pad.html',
   'rankings.html',
   'calibration.html',
+  'luchar.html',
 ];
 
 // Páginas que NUNCA se bloquean: la portada, el tutorial (la portada lo
@@ -67,6 +68,7 @@ describe('shouldBlockEnginePage', () => {
     expect(shouldBlockEnginePage('/play%2ehtml', false, false)).toBe(true);
     expect(shouldBlockEnginePage('/test-pad%2ehtml', false, false)).toBe(true);
     expect(shouldBlockEnginePage('/gh-autostepper%2ehtml', false, false)).toBe(true);
+    expect(shouldBlockEnginePage('/luchar%2ehtml', false, false)).toBe(true);
   });
   it('no bloquea nunca dentro del shell (la página va en un iframe)', () => {
     for (const p of PAGINAS_MOTOR) {

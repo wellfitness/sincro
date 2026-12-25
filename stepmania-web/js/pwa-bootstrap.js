@@ -17,7 +17,7 @@
 // ninguna prueba lo notara. Las pruebas están en tests/pwa-bootstrap.test.mjs.
 
 // Páginas del motor: no se cargan en un dispositivo incompatible.
-const ENGINE_PAGE_RE = /(^|\/)(play|stepmania-play|gh-play|autostepper|gh-autostepper|test-pad|rankings|calibration)\.html$/;
+const ENGINE_PAGE_RE = /(^|\/)(play|stepmania-play|gh-play|autostepper|gh-autostepper|test-pad|rankings|calibration|luchar)\.html$/;
 
 // La ruta puede llegar CODIFICADA (por ejemplo "/stepmania-play%2ehtml"). El
 // navegador no decodifica location.pathname, pero el servidor sí decodifica

@@ -1,0 +1,77 @@
+import { describe, it, expect } from 'vitest';
+import pkg from '../stepmania-web/js/luchar-reglas.js';
+const { juzgar, distancia, crearGolpeadorManos, lineaPie, crearDetectorPie, elegirNota, calcularNota } = pkg;
+
+describe('juzgar', () => {
+  it('devuelve el juicio más generoso que cubre el error', () => {
+    expect(juzgar(0.05)).toEqual({ nombre: 'Perfecto', valor: 100 });
+    expect(juzgar(-0.09)).toEqual({ nombre: 'Perfecto', valor: 100 });
+    expect(juzgar(0.12)).toEqual({ nombre: 'Bien', valor: 70 });
+    expect(juzgar(-0.26)).toEqual({ nombre: 'Vale', valor: 40 });
+    expect(juzgar(0.27)).toBeNull();
+  });
+});
+
+describe('distancia', () => {
+  it('mide la distancia de la diana al tramo recorrido y dónde estuvo más cerca', () => {
+    const d = { x: 100, y: 100 };
+    expect(distancia(d, { x: 0, y: 100 }, { x: 200, y: 100 })).toEqual({ lejos: 0, k: 0.5 });
+    expect(distancia(d, { x: 0, y: 0 }, { x: 0, y: 200 }).lejos).toBeCloseTo(100);
+    expect(distancia(d, { x: 50, y: 50 }, { x: 50, y: 50 }).lejos).toBeCloseTo(70.71, 1);
+  });
+});
+
+describe('crearGolpeadorManos', () => {
+  const dianas = [{ x: 100, y: 100 }, { x: 300, y: 100 }, { x: 500, y: 100 }, { x: 700, y: 100 }];
+  it('cuenta un golpe cuando la mano entra en la diana y no lo repite mientras sigue dentro', () => {
+    const g = crearGolpeadorManos({ radio: 74 });
+    // La mano entra en el radio de 74 px: 30 px de la diana.
+    expect(g.golpear([{ x: 30, y: 100 }, null], [null, null], dianas, 1.0, 0.9)).toEqual([{ carril: 0, t: 1.0 }]);
+    expect(g.golpear([{ x: 60, y: 100 }, null], [{ x: 30, y: 100 }, null], dianas, 1.1, 1.0)).toEqual([]);
+    // Al salir del radio de reentrada (1,2 · radio) vuelve a poder golpear.
+    expect(g.golpear([{ x: -100, y: 100 }, null], [{ x: 60, y: 100 }, null], dianas, 1.2, 1.1)).toEqual([]);
+    expect(g.golpear([{ x: 90, y: 100 }, null], [{ x: -100, y: 100 }, null], dianas, 1.3, 1.2)).toEqual([{ carril: 0, t: 1.3 }]);
+  });
+  it('interpola el tiempo del golpe entre dos detecciones', () => {
+    const g = crearGolpeadorManos({ radio: 74 });
+    // La mano pasa de x=0 a x=200 entre t=1,0 y t=1,2; la diana está en x=100.
+    expect(g.golpear([{ x: 200, y: 100 }, null], [{ x: 0, y: 100 }, null], dianas, 1.2, 1.0)).toEqual([{ carril: 0, t: 1.1 }]);
+  });
+  it('no golpea con la mano que no se ve', () => {
+    const g = crearGolpeadorManos({ radio: 74 });
+    expect(g.golpear([null, null], [{ x: 100, y: 100 }, null], dianas, 1.0, 0.9)).toEqual([]);
+  });
+});
+
+describe('patada', () => {
+  it('la línea del pie queda a media espinilla', () => {
+    expect(lineaPie(600, 500)).toBe(550);
+  });
+  it('dispara una vez al subir y vuelve a disparar tras bajar y volver a subir', () => {
+    const d = crearDetectorPie({ hist: 25 }), linea = 550;
+    expect(d.sube(600, linea)).toBe(false);
+    expect(d.sube(540, linea)).toBe(true);
+    expect(d.sube(530, linea)).toBe(false);
+    expect(d.sube(560, linea)).toBe(false);   // dentro de la histéresis
+    expect(d.sube(600, linea)).toBe(false);
+    expect(d.sube(545, linea)).toBe(true);
+  });
+});
+
+describe('elegirNota', () => {
+  const notas = [{ t: 1.0, carril: 0, estado: 'viva' }, { t: 1.2, carril: 0, estado: 'viva' }, { t: 1.1, carril: 0, estado: 'dada' }];
+  it('elige la nota viva más cercana del carril dentro del margen', () => {
+    expect(elegirNota(notas, 0, 1.15)).toBe(notas[1]);
+    expect(elegirNota(notas, 0, 1.6)).toBeNull();
+    expect(elegirNota(notas, 1, 1.0)).toBeNull();
+  });
+});
+
+describe('calcularNota', () => {
+  it('pondera los juicios sobre el total de notas', () => {
+    expect(calcularNota({ Perfecto: 10, Bien: 0, Vale: 0, Fallo: 0 }, 10)).toBe('S');
+    expect(calcularNota({ Perfecto: 8, Bien: 2, Vale: 0, Fallo: 0 }, 10)).toBe('A');
+    expect(calcularNota({ Perfecto: 5, Bien: 0, Vale: 0, Fallo: 5 }, 10)).toBe('C');
+    expect(calcularNota({ Perfecto: 0, Bien: 0, Vale: 0, Fallo: 0 }, 0)).toBe('D');
+  });
+});

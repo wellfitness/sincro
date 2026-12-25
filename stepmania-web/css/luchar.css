@@ -1,0 +1,62 @@
+/* ============================================================================
+   LUCHAR — estilos del lienzo, del menú y de la pantalla final.
+   Portado del juego de cámara del Oráculo (solo lectura) y adaptado a Sincro:
+   la paleta y los selectores de etiqueta van acotados a las pantallas del modo
+   para no pisar los tokens ni la barra superior de styles.css.
+   ============================================================================ */
+#menu, #escena, #final {
+  --turquesa-600: #00bec8; --turquesa-400: #33cbd3; --dorado-400: #eec239; --rosa-400: #fb7185;
+  --gris-900: #111827; --gris-800: #1f2937; --gris-700: #374151; --gris-400: #9ca3af; --gris-50: #f9fafb;
+}
+* { box-sizing: border-box; }
+/* styles.css deja html y body sin desplazamiento: el menú de Luchar sí se desplaza. */
+html, body { height: auto; overflow: visible; }
+body { margin: 0; min-height: 100dvh; padding-top: 50px; background: #000; color: #f9fafb; font: 18px/1.6 ABeeZee, system-ui, sans-serif; overflow-x: clip; }
+#menu h1, #menu h2, #menu button, #final h1, #final h2, #final button, .puntos { font-family: Righteous, sans-serif; font-weight: 400; }
+#menu h1, #menu h2, #final h1, #final h2 { line-height: 1.2; margin: 0 0 16px; }
+#menu h1 { font-size: clamp(40px, 8vw, 76px); line-height: 1.05; text-shadow: 0 0 36px #00bec899; }
+#menu h2, #final h2 { font-size: 28px; }
+#menu p, #final p { margin: 0 0 12px; }
+#menu { max-width: 900px; margin: 0 auto; padding: 40px 20px 56px; display: grid; gap: 32px 56px; }
+#menu header p { max-width: 34ch; margin: 0; font-size: 20px; }
+#final { max-width: 900px; margin: 0 auto; padding: 40px 20px 56px; }
+@media (min-width: 900px) { #menu { grid-template-columns: 1fr 1fr; align-items: start; } #menu header { grid-column: 1 / -1; } }
+.leyenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.leyenda li { display: grid; grid-template-columns: 72px 1fr; gap: 16px; align-items: center; }
+.leyenda canvas { width: 72px; height: 72px; }
+.leyenda b { display: block; font: 400 20px/1.3 Righteous, sans-serif; }
+.leyenda span { color: #e5e7eb; }
+#letra { font: 400 clamp(120px, 30vw, 180px)/1 Righteous, sans-serif; margin: 0; color: var(--turquesa-400); text-shadow: 0 0 48px currentColor; }
+#letra[data-nota=S], #letra[data-nota=A] { color: var(--dorado-400); }
+#final summary { min-height: 48px; padding: 12px 0; cursor: pointer; color: var(--gris-400); }
+/* El lienzo ocupa el espacio que queda bajo la barra superior de Sincro (50 px). */
+#escena { position: fixed; inset: 50px 0 0 0; overflow: clip; }
+#escena > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+#video { object-fit: cover; transform: scaleX(-1); opacity: .95; }
+#lienzo { object-fit: contain; }
+#menu fieldset, #final fieldset { border: 0; padding: 0; margin: 0 0 24px; }
+#menu legend { padding: 0; margin-bottom: 8px; }
+.opciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.opciones label { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 16px; border: 1px solid var(--gris-700); border-radius: 8px; background: #1f2937e6; cursor: pointer; }
+.opciones label:has(:checked) { border-color: var(--turquesa-400); background: #007278; }
+#menu input { accent-color: var(--turquesa-600); }
+#menu input[type=checkbox], #menu input[type=radio] { width: 20px; height: 20px; }
+#menu input[type=search], #menu input[type=text] { width: 100%; min-height: 48px; padding: 10px 14px; font: 18px/1.4 ABeeZee, system-ui, sans-serif; color: #f9fafb; background: #1f2937; border: 1px solid var(--gris-700); border-radius: 8px; }
+#menu button, #final button { min-height: 48px; padding: 12px 24px; font-size: 21px; border: 0; border-radius: 8px; background: var(--turquesa-600); color: var(--gris-900); cursor: pointer; }
+#final button.sec { background: var(--gris-800); color: var(--gris-50); border: 1px solid var(--gris-700); }
+#jugar { width: 100%; min-height: 72px; font-size: 30px; box-shadow: 0 0 40px #00bec866; }
+#jugar:hover, #otra:hover { background: #33cbd3; }
+#menu button:disabled, #final button:disabled { opacity: .6; cursor: wait; }
+#menu :focus-visible, #final :focus-visible, #escena :focus-visible { outline: 3px solid var(--dorado-400); outline-offset: 2px; }
+.nota { color: var(--gris-400); font-size: 16px; }
+.aviso { min-height: 1.6em; color: var(--dorado-400); }
+.puntos { font-size: 64px; line-height: 1.1; color: var(--turquesa-400); margin: 0 0 16px; }
+#final dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 24px; margin: 0 0 32px; }
+#final dd { margin: 0; text-align: right; }
+[hidden] { display: none !important; }
+/* Lista de canciones de la biblioteca: filas desplazables, la elegida marcada. */
+.canciones { list-style: none; margin: 0 0 12px; padding: 0; max-height: 320px; overflow-y: auto; display: grid; gap: 6px; }
+.canciones li { min-height: 48px; padding: 10px 16px; border: 1px solid var(--gris-700); border-radius: 8px; background: #1f2937e6; cursor: pointer; }
+.canciones li:hover { border-color: var(--turquesa-400); }
+.canciones li[aria-selected="true"] { border-color: var(--turquesa-400); background: #007278; }
+.canciones .meta { color: var(--gris-400); }

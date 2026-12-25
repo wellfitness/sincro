@@ -33,6 +33,11 @@
   <FilesMatch "\.webmanifest$">
     Header set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>
+
+  # El detector de Luchar no puede enviar nada fuera de Sincro.
+  <FilesMatch "^luchar-detector\.worker\.js$">
+    Header set Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'"
+  </FilesMatch>
 </IfModule>
 
 # MIME types explícitos.
@@ -43,6 +48,7 @@
   AddType application/manifest+json .webmanifest
   AddType image/svg+xml             .svg
   AddType image/webp                .webp
+  AddType application/wasm          .wasm
 </IfModule>
 
 # Compresión gzip para texto.

@@ -43,6 +43,13 @@
       "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
     },
     {
+      "name": "Luchar",
+      "short_name": "Luchar",
+      "description": "Jugar con el cuerpo delante de la cámara",
+      "url": "app.html#/luchar",
+      "icons": [{ "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
       "name": "Crear chart (DDR)",
       "short_name": "Generador",
       "description": "Generar coreografías desde MP3",
