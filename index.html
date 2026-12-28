@@ -925,6 +925,8 @@ section { padding: 80px 24px; position: relative; }
   .topbar .brand { height: 34px; gap: 8px; }
   .topbar .brand .wordmark { font-size: 24px; }
   .topbar .primary-nav a:not([href="#faq"]) { display: none; }
+  /* Sin esto, el hueco de cada elemento vacío empuja «Requisitos» contra el borde. */
+  .topbar .primary-nav li:not(:has(a[href="#faq"])) { display: none; }
   .topbar .primary-nav a[href="#faq"] {
     color: var(--turquesa-400);
     border: 1px solid var(--turquesa-600);
