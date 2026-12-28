@@ -18,7 +18,7 @@ const { W, H, COLOR, CALMA, MEDIDA, halo, golpe: piezaGolpe, golpeGris: piezaGri
 const { energiaTras, calcularPrecision, letraDe } = window.LucharPuntuacion;
 const { calidad, siguienteCalidad } = window.LucharCalidad;
 const { descargarDetector } = window.LucharDescarga;
-const { crearVigia, crearGestoPausa } = window.LucharVigia;
+const { crearVigia, crearGestoPausa, crearLatido } = window.LucharVigia;
 const { ESCENARIOS, SORPRESA, siguienteEscenario } = window.LucharEscenarios;
 const { calcularVista, FIGURA, ENTERA, encuadreDe, colocarCamara } = window.LucharVista;
 const { leerAjustes, guardarAjuste } = window.LucharAjustes;
@@ -53,7 +53,7 @@ const enJuego = () => (sesion ? sesion.actual() : cancionId);
 // El golpe de mano y la patada salen de las reglas puras, que se prueban aparte.
 const golpeadorManos = crearGolpeadorManos({ radio: RADIO });
 const detectoresPie = [crearDetectorPie(), crearDetectorPie()];
-const vigia = crearVigia(), gesto = crearGestoPausa();
+const vigia = crearVigia(), gesto = crearGestoPausa(), latidoCamara = crearLatido();
 // Quién ha puesto la pausa y, si se está reanudando, en qué momento se sigue.
 let pausa = false, motivoPausa = '', sigueEn = 0, ocupadoDesde = 0, preparando = false;
 // Calidad con la que se analiza la cámara. Sin máscara no hay recorte del cuerpo
@@ -98,8 +98,10 @@ const avisar = (t) => { document.querySelectorAll('.aviso').forEach((p) => { p.t
 const rehabilitar = () => { $('otra').disabled = false; $('jugar').disabled = cancionId === null; pintarBarra(); };
 
 // ---------- Cámara y detector ----------
+// La cámara se ha desenchufado o el navegador le ha quitado el permiso.
+const faltaCamara = () => !DEMO && !VIDEO_PRUEBA && !video.srcObject?.active;
 async function prepararCamara(sigue) {
-  if (DEMO || video.srcObject || (VIDEO_PRUEBA && video.src)) return;
+  if (DEMO || !faltaCamara() || (VIDEO_PRUEBA && video.src)) return;
   if (VIDEO_PRUEBA) { video.src = URL.createObjectURL(await (await fetch(VIDEO_PRUEBA)).blob()); video.loop = true; }
   else {
     const camara = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
@@ -110,6 +112,25 @@ async function prepararCamara(sigue) {
   await video.play();
   // Si se ha cancelado mientras el vídeo arrancaba, se apaga la cámara.
   if (!sigue()) apagarCamara();
+}
+const olvidarCuerpo = () => { cuerpo = null; puntosVistos = null; manos = [null, null]; };
+function camaraPerdida() {
+  apagarCamara(); olvidarCuerpo();
+  if (fase === 'jugando') { pausar('camara'); return; }
+  alMenu(); avisar('Se ha desconectado la cámara. Conéctala y vuelve a pulsar Jugar.');
+}
+// Al reanudar se vuelve a pedir la cámara. Si no aparece, la partida sigue en pausa.
+let buscandoCamara = false;
+async function recuperarCamara() {
+  if (buscandoCamara) return;
+  const intento = arranque, sigue = () => intento === arranque && fase === 'jugando';
+  buscandoCamara = true; $('pausaTexto').textContent = 'Buscando la cámara…';
+  try { await conLimite(prepararCamara(sigue), 60000, 'La cámara tarda demasiado en responder.'); }
+  catch (e) { console.error(e); }
+  buscandoCamara = false;
+  if (!sigue()) return;
+  if (faltaCamara()) $('pausaTexto').textContent = 'No encuentro la cámara. Comprueba que está conectada y que tiene permiso, y pulsa Reanudar.';
+  else reanudar();
 }
 function crearDetector(preferido, mascara = pideMascara(activa)) {
   return new Promise((ok, mal) => {
@@ -918,6 +939,12 @@ function consejo() {
 }
 function bucle() {
   if (fase !== 'colocar' && fase !== 'jugando') { bucleVivo = false; return; }
+  if (faltaCamara() && !(pausa && motivoPausa === 'camara' && !sigueEn)) {
+    camaraPerdida();
+    if (fase !== 'jugando') { bucleVivo = false; return; }
+  }
+  // Con la imagen congelada no se te ve, aunque la cámara siga conectada.
+  if (!DEMO && latidoCamara.parada(performance.now() / 1000, video.currentTime)) olvidarCuerpo();
   // Si el detector no devuelve el fotograma en 1,5 s, se da por caído y se releva al procesador.
   if (ocupado && performance.now() - ocupadoDesde > 1500) {
     console.error('El detector no responde');
@@ -1548,6 +1575,7 @@ async function jugar() {
 const TEXTO_PAUSA = {
   jugadora: ['Pausa', 'La canción está congelada. También puedes cruzar los brazos para seguir.'],
   vigia: ['No te veo', 'Vuelve a ponerte delante de la cámara.'],
+  camara: ['Cámara desconectada', 'Conéctala otra vez y pulsa Reanudar. La canción te espera.'],
   detector: ['Un momento', 'Estoy recuperando el detector de movimiento. La canción seguirá sola.'],
 };
 function pausar(motivo = 'jugadora') {
@@ -1560,6 +1588,7 @@ function pausar(motivo = 'jugadora') {
 // Se cuenta 3, 2, 1 con el juego quieto, para que dé tiempo a volver a colocarse.
 function reanudar() {
   if (fase !== 'jugando' || !pausa || sigueEn) return;
+  if (faltaCamara()) { recuperarCamara(); return; }
   sigueEn = performance.now() + 3000;
   $('pausaOverlay').classList.remove('show'); document.activeElement?.blur();
 }

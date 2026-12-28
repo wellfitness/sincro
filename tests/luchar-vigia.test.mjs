@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/luchar-vigia.js';
-const { crearVigia, crearGestoPausa } = pkg;
+const { crearVigia, crearGestoPausa, crearLatido } = pkg;
 
 describe('vigía del cuerpo', () => {
   it('avisa una sola vez al perderte 1,5 s y otra al volver 1 s', () => {
@@ -53,5 +53,22 @@ describe('gesto de pausa', () => {
     const g = crearGestoPausa(), lejos = [{ x: 1019, y: 417 }, { x: 560, y: 480 }];
     for (const m of [guardia, lejos, [null, cruz[1]], null]) { g.mirar(0, m, cuerpo); expect(g.mirar(5, m, cuerpo)).toBe(false); }
     expect(g.mirar(9, cruz, null)).toBe(false);
+  });
+});
+
+describe('fotogramas de la cámara', () => {
+  it('avisa cuando la imagen lleva 1 s sin cambiar y deja de avisar al volver', () => {
+    const l = crearLatido();
+    for (let t = 0; t < 2; t += 0.1) expect(l.parada(t, t)).toBe(false);
+    const ultima = 99;
+    for (let t = 2; t < 2.95; t += 0.1) expect(l.parada(t, ultima)).toBe(false);
+    expect(l.parada(3.05, ultima)).toBe(true);
+    expect(l.parada(3.1, 100)).toBe(false);
+  });
+  it('no avisa al volver de una pestaña oculta, cuando nadie miraba', () => {
+    const l = crearLatido();
+    l.parada(0, 5);
+    expect(l.parada(60, 5)).toBe(false);
+    expect(l.parada(60.1, 5.1)).toBe(false);
   });
 });

@@ -49,7 +49,21 @@ function crearGestoPausa({ segundos = 0.8 } = {}) {
   };
 }
 
-const api = { crearVigia, brazosEnCruz, crearGestoPausa };
+// Dice si la cámara ha dejado de mandar imágenes: `marca` (el tiempo del vídeo)
+// lleva `limite` segundos sin cambiar. Si nadie ha mirado en medio segundo, por
+// ejemplo con la pestaña oculta, se vuelve a contar desde ahí.
+function crearLatido({ limite = 1 } = {}) {
+  let marca = null, desde = 0, previo = -Infinity;
+  return {
+    parada(ahora, actual) {
+      if (actual !== marca || ahora - previo > 0.5) { marca = actual; desde = ahora; }
+      previo = ahora;
+      return ahora - desde >= limite - MIN;
+    }
+  };
+}
+
+const api = { crearLatido, crearVigia, brazosEnCruz, crearGestoPausa };
 if (typeof window !== 'undefined') window.LucharVigia = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
