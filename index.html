@@ -1607,8 +1607,8 @@ section { padding: 80px 24px; position: relative; }
       <h2 id="faq-title" class="section-title">Requisitos y preguntas frecuentes</h2>
       <p class="section-lede">
         Sincro funciona en el navegador, sin instalar nada. Pero <strong>no en cualquier dispositivo</strong>:
-        bailar y tocar la guitarra exigen una pantalla grande, sonido decente y puertos USB para
-        el equipo. Aquí lo importante antes de empezar.
+        bailar, tocar y luchar exigen una pantalla grande y sonido decente, además de la alfombra,
+        la guitarra o la cámara. Aquí lo importante antes de empezar.
       </p>
 
       <div class="faq-grid">
@@ -1897,14 +1897,14 @@ section { padding: 80px 24px; position: relative; }
   <div class="req-modal-dialog">
     <h2 id="req-modal-title">Sincro necesita un ordenador</h2>
     <p id="req-modal-lede" class="lede">
-      Bailar y tocar la guitarra requieren pantalla grande, sonido decente y puertos USB para
-      conectar la alfombra o la guitarra. Por eso Sincro <strong>no funciona en móvil ni en tablet</strong>.
+      Bailar, tocar y luchar requieren pantalla grande y sonido decente. Para bailar o tocar necesitas
+      además la alfombra o la guitarra, y para luchar, una cámara. Por eso Sincro <strong>no funciona en móvil ni en tablet</strong>.
     </p>
     <ul class="req-list">
       <li><strong>Pantalla:</strong> mínimo 14" — las flechas se ven desde 1,5-2 m al bailar.</li>
       <li><strong>Resolución:</strong> 1024 × 600 px o superior (laptop, sobremesa, mini-PC + TV).</li>
       <li><strong>Sonido:</strong> altavoces o auriculares por cable (Bluetooth añade latencia).</li>
-      <li><strong>Hardware:</strong> alfombra USB y/o guitarra Guitar Hero con receptor USB.</li>
+      <li><strong>Equipo:</strong> alfombra USB para bailar, guitarra Guitar Hero con receptor USB para tocar o cámara para luchar.</li>
       <li><strong>Navegador:</strong> Chrome, Edge o Firefox actualizado (Safari no soporta todo).</li>
     </ul>
     <p class="req-foot">
@@ -1943,7 +1943,9 @@ section { padding: 80px 24px; position: relative; }
     modal.classList.add('is-open');
     document.documentElement.style.overflow = 'hidden';
     var btn = modal.querySelector('[data-req-close]');
-    if (btn) btn.focus();
+    // Sin mover el aviso, que en móvil es más alto que la pantalla y se abriría por el final.
+    if (btn) btn.focus({ preventScroll: true });
+    modal.querySelector('.req-modal-dialog').scrollTop = 0;
   }
   function closeModal() {
     modal.classList.remove('is-open');
