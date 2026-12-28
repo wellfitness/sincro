@@ -38,14 +38,14 @@
 // luchar.html, luchar.js, luchar.css, luchar-ajustes.js, luchar-musica.js,
 // luchar-reglas.js, play.html, app.html, pwa-bootstrap.js, styles.css,
 // rankings.html, scores.js, backup.js y library.js.
-const CACHE_VERSION = 'sincro-v98';
+const CACHE_VERSION = 'sincro-v99';
 const PRECACHE      = `${CACHE_VERSION}-shell`;
 const RUNTIME       = `${CACHE_VERSION}-runtime`;
 // Los archivos del detector de Luchar, unos 20 MB. Es el mismo nombre que CACHE
 // en luchar-descarga.js y no lleva la versión, para no bajarlos en cada una.
 const DETECTOR      = 'sincro-detector-v1';
 
-// Versión que llevan las direcciones de JS y CSS (`?v=98`), en el precache y en
+// Versión que llevan las direcciones de JS y CSS (`?v=99`), en el precache y en
 // las etiquetas de los HTML. El HTML llega de la red y el JS de la caché, así
 // que sin ella una usuaria con el SW anterior recibe HTML nuevo con JS viejo
 // hasta pulsar "Actualizar ahora". Al subir CACHE_VERSION hay que cambiar

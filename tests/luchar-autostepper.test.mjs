@@ -43,19 +43,31 @@ function crearElemento(etiqueta) {
     addEventListener(tipo, fn) { (oyentes[tipo] ||= []).push(fn); },
     emitir(tipo, extra = {}) { for (const fn of oyentes[tipo] || []) fn({ target: this, preventDefault() {}, ...extra }); },
     setAttribute(nombre, valor) { this.atributos[nombre] = valor; },
+    removeAttribute(nombre) { delete this.atributos[nombre]; },
+    focus() { this.enfocado = true; },
     append(...nodos) { this.hijos.push(...nodos); },
     replaceChildren(...nodos) { this.hijos = nodos; },
   };
 }
 
+// Cada fila lleva el nombre, sus botones (el tempo dentro de su etiqueta) y el detalle.
+const botonesDe = (fila) => fila.hijos[1].hijos;
+const botonDe = (fila, texto) => botonesDe(fila).find((b) => b.etiqueta === 'button' && b.textContent.includes(texto));
+const tempoDe = (fila) => botonesDe(fila).find((b) => b.etiqueta === 'label')?.hijos[1];
+
 function montar({ decodificar, alCerrarContexto } = {}) {
   const ids = {};
   const radios = ['corta', 'media', 'larga', 'completa'].map((valor) => { const r = crearElemento('input'); r.value = valor; r.checked = valor === 'media'; return r; });
-  const logo = crearElemento('div');
+  const densidades = ['suave', 'normal', 'intenso'].map((valor) => { const r = crearElemento('input'); r.value = valor; r.checked = valor === 'normal'; return r; });
+  const logo = crearElemento('div'), ajustes = {};
   const documento = {
     getElementById: (id) => (ids[id] ||= crearElemento('div')),
     createElement: crearElemento,
-    querySelector: (sel) => (sel === '[name=duracion]:checked' ? radios.find((r) => r.checked) || null : sel === '#topbar .logo' ? logo : null),
+    querySelector: (sel) => (sel === '[name=duracion]:checked' ? radios.find((r) => r.checked) || null
+      : sel === '[name=densidad]:checked' ? densidades.find((r) => r.checked) || null
+      : sel === '.tempo[aria-invalid]' ? ids.cola.hijos.map(tempoDe).find((t) => t && t.atributos['aria-invalid']) || null
+      : sel === '#topbar .logo' ? logo : null),
+    querySelectorAll: () => [...densidades, ...radios],
     addEventListener() {},
   };
   const guardadas = [];
@@ -70,6 +82,7 @@ function montar({ decodificar, alCerrarContexto } = {}) {
     document: documento,
     location: { protocol: 'http:', hostname: 'localhost', href: '' },
     AudioMetadata, LucharDB, LucharMusica, LucharAvisos, LucharGenerador,
+    LucharAjustes: { guardarAjuste: (nombre, valor) => { ajustes[nombre] = valor; } },
   };
   entorno.window = entorno;
   entorno.AudioPipeline = {
@@ -82,7 +95,7 @@ function montar({ decodificar, alCerrarContexto } = {}) {
   vm.createContext(entorno);
   vm.runInContext(NUCLEO, entorno);
   vm.runInContext(PAGINA, entorno);
-  return { entorno, ids, radios, guardadas, cola: () => entorno.__generador().cola };
+  return { entorno, ids, radios, densidades, ajustes, guardadas, cola: () => entorno.__generador().cola };
 }
 
 afterEach(() => { delete globalThis.window; });
@@ -128,7 +141,42 @@ describe('crear coreografías', () => {
     expect(m.cola()[0].detalle).toContain('Guardada: Café con leche — Ana Ruiz');
     expect(m.cola()[0].detalle).toContain('2:30 de 3:20');
     expect(m.ids.estado.textContent).toBe('1 canción guardada en tu librería de Luchar.');
-    expect(m.ids.irAJugar.hidden).toBe(false);
+    // Cada canción creada se puede jugar desde su fila.
+    botonDe(m.ids.cola.hijos[0], 'Jugar').emitir('click');
+    expect(m.ajustes.cancionId).toBe(1);
+    expect(m.entorno.location.href).toBe('luchar.html');
+  });
+
+  it('guarda la cantidad de golpes elegida, y con más intensidad hay más', async () => {
+    const golpes = {};
+    for (const densidad of ['suave', 'intenso']) {
+      const m = montar();
+      m.densidades.forEach((r) => { r.checked = r.value === densidad; });
+      anadir(m, [archivo('Una.mp3')]);
+      await conTitulos(m);
+      m.ids.crear.emitir('click');
+      await terminado(m);
+      expect(m.guardadas[0].cancion.densidad).toBe(densidad);
+      golpes[densidad] = m.guardadas[0].cancion.coreos.normal.notas.length;
+    }
+    expect(golpes.intenso).toBeGreaterThan(golpes.suave);
+  });
+
+  it('el tempo escrito a mano manda, y fuera de margen no se crea nada', async () => {
+    const m = montar();
+    anadir(m, [archivo('Una.mp3')]);
+    await conTitulos(m);
+    const escribir = (valor) => { const t = tempoDe(m.ids.cola.hijos[0]); t.value = valor; t.emitir('input'); };
+    escribir('300');
+    m.ids.crear.emitir('click');
+    expect(m.ids.estado.textContent).toContain('entre 40 y 240');
+    expect(tempoDe(m.ids.cola.hijos[0]).enfocado).toBe(true);
+    expect(m.guardadas).toEqual([]);
+    expect(m.cola()[0].estado).toBe('pendiente');
+    escribir('97');
+    m.ids.crear.emitir('click');
+    await terminado(m);
+    expect(m.guardadas[0].cancion.bpm).toBe(97);
   });
 
   it('con 1:30 analiza y guarda solo 90 s', async () => {
@@ -203,7 +251,7 @@ describe('crear coreografías', () => {
   it('se puede quitar un archivo de la cola y añadir arrastrando', async () => {
     const m = montar();
     anadir(m, [archivo('Una.mp3'), archivo('Otra.mp3')]);
-    m.ids.cola.hijos[0].hijos[1].emitir('click');
+    botonDe(m.ids.cola.hijos[0], 'Quitar').emitir('click');
     expect(m.cola().map((f) => f.nombre)).toEqual(['Otra.mp3']);
     m.ids.zona.emitir('drop', { dataTransfer: { files: [archivo('Arrastrada.mp3')] } });
     expect(m.cola().map((f) => f.nombre)).toEqual(['Otra.mp3', 'Arrastrada.mp3']);

@@ -11,14 +11,17 @@ Suite de juego rítmico en navegador para alfombra de baile (RedOctane USB Pad V
 ### HTML raíz
 
 - **`index.html`** — Landing pública SEO. Hero + 3 pilares (físico/mental/cognitivo) + FAQ + bloqueo a no-compatibles (viewport < 1024×600 o sin `pointer:fine`). 8 DOI verificados.
-- **`app.html`** — Shell SPA con topbar persistente + iframe que envuelve los 9 HTMLs clásicos vía hash routing. Es lo que abre la PWA por defecto.
-- **`play.html`** — Dashboard puro con 8 cards en 3 secciones (StepMania / Guitar Hero / Comunes). Carga solo `pwa-bootstrap.js` + `core.js`. ~280 líneas.
+- **`app.html`** — Shell SPA con topbar persistente + iframe que envuelve los 12 HTMLs clásicos vía hash routing. Es lo que abre la PWA por defecto.
+- **`play.html`** — Dashboard puro con una sección por modo (Bailar, Tocar y Luchar) y otra común. Carga solo `pwa-bootstrap.js` + `core.js`. ~280 líneas.
 - **`stepmania-play.html`** — Motor DDR (SPA con songs/diff/play/results/library). Carga `core` → `parser` → `difficulty-tiers` → `library` → `backup` → `song-select` → `game` → `app`.
 - **`gh-play.html`** — Simulador Guitar Hero (charts `.chart` Clone Hero). Self-contained, lee `guitarMapping` calibrado en test-pad.
 - **`autostepper.html`** — Generador SM standalone (output `.ssc/.sm` en ZIP).
 - **`gh-autostepper.html`** — Generador GH standalone (output `.chart` + `song.ini` en ZIP).
 - **`test-pad.html`** — Diagnóstico hardware (Gamepad API). Modo Alfombra (9 tabs) y Guitarra (11 tabs). Calibración persistida en `localStorage` (`mat-mapping` / `guitar-mapping`).
-- **`tutorial.html`** — Página estática con 9 pestañas de tutorial.
+- **`luchar.html`** — Luchar, el modo con cámara (MediaPipe en el navegador). Elegir canción, partidas de varias canciones y juego.
+- **`luchar-autostepper.html`** — Crear la coreo de Luchar. Guarda en su biblioteca, sin ZIP.
+- **`luchar-canciones.html`** — Mis canciones de Luchar y su copia de seguridad.
+- **`tutorial.html`** — Página estática con 10 pestañas de tutorial.
 - **`calibration.html`** — Redirect HTML a `test-pad.html#alfombra-sync` (consolidación 2026-05-12).
 
 ### Módulos JS (`stepmania-web/js/`)
@@ -40,6 +43,15 @@ Suite de juego rítmico en navegador para alfombra de baile (RedOctane USB Pad V
 - **`gh-judge.js`** — Margen entre rasgueo y traste (`GhJudge.stepInput`).
 - **`gh-colors.js`** — Ranking de guitarra por número de colores (`groupRunsByColors`). Va aparte de `scores.js` para que el HTML nuevo no falle con el JS viejo en caché.
 - **`sm-tempo.js`** — Pulsos y `#BPMS` del generador de baile con uno o varios tempos (`SmTempo`).
+- **Luchar** (`luchar-*.js`), el modo con cámara:
+  - `luchar.js` — el juego, el menú y las partidas de varias canciones.
+  - `luchar-autostepper.js`, `luchar-biblioteca.js` — páginas Crear la coreo y Mis canciones.
+  - `luchar-musica.js`, `luchar-generador.js` — del audio a la coreografía (pulso, tempo escrito a mano, cantidad de golpes).
+  - `luchar-reglas.js`, `luchar-puntuacion.js` — qué cuenta como golpe, precisión, letra y energía.
+  - `luchar-sesion.js`, `luchar-selector.js`, `luchar-radar.js` — partida de varias canciones, lista, mejor marca y radar.
+  - `luchar-escenario.js`, `luchar-escenarios.js`, `luchar-vista.js` — dibujo, rotación de los seis escenarios y medidas del lienzo.
+  - `luchar-detector.worker.js`, `luchar-descarga.js`, `luchar-calidad.js`, `luchar-vigia.js` — MediaPipe en un worker, su descarga, la calidad automática y las pausas por gesto o porque no se ve a nadie.
+  - `luchar-db.js`, `luchar-backup.js`, `luchar-ajustes.js`, `luchar-avisos.js` — base de datos propia (`SincroLucharDB`), copia de seguridad, ajustes (`localStorage['sincro-luchar']`) y avisos.
 - Otros: `game.js`, `song-select.js`, `library.js`, `backup.js`, `app.js`, `pad-test.js`, `scores.js`.
 
 ### Scripts Python
@@ -165,6 +177,25 @@ Correcciones de la auditoría de calidad y UX del 13 de noviembre de 2026. Se do
 
 - **Topes de los lectores de ZIP.** Los tres lectores del proyecto (`zip.js → readZip`, `gh-backup.js → ghReadZip`, `gh-play.html → parseZipStore`) rechazan lo mismo: como mucho 20.000 entradas (`ZIP_MAX_ENTRIES`), el directorio central declarado tiene que caber en el archivo, los datos declarados de cada entrada tienen que caber, y el CRC tiene que coincidir con los bytes leídos. La verificación del CRC tiene un presupuesto (`ZIP_MAX_HASH_RATIO = 8`, con un suelo de `ZIP_MIN_HASH_BUDGET = 4 MB`) para que un ZIP manipulado no pueda multiplicar el trabajo sin límite. Si se tocan esos valores, se tocan los tres.
 
+### Luchar, el modo con cámara (2026-12-28)
+
+Se juega de pie delante de la cámara, sin alfombra ni guitarra. Decisiones de Elena que no se cambian sin preguntarle:
+
+- **Cualquier mano vale** en cada guante. Las botas sí piden la pierna de su lado.
+- **Esquivar, saltar y agacharse cuentan para la nota.** Precisión = (Perfecto + 0,7·Bien + 0,4·Vale + obstáculos superados) / (notas + obstáculos + trampas tocadas + 0,25·golpes al aire). Letras S ≥ 95, A ≥ 85, B ≥ 70, C ≥ 50 y D.
+- **La figura tiene que caber entera.** No se empieza si no se ven los tobillos.
+- **Aire de recreativa de los 90 con arte propio.** Seis escenarios que rotan sin repetirse hasta haber salido todos.
+- **La imagen de la cámara no sale del equipo ni se guarda.** La CSP de `luchar.html` no permite conexiones externas y no se relaja.
+- **Sin destellos.** Ningún cambio brusco de brillo en más de un cuarto de la pantalla. Con `prefers-reduced-motion` no hay sacudida, empujón ni balanceo.
+
+**Cantidad de golpes.** Se elige al crear la canción (`densidad`: `suave`, `normal`, `intenso`) y es distinta del nivel, que se elige al jugar. Con `normal` la coreografía es la de siempre. Los huecos por mano y por pierna (`HUECO_MANO`, `HUECO_PATADA`) no se tocan nunca. El tempo escrito a mano va de 40 a 240 y es de cada canción.
+
+**Partida de varias canciones.** El nombre se pide una vez, se puede cambiar entre canciones y cada puntuación se guarda sola. La cámara y el detector siguen encendidos entre canciones. Una canción que no se abre se salta y no se registra.
+
+**Detector.** MediaPipe (unos 20 MB en `stepmania-web/js/luchar-lib/`) se guarda en la caché `sincro-detector-v1`, que no depende de `CACHE_VERSION` para no bajarlo en cada versión. Si cambian esos archivos se sube ese número en `luchar-descarga.js` y en `sw.js`.
+
+**Probar sin cámara.** `luchar.html?demo` juega solo, y `&escenario=<id>` fija el escenario (`puerto`, `dojo`, `gimnasio`, `mercado`, `feria`, `volcan`). Necesita una canción en la biblioteca y no guarda la partida.
+
 ---
 
 ## Constantes canónicas (resumen)
@@ -184,7 +215,7 @@ Toda decisión de timing/densidad está validada contra código fuente abierto:
 Doble click sobre los `.html` los abre en el navegador. Dos modos de entrada:
 
 - **Web pública / SEO**: `index.html` (landing) → CTAs al shell SPA (`app.html#/stepmania-play`, etc.). Sirve `play.movimientofuncional.app/`.
-- **App instalada (PWA)**: manifest abre `app.html#/play` (dashboard). Shell envuelve los 9 HTMLs vía iframe + hash routing.
+- **App instalada (PWA)**: manifest abre `app.html#/play` (dashboard). Shell envuelve los 12 HTMLs vía iframe + hash routing.
 
 Puntos de entrada sin shell (debug, link directo):
 - `play.html` → dashboard.
@@ -195,7 +226,7 @@ Puntos de entrada sin shell (debug, link directo):
 
 Para los Python: `python test_pad.py` desde PowerShell (Python 3.x estándar, sin paquetes).
 
-Para tests: `pnpm install` → `pnpm test` (~7 s, 315 tests). Ver sección Tests.
+Para tests: `pnpm install` → `pnpm test` (~7 s, 528 tests). Ver sección Tests.
 
 ---
 
@@ -218,7 +249,7 @@ Para tests: `pnpm install` → `pnpm test` (~7 s, 315 tests). Ver sección Tests
 - **`bash scripts/deploy.sh --check`**: prueba la conexión (TLS, certificado, login y listado remoto) sin subir nada. El deploy normal hace la misma prueba antes de empezar y se para si falla, indicando si el problema es de certificado, de credenciales o de red.
 - **Ventaja**: añadir un asset nuevo solo requiere `git add` + commit — el deploy lo recoge automáticamente.
 - **Anti-leak**: si añades un archivo cuyo path matchea un prefijo excluido (p.ej. `notas.md` en raíz, `.py` en raíz), NO se sube.
-- **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-12-23: `'sincro-v95'` (bump del bloque de correcciones de mecánica, con `lane-remap.js`, `hold-ticks.js`, `gh-chart.js`, `gh-judge.js`, `gh-colors.js` y `sm-tempo.js` añadidos al precache).
+- **CRÍTICO**: bumpear `CACHE_VERSION` en `sw.js` en cada deploy que cambie archivos del precache. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. Versión al 2026-12-28: `'sincro-v99'` (modo Luchar).
 - **Versión en las direcciones (2026-12-24)**: los HTML piden el JS y el CSS de `stepmania-web/` con `?v=N`, el mismo número que `CACHE_VERSION`. El HTML llega de la red y el JS de la caché, así que sin esa versión quien tuviera el SW anterior recibía HTML nuevo con JS viejo hasta pulsar «Actualizar ahora». Al bumpear hay que cambiar también el `?v=` de todos los HTML. `tests/asset-version.test.mjs` falla si alguno se queda atrás o si falta en el precache.
 - **Orden de subida**: `deploy.sh` sube primero los recursos, luego los HTML y `sw.js` el último. Si falla algún archivo, se para antes de la tanda siguiente, termina con código 1 y avisa de que hay que repetirlo enseguida, porque la web queda con archivos nuevos y anteriores mezclados.
 
@@ -226,7 +257,7 @@ Para tests: `pnpm install` → `pnpm test` (~7 s, 315 tests). Ver sección Tests
 
 ## Tests
 
-Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 315 tests en 21 archivos, ~7 s.**
+Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 528 tests en 40 archivos, ~7 s.**
 
 - `tests/parser.test.mjs` — 23 tests del parser `.ssc/.sm`.
 - `tests/difficulty-tiers.test.mjs` — 23 tests del filtrado por dificultad.
@@ -249,6 +280,7 @@ Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin 
 - `tests/gh-generated-hopos.test.mjs` — 3 tests de las notas HOPO generadas en Experto.
 - `tests/sm-tempo.test.mjs` — 4 tests de los pulsos y `#BPMS` con varios tempos.
 - `tests/asset-version.test.mjs` — 4 tests de la versión en las direcciones de JS y CSS y del precache.
+- `tests/luchar-*.test.mjs` — 202 tests en 19 archivos: reglas y puntuación, coreografías y cantidad de golpes, base de datos y copia de seguridad, partida de varias canciones, mejor marca, detector, calidad, vigía, vista y escenarios. `luchar-autostepper` y `luchar-biblioteca` cargan la página real sobre un DOM mínimo.
 
 **Doble export CJS** en archivos source para que Vitest pueda `import`: `if (typeof module !== 'undefined' && module.exports) module.exports = api;` al final del módulo (ver `parser.js:275-289`, `difficulty-tiers.js:259-274`).
 

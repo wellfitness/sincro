@@ -105,7 +105,17 @@ CSS nuevo: `#countdown.cd-5` (índigo #818cf8) y `.cd-4` (cyan #38bdf8) extiende
 
 ### `tutorial.html`
 
-Página estática con tutorial completo (9 pestañas: Para empezar, Cómo jugar, Crear coreografías, Probar la alfombra, Calibración, Biblioteca, Ajustes, Equipamiento, Otras herramientas). Carga solo `pwa-bootstrap.js` + `styles.css` — sin módulos del motor. El switcher de pestañas vive en un `<script>` inline de 10 líneas.
+Página estática con tutorial completo (10 pestañas: Para empezar, Cómo jugar, Luchar, Crear coreografías, Probar la alfombra, Calibración, Biblioteca, Ajustes, Equipamiento, Otras herramientas). Carga solo `pwa-bootstrap.js` + `styles.css` — sin módulos del motor. El switcher de pestañas vive en un `<script>` inline de 10 líneas.
+
+### `luchar.html`, `luchar-autostepper.html`, `luchar-canciones.html`: modo Luchar
+
+Tres páginas con la misma barra de secciones (Jugar, Crear la coreo, Mis canciones). CSP estricta sin conexiones externas, así que no hay atributos `onclick`. Solo comparten `styles.css`, `core.js` y `scores.js` con Bailar.
+
+**Flujo de `luchar.js`**: `menu` → `colocar` (cámara y detector encendidos, hay que verse de cuerpo entero y tocar las dos dianas de arriba) → `jugando` → `final`. `arranque` es el testigo que invalida una carga si se vuelve al menú a medias.
+
+**Partida de varias canciones**: `sesion` (`LucharSesion.crearSesion`) lleva el orden, el jugador y los resultados. `enJuego()` devuelve la canción de la partida o la elegida en el menú. `seguirPartida()` registra, guarda y muestra la tarjeta de la siguiente con cinco segundos de cuenta, que se para mientras se escribe otro nombre. `saltarCancion()` pasa de largo la que no se abre y `acabarPartida()` pinta el resumen. `terminar()` solo apaga la cámara si no quedan canciones, y `alMenu()` cierra partida, cuenta y cámara.
+
+**Mejor marca**: `mejoresMarcas(partidas)` devuelve un `Map` con clave `id:nivel`. Las partidas se leen una vez al cargar y tras cada guardado.
 
 ### `calibration.html`
 
@@ -521,6 +531,8 @@ Cada partida acabada inserta una fila en `runs`, lo que habilita ranking arcade 
 - `rankRuns(runs)` — sort score desc, ties por `playedAt` ascendente — gana la más antigua, convención arcade.
 - `bestRunPerPlayer(runs)` — case-insensitive vía `playerLower`, devuelve un run por jugador con el del run ganador como representante.
 
+**`SincroLucharDB`** (`luchar-db.js`) es una base aparte con los stores `canciones` (audio, tempo, desfase, `densidad` y las tres coreografías) y `runs` (índice `songId`, `chartKey` = `luchar-<nivel>`). `borrarCanciones(ids)` borra también sus partidas en la misma transacción.
+
 `localStorage['sincro-last-player']` prefilla el input "tu nombre" entre sesiones (módulo helpers `getLastPlayerName` / `setLastPlayerName`).
 
 ---
@@ -648,7 +660,7 @@ Botón "Instalar app" en el shell: aparece cuando el navegador captura `beforein
   - **`fetch Google Fonts`**: stale-while-revalidate.
   - **Range requests passthrough** (`req.headers.has('range')`): el motor de audio carga segmentos, cachear esto los rompería.
   - **Cross-origin no same-origin passthrough**: no cacheamos blobs de audio ad-hoc; viven en IndexedDB.
-  - **`CACHE_VERSION = 'sincro-v95'`** (al 2026-12-23, bump del bloque de correcciones de mecánica). **Bumpear cada vez que cambien archivos del precache** para que los clientes detecten la nueva versión y purguen la antigua en `activate`. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. El precache incluye `/stepmania-web/js/zip.js` desde el bump anterior y los módulos `lane-remap.js`, `hold-ticks.js`, `gh-chart.js`, `gh-judge.js`, `gh-colors.js` y `sm-tempo.js` desde este.
+  - **`CACHE_VERSION = 'sincro-v99'`** (al 2026-12-28, modo Luchar). **Bumpear cada vez que cambien archivos del precache** para que los clientes detecten la nueva versión y purguen la antigua en `activate`. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. El precache incluye `/stepmania-web/js/zip.js` desde el bump anterior y los módulos `lane-remap.js`, `hold-ticks.js`, `gh-chart.js`, `gh-judge.js`, `gh-colors.js` y `sm-tempo.js` desde este.
 - **`pwa-bootstrap.js`**: registra el SW (solo https/localhost), expone `window.SincroPWA.{inShell, isInstalled, canInstall, promptInstall}`, captura `beforeinstallprompt` y dispara eventos custom `sincro-pwa-installable` / `sincro-pwa-installed` / `sincro-pwa-update-available`. Además (bloque B de la auditoría QA, 2026-11-15) hace el **bloqueo de dispositivos no compatibles** de forma común a todas las páginas: si la ruta es una página del motor (`play`, `stepmania-play`, `gh-play`, `autostepper`, `gh-autostepper`, `test-pad`, `rankings`, `calibration`), no está dentro del shell y el dispositivo no cumple (viewport ≥ 1024×600 y `pointer:fine`), redirige a `app.html`, que ya muestra el cuadro de bloqueo. `index.html`, `app.html` y `tutorial.html` quedan fuera a propósito porque la portada enlaza al tutorial y debe verse en móvil.
 - **`icons/icon.svg` + `icons/icon-maskable.svg`**: flechas DDR sobre gradiente turquesa→dorado. Maskable lleva 10% de padding interno (safe-zone). Chrome moderno y iOS 16+ aceptan SVG en manifest.
 
@@ -682,7 +694,7 @@ Para que Vitest pueda `import` los módulos del navegador sin migrar todo a ESM,
 
 Desde un test: `import pkg from '../stepmania-web/js/parser.js'; const { parseSscOrSm } = pkg;` (ESM importa CJS exclusivamente como default).
 
-### Cobertura actual (al 2026-11-15)
+### Cobertura actual (al 2026-12-28)
 
 - **`tests/parser.test.mjs`** — 23 tests: parseo .ssc/.sm (incluye formato legacy 6-partes), múltiples charts, comentarios //, parseSscPairs, buildTimingEngine (BPMs constantes/cambiantes/STOPS — verifica `parser.js:112` "el stop solo se aplica a beats POSTERIORES con `s.beat < beat` estricto"), lanesFromStepType, parseAttacks, quantColorFor.
 - **`tests/difficulty-tiers.test.mjs`** — 23 tests: TIER_CONFIG, rhythmPriority, filterByDifficulty con invariantes, filterPositions48 round-trip, filterTicks GH, PRESET_MULTIPLIER.
@@ -705,8 +717,9 @@ Desde un test: `import pkg from '../stepmania-web/js/parser.js'; const { parseSs
 - **`tests/gh-generated-hopos.test.mjs`** — 3 tests: las notas HOPO generadas en Experto.
 - **`tests/sm-tempo.test.mjs`** — 4 tests: los pulsos y `#BPMS` del generador de baile con varios tempos.
 - **`tests/asset-version.test.mjs`** — 4 tests: la versión `?v=N` en las direcciones de JS y CSS de los HTML y su presencia en el precache de `sw.js`.
+- **`tests/luchar-*.test.mjs`** — 202 tests en 19 archivos del modo Luchar. `luchar-autostepper` y `luchar-biblioteca` ejecutan el script real de la página en un contexto con un DOM mínimo, y si se cambia lo que lleva cada fila hay que actualizar sus ayudantes (`botonesDe`, `tituloDe`, `detalleDe`).
 
-**Total: 315 tests (21 archivos), ~7 s.**
+**Total: 528 tests (40 archivos), ~7 s.**
 
 ### Lo que NO se testea (decisión consciente)
 

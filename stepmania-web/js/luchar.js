@@ -1196,7 +1196,7 @@ function pintarBarra() {
   const n = marcadas.size;
   $('barraPartida').classList.toggle('has-selection', n > 0);
   $('cuantasMarcadas').textContent = n ? `${n} ${n === 1 ? 'canción marcada' : 'canciones marcadas'}` : 'Marca varias canciones para jugarlas seguidas';
-  $('quitarTodas').disabled = !n; $('crearPartida').disabled = !n || preparando;
+  $('quitarTodas').hidden = !n; $('crearPartida').disabled = !n || preparando;
   $('marcarVisibles').disabled = visibles.every((c) => marcadas.has(c.id));
 }
 
@@ -1556,7 +1556,7 @@ $('orden').addEventListener('change', () => { guardarAjuste('orden', $('orden').
 $('filtroNivel').addEventListener('change', () => { guardarAjuste('filtroNivel', $('filtroNivel').value); pintarCanciones(); });
 $('alAzar').addEventListener('click', () => { const c = elegirAlAzar(visibles); if (c) elegirCancion(c.id); });
 $('marcarVisibles').addEventListener('click', () => { visibles.forEach((c) => marcadas.add(c.id)); pintarCanciones(); });
-$('quitarTodas').addEventListener('click', () => { marcadas.clear(); pintarCanciones(); });
+$('quitarTodas').addEventListener('click', () => { marcadas.clear(); pintarCanciones(); $('marcarVisibles').focus(); });
 $('crearPartida').addEventListener('click', crearPartida);
 $('nombreForm').addEventListener('submit', (e) => { e.preventDefault(); cerrarNombre?.($('nombrePartida').value); });
 $('nombreCancelar').addEventListener('click', () => cerrarNombre?.(null));

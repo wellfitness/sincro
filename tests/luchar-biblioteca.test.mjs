@@ -38,6 +38,7 @@ function baseDeDatos() {
     partidas: async () => partidas.slice(),
     async guardarCancion(datos) { const c = { ...normalizarCancion(datos), id: siguiente++ }; canciones.push(c); return c.id; },
     async guardarPartida(datos, songId) { partidas.push({ ...normalizarPartida(datos, songId), id: partidas.length + 1 }); },
+    async borrarCanciones(ids) { for (const id of ids) await api.borrarCancion(id); },
     async borrarCancion(id) {
       const i = canciones.findIndex((c) => c.id === id);
       if (i >= 0) canciones.splice(i, 1);
@@ -108,8 +109,10 @@ async function esperar(condicion, ms = 15000, m) {
   throw new Error('Se agotó la espera' + (m && m.errores.length ? ': ' + m.errores.join(' | ') : ''));
 }
 const conUna = async (m) => { await esperar(() => m.filas().length === 1, 15000, m); if (m.errores.length) throw new Error('La página ha fallado: ' + m.errores.join(' | ')); };
-const tituloDe = (fila) => fila.hijos[0].hijos[0].textContent;
-const detalleDe = (fila) => fila.hijos[2].textContent;
+// Cada fila lleva la casilla, el título, el botón de borrar y el detalle.
+const casillaDe = (fila) => fila.hijos[0], botonBorrar = (fila) => fila.hijos[2];
+const tituloDe = (fila) => fila.hijos[1].hijos[0].textContent;
+const detalleDe = (fila) => fila.hijos[3].textContent;
 const archivoZip = (zip) => ({ arrayBuffer: async () => zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength) });
 
 describe('Mis canciones de Luchar', () => {
@@ -145,16 +148,43 @@ describe('Mis canciones de Luchar', () => {
       confirmar: (texto) => { preguntas.push(texto); return responder; },
     });
     await conUna(m);
-    m.filas()[0].hijos[1].emitir('click');
+    botonBorrar(m.filas()[0]).emitir('click');
     expect(preguntas[0]).toContain('«Café con leche»');
     expect(preguntas[0]).toContain('También se borrarán sus puntuaciones');
     expect(m.db.datos.canciones.length).toBe(1);
     responder = true;
-    m.filas()[0].hijos[1].emitir('click');
+    botonBorrar(m.filas()[0]).emitir('click');
     await esperar(() => m.db.datos.canciones.length === 0 && m.filas().length === 0);
     expect(m.db.datos.partidas).toEqual([]);
     expect(m.ids.estado.textContent).toBe('Se ha borrado «Café con leche».');
     expect(m.ids.sinCanciones.hidden).toBe(false);
+  });
+
+  it('borra varias marcadas con un solo aviso y avisa de las que no se ven', async () => {
+    const preguntas = [];
+    let responder = false;
+    const m = montar({
+      sembrar: (db) => { for (const t of ['Alba', 'Brisa', 'Coral']) db.sembrarPartida(partida(), db.sembrar(cancion(t, 'Ana'))); },
+      confirmar: (texto) => { preguntas.push(texto); return responder; },
+    });
+    await esperar(() => m.filas().length === 3);
+    expect(m.ids.borrarMarcadas.disabled).toBe(true);
+    for (const i of [0, 2]) { const c = casillaDe(m.filas()[i]); c.checked = true; c.emitir('change'); }
+    expect(m.ids.borrarMarcadas.disabled).toBe(false);
+    m.ids.filtro.value = 'alba';
+    m.ids.filtro.emitir('input');
+    m.ids.borrarMarcadas.emitir('click');
+    expect(preguntas.length).toBe(1);
+    expect(preguntas[0]).toContain('2 canciones');
+    expect(preguntas[0]).toContain('todas sus puntuaciones');
+    expect(preguntas[0]).toContain('1 no se ve');
+    expect(m.db.datos.canciones.length).toBe(3);
+    responder = true;
+    m.ids.borrarMarcadas.emitir('click');
+    await esperar(() => m.ids.estado?.textContent === '2 canciones borradas.');
+    expect(m.db.datos.canciones.map((c) => c.title)).toEqual(['Brisa']);
+    expect(m.db.datos.partidas.length).toBe(1);
+    expect(m.ids.borrarMarcadas.disabled).toBe(true);
   });
 
   it('exporta una copia que se puede volver a leer', async () => {

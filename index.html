@@ -15,7 +15,7 @@
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
 <link rel="manifest" href="manifest.webmanifest">
-<script src="stepmania-web/js/pwa-bootstrap.js?v=98"></script>
+<script src="stepmania-web/js/pwa-bootstrap.js?v=99"></script>
 
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://play.movimientofuncional.app/">
@@ -671,7 +671,7 @@ section { padding: 80px 24px; position: relative; }
   border-color: rgba(167,139,250,0.5);
 }
 .guitar-mini-pillar .gp-icon { font-size: 1.8em; margin-bottom: 10px; }
-.guitar-mini-pillar h4 {
+.guitar-mini-pillar :is(h3, h4) {
   font-family: var(--font-display);
   color: #c4b5fd;
   font-size: 1.15em; margin-bottom: 10px;
@@ -690,6 +690,23 @@ section { padding: 80px 24px; position: relative; }
 @media (prefers-reduced-motion: reduce) {
   .guitar-header .icon-big { animation: none; }
 }
+
+/* LUCHAR (con la cámara). Misma estructura que la de guitarra, en turquesa. */
+.luchar-section {
+  background: linear-gradient(180deg, #100618 0%, #050a14 100%);
+  position: relative; overflow: hidden;
+}
+.luchar-section .icon-big { filter: drop-shadow(0 0 18px rgba(0,190,200,0.35)); }
+.luchar-section .guitar-mini-pillar { background: rgba(0,190,200,0.05); border-color: rgba(0,190,200,0.25); }
+.luchar-section .guitar-mini-pillar:hover { border-color: rgba(0,190,200,0.6); }
+.luchar-section .guitar-mini-pillar h3 { color: var(--turquesa-400); }
+.luchar-section .content-image { max-width: 960px; height: auto; border-color: rgba(0,190,200,0.3); box-shadow: 0 12px 40px rgba(0,0,0,0.6); }
+.luchar-privacidad {
+  margin: 32px 0; padding: 16px 20px;
+  border: 1px solid rgba(0,190,200,0.3); border-radius: 12px;
+  background: rgba(0,190,200,0.06); color: var(--gris-300);
+}
+.luchar-privacidad strong { color: var(--turquesa-400); }
 
 /* COMPARE */
 .compare-section { background: #050a14; }
@@ -1044,6 +1061,7 @@ section { padding: 80px 24px; position: relative; }
       <li><a href="#beneficios">Beneficios</a></li>
       <li><a href="#cerebro">Tu cerebro</a></li>
       <li><a href="#guitarra">Guitarra</a></li>
+      <li><a href="#luchar">Luchar</a></li>
       <li><a href="#herramientas">Herramientas</a></li>
       <li><a href="#faq">Requisitos</a></li>
     </ul>
@@ -1395,6 +1413,65 @@ section { padding: 80px 24px; position: relative; }
           </p>
         </article>
 
+      </div>
+    </div>
+  </section>
+
+  <section id="luchar" class="luchar-section" aria-labelledby="luchar-title">
+    <div class="container">
+      <div class="guitar-header">
+        <div class="icon-big" aria-hidden="true">🥊</div>
+        <div>
+          <p class="eyebrow">Sin alfombra ni guitarra</p>
+          <h2 id="luchar-title" class="section-title">Y también solo con la cámara</h2>
+        </div>
+      </div>
+
+      <p class="section-lede">
+        Ponte delante de la cámara del ordenador y golpea al ritmo de tus canciones. Los guantes
+        y las botas llegan con la música, y tú respondes con puñetazos, patadas, saltos y
+        esquivas en escenarios que recuerdan a las recreativas de los noventa.
+      </p>
+
+      <img src="luchar-portada.webp" alt="Una partida de Luchar en un puerto de noche. La silueta de quien juega acaba de golpear un guante rosa y se lee Perfecto." class="content-image" loading="lazy" decoding="async" width="1280" height="720">
+
+      <p class="luchar-privacidad">
+        <strong>Tu imagen no sale de tu ordenador.</strong> La cámara sirve para saber dónde están
+        tus manos, tus pies y tu cuerpo. Todo se calcula en tu navegador, y la imagen no se
+        envía ni se guarda.
+      </p>
+
+      <div class="guitar-pillars">
+        <article class="guitar-mini-pillar">
+          <p class="gp-icon" aria-hidden="true">📷</p>
+          <h3>Qué necesitas</h3>
+          <p>
+            Un ordenador con cámara, sitio para que se te vea de cuerpo entero con los brazos
+            en alto y buena luz de frente.
+          </p>
+        </article>
+        <article class="guitar-mini-pillar">
+          <p class="gp-icon" aria-hidden="true">🎵</p>
+          <h3>Con tu música</h3>
+          <p>
+            Elige una canción de tu ordenador y Sincro le pone los golpes en tres niveles,
+            Suave, Normal e Intenso. Puedes quitar los saltos, las patadas o cualquier otro
+            movimiento que no quieras hacer.
+          </p>
+        </article>
+        <article class="guitar-mini-pillar">
+          <p class="gp-icon" aria-hidden="true">👥</p>
+          <h3>A solas o por turnos</h3>
+          <p>
+            Encadena varias canciones y cambia de jugador entre una y otra. Cada puntuación se
+            guarda con el nombre de quien la ha conseguido.
+          </p>
+        </article>
+      </div>
+
+      <div class="cta-row" style="margin-top:32px" role="group" aria-label="Jugar a Luchar">
+        <a href="app.html#/luchar" class="btn primary">🥊 Probar Luchar</a>
+        <a href="tutorial.html#luchar" class="btn secondary">Cómo se juega</a>
       </div>
     </div>
   </section>
@@ -1890,7 +1967,7 @@ section { padding: 80px 24px; position: relative; }
   // NO se hace auto-popup al cargar — la landing es contenido informativo legítimo y la usuaria
   // debe poder leerla. El modal aparece solo cuando intenta entrar al juego.
   if (!compatible) {
-    var GAME_SELECTORS = 'a[href^="app.html"], a[href*="play.html"], a[href*="stepmania-play.html"], a[href*="gh-play.html"], a[href*="autostepper.html"], a[href*="gh-autostepper.html"], a[href*="test-pad.html"], a[href*="tutorial.html"], a[href*="calibration.html"]';
+    var GAME_SELECTORS = 'a[href^="app.html"], a[href*="luchar.html"], a[href*="play.html"], a[href*="stepmania-play.html"], a[href*="gh-play.html"], a[href*="autostepper.html"], a[href*="gh-autostepper.html"], a[href*="test-pad.html"], a[href*="tutorial.html"], a[href*="calibration.html"]';
     document.querySelectorAll(GAME_SELECTORS).forEach(function(a){
       a.addEventListener('click', function(e){
         e.preventDefault();

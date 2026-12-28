@@ -8,8 +8,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<script src="stepmania-web/js/pwa-bootstrap.js?v=98"></script>
-<link rel="stylesheet" href="stepmania-web/css/styles.css?v=98">
+<script src="stepmania-web/js/pwa-bootstrap.js?v=99"></script>
+<link rel="stylesheet" href="stepmania-web/css/styles.css?v=99">
 <style>
   /* La pantalla siempre debe verse — sin clase .hidden y sin lógica de
      SPA goto(). Es una página simple de un solo screen. */
@@ -40,6 +40,7 @@
       <div class="tabs">
         <button class="tab-btn active" data-ttab="start">🌱 Para empezar</button>
         <button class="tab-btn" data-ttab="play">🎮 Cómo jugar</button>
+        <button class="tab-btn" data-ttab="luchar">🥊 Luchar</button>
         <button class="tab-btn" data-ttab="create">🎵 Crear coreografías</button>
         <button class="tab-btn" data-ttab="pad">🦶 Probar la alfombra</button>
         <button class="tab-btn" data-ttab="calib">🎯 Calibración</button>
@@ -180,6 +181,60 @@
           </tbody>
         </table>
         <p style="margin-top:8px;color:var(--gris-400);font-size:0.9em">Si juegas con la alfombra, las diagonales superiores deberían responder al pisar las esquinas correspondientes. Si tu alfombra no responde, comprueba qué luz se enciende en <strong>🦶 Comprobar el equipo → Crudo / LEDs</strong> y dímelo (puede que tu alfombra use otros botones distintos a los habituales).</p>
+      </div>
+
+      <!-- TUT: LUCHAR -->
+      <div class="tab-content" id="tut-luchar">
+        <h2 style="font-family:var(--font-display);color:var(--turquesa-400);margin-bottom:10px">Luchar</h2>
+        <p style="line-height:1.6;color:var(--gris-300)">Se juega de pie delante de la cámara, sin alfombra ni guitarra. La imagen se analiza en tu ordenador, no se envía a ningún sitio y no se guarda.</p>
+
+        <h3 style="margin-top:18px;color:var(--tulip-tree-500);font-size:1em">Antes de empezar</h3>
+        <ul style="line-height:1.8;color:var(--gris-300);margin-left:20px">
+          <li><strong>Distancia.</strong> Tienes que caber de cuerpo entero con los brazos en alto. Según la cámara, suelen ser entre dos metros y medio y tres metros.</li>
+          <li><strong>Luz.</strong> Que te dé de frente. Con una ventana o una lámpara detrás de ti, la cámara te ve a oscuras.</li>
+          <li><strong>Espacio.</strong> Deja libre el suelo a los lados y delante, porque vas a dar patadas, saltar y agacharte.</li>
+          <li><strong>Sonido.</strong> Mejor con los altavoces del ordenador o con cable. Los auriculares inalámbricos retrasan la música.</li>
+        </ul>
+
+        <h3 style="margin-top:18px;color:var(--tulip-tree-500);font-size:1em">Tu primera partida</h3>
+        <ol style="line-height:1.8;color:var(--gris-300);margin-left:20px">
+          <li>Entra en <strong>🎵 Crear la coreo</strong>, elige una canción de tu ordenador y pulsa <strong>Crear coreografías</strong>.</li>
+          <li>Pulsa <strong>🥊 Jugar</strong> al lado de la canción, elige el nivel y dale a <strong>Jugar</strong>.</li>
+          <li>Permite el uso de la cámara cuando el navegador te lo pida.</li>
+          <li>Colócate como te indique la pantalla y toca a la vez las dos dianas de arriba para empezar.</li>
+        </ol>
+
+        <h3 style="margin-top:18px;color:var(--tulip-tree-500);font-size:1em">Los seis movimientos</h3>
+        <ul style="line-height:1.8;color:var(--gris-300);margin-left:20px">
+          <li><strong>Guantes.</strong> Golpéalos cuando lleguen a su diana. Vale cualquiera de las dos manos.</li>
+          <li><strong>Botas.</strong> Pega una patada o una rodillada con esa pierna.</li>
+          <li><strong>Rayo alto.</strong> Baja desde arriba. Agáchate.</li>
+          <li><strong>Rayo bajo.</strong> Viene por el suelo. Salta.</li>
+          <li><strong>Barriles.</strong> Aparta el cuerpo. Si llegan dos, ponte de perfil entre ellos.</li>
+          <li><strong>Trampas.</strong> No las toques.</li>
+        </ul>
+        <p style="line-height:1.6;color:var(--gris-300)">Si alguno no te va bien, quítalo en el apartado <strong>Movimiento</strong> antes de jugar.</p>
+
+        <h3 style="margin-top:18px;color:var(--tulip-tree-500);font-size:1em">Pausar sin acercarte al teclado</h3>
+        <p style="line-height:1.6;color:var(--gris-300)">Cruza los brazos delante del pecho y aguanta un momento. Para seguir, repite el gesto. También valen la barra espaciadora y Escape, y si sales de la imagen el juego se para y te espera.</p>
+
+        <h3 style="margin-top:18px;color:var(--tulip-tree-500);font-size:1em">Qué cuenta para la nota</h3>
+        <ul style="line-height:1.8;color:var(--gris-300);margin-left:20px">
+          <li>Suman los golpes, más cuanto más a tiempo, y los obstáculos que esquivas, saltas o pasas agachándote.</li>
+          <li>Restan los guantes y botas que se te escapan, las trampas que tocas y, un poco, los golpes al aire.</li>
+          <li>La nota va de la D a la S, que se consigue a partir del 95 % de precisión.</li>
+        </ul>
+
+        <h3 style="margin-top:18px;color:var(--tulip-tree-500);font-size:1em">Varias canciones seguidas</h3>
+        <p style="line-height:1.6;color:var(--gris-300)">Marca las canciones en la lista y pulsa <strong>🎮 Crear partida</strong>. Entre una y otra puedes cambiar el nombre para que juegue otra persona, y cada puntuación se guarda sola.</p>
+
+        <h3 style="margin-top:18px;color:var(--tulip-tree-500);font-size:1em">Si va lento o no te sigue bien</h3>
+        <ul style="line-height:1.8;color:var(--gris-300);margin-left:20px">
+          <li>En <strong>⚙ Ajustes</strong>, prueba la calidad <strong>Rápida</strong>.</li>
+          <li>Cierra otras pestañas y los programas que usen la cámara, como las videollamadas.</li>
+          <li>Pon más luz de frente y evita la ropa del mismo color que la pared.</li>
+          <li>La primera vez tarda más, porque se descarga el detector. Después queda guardado en el navegador.</li>
+        </ul>
       </div>
 
       <!-- TUT: CREATE -->
