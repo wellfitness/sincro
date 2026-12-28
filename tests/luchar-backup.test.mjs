@@ -89,6 +89,15 @@ describe('leerCopia', () => {
     const vacio = archivos.map((a) => (a.name === 'audio/2.mp3' ? { name: a.name, data: new Uint8Array() } : a));
     expect(leerCopia(vacio).canciones.map((c) => c.idOriginal)).toEqual([1]);
   });
+  it('omite las canciones que repiten identificador o audio', async () => {
+    const { archivos } = await copiar([cancion(1), cancion(2)], [partida(1)]);
+    const [uno, dos] = texto(archivos[1]);
+    const manipulado = archivos.map((a) => (a.name === 'canciones.json' ? { ...a, data: codificar([uno, { ...dos, id: 1 }, { ...dos, id: 9, audio: uno.audio }, dos]) } : a));
+    const copia = leerCopia(manipulado);
+    expect(copia.canciones.map((c) => c.idOriginal)).toEqual([1, 2]);
+    expect(copia.omitidas).toHaveLength(2);
+    expect(copia.partidas).toHaveLength(1);
+  });
   it('descarta las coreografías que no son válidas y las partidas huérfanas', async () => {
     const { archivos } = await copiar([cancion(1)], [partida(1), partida(99)]);
     const indice = texto(archivos[1]);

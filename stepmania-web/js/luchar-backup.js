@@ -85,12 +85,15 @@ function leerCopia(archivos) {
   if (runs !== null && !Array.isArray(runs)) throw new Error('La copia no trae bien las partidas.');
   if (runs && runs.length > MAX_PARTIDAS) throw new Error('La copia trae demasiadas partidas.');
 
-  const canciones = [], omitidas = [], ids = new Set();
+  const canciones = [], omitidas = [], ids = new Set(), audios = new Set();
   for (const item of indice) {
     const titulo = item && typeof item.title === 'string' && item.title ? item.title : 'Sin título';
     if (!item || typeof item !== 'object' || Array.isArray(item) || !Number.isInteger(item.id)) { omitidas.push({ titulo, motivo: 'No se puede identificar la canción.' }); continue; }
     const bytes = typeof item.audio === 'string' && item.audio.startsWith('audio/') ? porNombre.get(item.audio) : null;
     if (!(bytes instanceof Uint8Array) || !bytes.length) { omitidas.push({ titulo, motivo: 'Falta su audio en la copia.' }); continue; }
+    // Cada canción trae su identificador y su audio. Si se repiten, el archivo está
+    // manipulado y un solo audio podría llenar el navegador de copias.
+    if (ids.has(item.id) || audios.has(item.audio)) { omitidas.push({ titulo, motivo: 'Está repetida en la copia.' }); continue; }
     // Las coreografías se validan enteras: la que no cuadre se descarta y el
     // juego la generará al vuelo, como con una canción sin coreografía.
     const coreos = {};
@@ -100,7 +103,7 @@ function leerCopia(archivos) {
     }
     const cancion = db.normalizarCancion({ ...item, coreos });
     canciones.push({ idOriginal: item.id, cancion, audio: { nombre: item.audio, bytes, tipo: TIPOS[extension(item.audio)] || 'application/octet-stream' } });
-    ids.add(item.id);
+    ids.add(item.id); audios.add(item.audio);
   }
   const partidas = (runs || []).filter((p) => p && typeof p === 'object' && !Array.isArray(p) && ids.has(p.songId)).map((p) => ({ songId: p.songId, datos: p }));
   return { meta, canciones, partidas, omitidas };

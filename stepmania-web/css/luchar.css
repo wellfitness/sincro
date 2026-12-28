@@ -35,6 +35,7 @@ body:has(#menu[hidden])::before { background: linear-gradient(#060818d6, #060818
 .luchar .modal { border-color: rgba(255, 45, 146, .5); }
 .luchar .param-value { background: rgba(255, 45, 146, .18); }
 .luchar .param-help { font-size: 14px; }
+.luchar .param-help + .action-btn { margin-top: 12px; }
 .luchar .action-btn { min-height: 44px; justify-content: center; background: var(--lu-boton); color: #fff; font-family: var(--font-display); font-weight: 400; font-size: 16px; }
 .luchar .action-btn.secondary { background: rgba(255, 255, 255, .08); }
 .luchar .action-btn.danger { background: linear-gradient(90deg, #e11d48, #9f1239); }

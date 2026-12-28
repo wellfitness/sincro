@@ -101,36 +101,50 @@ const rehabilitar = () => { $('otra').disabled = false; $('jugar').disabled = ca
 // La cámara se ha desenchufado o el navegador le ha quitado el permiso.
 const faltaCamara = () => !DEMO && !VIDEO_PRUEBA && !video.srcObject?.active;
 async function prepararCamara(sigue) {
-  if (DEMO || !faltaCamara() || (VIDEO_PRUEBA && video.src)) return;
+  if (DEMO || (VIDEO_PRUEBA ? video.src : !faltaCamara())) return;
   if (VIDEO_PRUEBA) { video.src = URL.createObjectURL(await (await fetch(VIDEO_PRUEBA)).blob()); video.loop = true; }
   else {
     const camara = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
     // Si se ha salido mientras se encendía, se apaga sin llegar a usarla.
     if (!sigue()) { camara.getTracks().forEach((p) => p.stop()); return; }
-    video.srcObject = camara;
+    video.srcObject = camara; camaraEnEspera = false;
   }
   await video.play();
   // Si se ha cancelado mientras el vídeo arrancaba, se apaga la cámara.
   if (!sigue()) apagarCamara();
 }
 const olvidarCuerpo = () => { cuerpo = null; puntosVistos = null; manos = [null, null]; };
+// La falta de cámara ya se ha atendido: se ha avisado o se ha apagado a propósito.
+let camaraEnEspera = false;
+function dormirCamara() {
+  if (DEMO || VIDEO_PRUEBA) return;
+  apagarCamara(); olvidarCuerpo(); camaraEnEspera = true;
+}
 function camaraPerdida() {
-  apagarCamara(); olvidarCuerpo();
+  dormirCamara();
   if (fase === 'jugando') { pausar('camara'); return; }
   alMenu(); avisar('Se ha desconectado la cámara. Conéctala y vuelve a pulsar Jugar.');
 }
-// Al reanudar se vuelve a pedir la cámara. Si no aparece, la partida sigue en pausa.
-let buscandoCamara = false;
-async function recuperarCamara() {
+// Se vuelve a pedir la cámara y, si aparece, se hace `luego`. Si no, la partida sigue en pausa.
+let buscandoCamara = false, alRecuperar = null;
+async function recuperarCamara(luego = null) {
+  alRecuperar = luego || alRecuperar;
   if (buscandoCamara) return;
-  const intento = arranque, sigue = () => intento === arranque && fase === 'jugando';
+  const intento = arranque, sigue = () => intento === arranque && (fase === 'jugando' || fase === 'colocar');
   buscandoCamara = true; $('pausaTexto').textContent = 'Buscando la cámara…';
   try { await conLimite(prepararCamara(sigue), 60000, 'La cámara tarda demasiado en responder.'); }
   catch (e) { console.error(e); }
   buscandoCamara = false;
+  const hacer = alRecuperar; alRecuperar = null;
   if (!sigue()) return;
-  if (faltaCamara()) $('pausaTexto').textContent = 'No encuentro la cámara. Comprueba que está conectada y que tiene permiso, y pulsa Reanudar.';
-  else reanudar();
+  if (document.hidden) { dormirCamara(); return; }
+  if (faltaCamara() && fase === 'colocar') camaraPerdida();
+  else if (faltaCamara()) $('pausaTexto').textContent = 'No encuentro la cámara. Comprueba que está conectada y que tiene permiso, y pulsa Reanudar.';
+  else {
+    pausaDesde = performance.now();
+    if (pausa) $('pausaTexto').textContent = TEXTO_PAUSA[motivoPausa][1];
+    hacer?.();
+  }
 }
 function crearDetector(preferido, mascara = pideMascara(activa)) {
   return new Promise((ok, mal) => {
@@ -939,7 +953,12 @@ function consejo() {
 }
 function bucle() {
   if (fase !== 'colocar' && fase !== 'jugando') { bucleVivo = false; return; }
-  if (faltaCamara() && !(pausa && motivoPausa === 'camara' && !sigueEn)) {
+  // En una pausa larga la cámara se apaga. Al reanudar se vuelve a encender.
+  if (pausa && !sigueEn && !faltaCamara() && !buscandoCamara && performance.now() - pausaDesde > PAUSA_LARGA) {
+    dormirCamara();
+    if (camaraEnEspera) $('pausaTexto').textContent = 'He apagado la cámara mientras descansas. Pulsa Reanudar para seguir.';
+  }
+  if (faltaCamara() && !camaraEnEspera) {
     camaraPerdida();
     if (fase !== 'jugando') { bucleVivo = false; return; }
   }
@@ -1110,7 +1129,7 @@ function pararCuenta() { clearInterval(cuentaAtras); cuentaAtras = null; }
 function contar() {
   let s = 5;
   pararCuenta(); $('cuentaSiguiente').textContent = s;
-  cuentaAtras = setInterval(() => { $('cuentaSiguiente').textContent = --s; if (s <= 0) continuar(); }, 1000);
+  cuentaAtras = setInterval(() => { if (document.hidden) return; $('cuentaSiguiente').textContent = --s; if (s <= 0) continuar(); }, 1000);
 }
 function continuar() {
   if (!sesion || $('continuar').disabled) return;
@@ -1404,7 +1423,9 @@ async function sonarPrevia(id) {
     try { buffer = await c.decodeAudioData((await song.audioBlob.arrayBuffer()).slice(0)); }
     catch (e) { return; }
     if (peticion !== peticionPrevia) return;
+    // Una canción descomprimida ocupa decenas de megas: solo se guardan las dos últimas.
     cachePrevia.set(id, buffer);
+    if (cachePrevia.size > 2) cachePrevia.delete(cachePrevia.keys().next().value);
   }
   const parte = song.duration > 0 ? song.duration : buffer.duration;
   const inicio = Math.min(Math.max(0, buffer.duration - 1), Math.min(30, parte * 0.3));
@@ -1443,10 +1464,12 @@ const cancelarPrevia = () => pararPrevia();
 // ---------- Ajustes del modo ----------
 const textoDesfase = (v) => `${v > 0 ? '+' : ''}${v} ms`;
 const textoAnticipacion = (v) => `${v.toFixed(1).replace('.', ',')} s`;
+const TEXTO_DETECTOR = { GPU: 'Usa la tarjeta gráfica.', CPU: 'Usa el procesador.' };
+function pintarDetector(d) { $('detectorUso').textContent = TEXTO_DETECTOR[d] || 'Se medirá en la próxima partida, mientras te colocas.'; $('medirDetector').disabled = !d; }
 function pintarAjustes(a) {
   $('desfase').value = a.desfase; $('desfaseVal').textContent = textoDesfase(a.desfase);
   $('juez').value = a.juez; $('juezVal').textContent = a.juez.toUpperCase();
-  $('calidad').value = a.calidad;
+  $('calidad').value = a.calidad; pintarDetector(a.delegado);
   $('sonidoGolpes').value = a.sonidoGolpes; $('sonidoGolpesVal').textContent = `${a.sonidoGolpes} %`;
   $('anticipacion').value = a.anticipacion; $('anticipacionVal').textContent = textoAnticipacion(a.anticipacion);
 }
@@ -1560,6 +1583,7 @@ async function jugar() {
     escena = null; avisar(''); cuerpo = null; puntosVistos = null; olvidarSilueta(); estelas = [[], []]; puntosVistosMarcador = 0; huella = null; alturas = []; dianas = null; manos = [null, null]; efectos = []; chispas = []; letreros = []; juicio = null; costes = []; fotogramas = []; pausa = false; encuadre = ENTERA;
     soltarBotones();
     fase = 'colocar'; $('pausaBtn').hidden = true; ver('escena'); fondoDePagina(toca.id);
+    if (document.hidden) dormirCamara();
     if (!bucleVivo) { bucleVivo = true; requestAnimationFrame(bucle); }
   } catch (e) {
     console.error(e);
@@ -1578,8 +1602,11 @@ const TEXTO_PAUSA = {
   camara: ['Cámara desconectada', 'Conéctala otra vez y pulsa Reanudar. La canción te espera.'],
   detector: ['Un momento', 'Estoy recuperando el detector de movimiento. La canción seguirá sola.'],
 };
+const PAUSA_LARGA = 180000;
+let pausaDesde = 0;
 function pausar(motivo = 'jugadora') {
   if (fase !== 'jugando') return;
+  pausaDesde = performance.now();
   pausa = true; motivoPausa = motivo; sigueEn = 0;
   [$('pausaTitulo').textContent, $('pausaTexto').textContent] = TEXTO_PAUSA[motivo];
   $('pausaOverlay').classList.add('show');
@@ -1588,7 +1615,7 @@ function pausar(motivo = 'jugadora') {
 // Se cuenta 3, 2, 1 con el juego quieto, para que dé tiempo a volver a colocarse.
 function reanudar() {
   if (fase !== 'jugando' || !pausa || sigueEn) return;
-  if (faltaCamara()) { recuperarCamara(); return; }
+  if (faltaCamara()) { recuperarCamara(reanudar); return; }
   sigueEn = performance.now() + 3000;
   $('pausaOverlay').classList.remove('show'); document.activeElement?.blur();
 }
@@ -1601,6 +1628,7 @@ function seguir() {
 // empezar con la misma cámara y el mismo detector.
 function reiniciar() {
   if (fase !== 'jugando') return;
+  if (faltaCamara()) { recuperarCamara(reiniciar); return; }
   $('pausaOverlay').classList.remove('show');
   if (ctx.state === 'suspended') ctx.resume();
   parar();
@@ -1609,7 +1637,11 @@ function reiniciar() {
 }
 $('jugar').onclick = jugar; $('otra').onclick = jugar; $('volver').onclick = alMenu;
 $('continuar').onclick = continuar; $('salirPartida').onclick = alMenu;
-document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
+// Con la pestaña oculta la cámara se apaga, y se enciende otra vez al volver.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { pausar(); if (fase !== 'menu') dormirCamara(); }
+  else if (faltaCamara() && (fase === 'jugando' || fase === 'colocar')) recuperarCamara();
+});
 document.addEventListener('keydown', (e) => {
   if (fase === 'menu' && preparando && e.code === 'Escape') { arranque++; cerrarSesion(); apagarCamara(); soltarBotones(); avisar('Cancelado'); return; }
   if (fase === 'final' && sesion && e.code === 'Escape') { alMenu(); return; }
@@ -1701,6 +1733,7 @@ $('escenarios').replaceChildren(...[{ id: SORPRESA, nombre: 'Sorpresa' }, ...ESC
 }));
 fondoDePagina(ESCENARIOS.some((x) => x.id === ajustesIniciales.escenario) ? ajustesIniciales.escenario : ajustesIniciales.barajaEscenarios.ultimo || ESCENARIOS[0].id);
 $('sonidoGolpes').addEventListener('input', () => { const v = Number($('sonidoGolpes').value); guardarAjuste('sonidoGolpes', v); $('sonidoGolpesVal').textContent = `${v} %`; aplicarAjustes(); });
+$('medirDetector').addEventListener('click', () => { medidas = {}; guardarAjuste('delegado', ''); pintarDetector(''); $('calidad').focus(); });
 $('calidad').addEventListener('change', () => guardarAjuste('calidad', $('calidad').value));
 // Sin el foco, para que Espacio siga siendo la pausa.
 $('pausaBtn').addEventListener('click', () => { if (!pausa || sigueEn) pausar(); });

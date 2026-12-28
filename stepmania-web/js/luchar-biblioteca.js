@@ -178,23 +178,26 @@ async function importar(file) {
       if (!porCancion.has(p.songId)) porCancion.set(p.songId, []);
       porCancion.get(p.songId).push(p.datos);
     }
-    let nuevas = 0, partidas = 0, sinSitio = false;
+    let nuevas = 0, partidas = 0, corte = '';
     for (const { idOriginal, cancion, audio } of copia.canciones) {
       try {
         const id = await LucharDB.guardarCancion({ ...cancion, audioBlob: new Blob([audio.bytes], { type: audio.tipo }) });
         nuevas++;
         for (const datos of porCancion.get(idOriginal) || []) { await LucharDB.guardarPartida(datos, id); partidas++; }
       } catch (e) {
-        // Sin sitio no se puede seguir: se cuenta lo importado y se dice.
-        if (e && e.name === 'QuotaExceededError') { sinSitio = true; break; }
-        throw e;
+        // Si se corta a medias se cuenta lo importado, para no repetirlo y duplicarlo.
+        const sinSitio = e && e.name === 'QuotaExceededError';
+        if (!sinSitio && !nuevas) throw e;
+        if (!sinSitio) console.error(e);
+        corte = sinSitio ? 'No hay sitio suficiente en el navegador. Se han importado ' : 'La importación se ha cortado. Se han importado ';
+        break;
       }
     }
     await cargar();
     const partes = [plural(nuevas, 'canción importada', 'canciones importadas')];
     if (partidas) partes.push(plural(partidas, 'partida', 'partidas'));
     if (copia.omitidas.length) partes.push(plural(copia.omitidas.length, 'canción omitida', 'canciones omitidas'));
-    avisar(`${sinSitio ? 'No hay sitio suficiente en el navegador. Se han importado ' : 'Copia importada: '}${partes.join(' · ')}.`);
+    avisar(`${corte || 'Copia importada: '}${partes.join(' · ')}.`);
   } catch (e) {
     console.error(e);
     avisar(`No se ha podido importar: ${e && e.message ? e.message : 'el archivo no se puede leer.'}`);
