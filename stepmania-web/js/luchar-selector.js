@@ -92,16 +92,24 @@ function elegirAlAzar(canciones, rnd = Math.random) {
 
 // La mejor partida de cada canción y nivel, con la clave `id:nivel`. En un
 // empate manda quien la consiguió antes, como en los rankings.
+const gana = (a, b) => a.score > b.score || (a.score === b.score && (a.playedAt || 0) < (b.playedAt || 0));
 function mejoresMarcas(partidas) {
   const mejores = new Map();
   for (const p of Array.isArray(partidas) ? partidas : []) {
     const clave = `${p.songId}:${texto(p.chartKey).replace(/^luchar-/, '')}`, previa = mejores.get(clave);
-    if (!previa || p.score > previa.score || (p.score === previa.score && (p.playedAt || 0) < (previa.playedAt || 0))) mejores.set(clave, p);
+    if (!previa || gana(p, previa)) mejores.set(clave, p);
   }
   return mejores;
 }
 
-const api = { ORDENES, ORDEN_POR_DEFECTO, filtrarCanciones, ordenarCanciones, cancionesVisibles, elegirAlAzar, mejoresMarcas };
+// Quién lidera cada canción, con su mejor partida de cualquier nivel.
+function lideres(partidas) {
+  const mejores = new Map();
+  for (const p of mejoresMarcas(partidas).values()) if (!mejores.has(p.songId) || gana(p, mejores.get(p.songId))) mejores.set(p.songId, p);
+  return mejores;
+}
+
+const api = { ORDENES, ORDEN_POR_DEFECTO, filtrarCanciones, ordenarCanciones, cancionesVisibles, elegirAlAzar, mejoresMarcas, lideres };
 if (typeof window !== 'undefined') window.LucharSelector = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

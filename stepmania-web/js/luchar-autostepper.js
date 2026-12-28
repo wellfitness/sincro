@@ -78,7 +78,7 @@ function fila(f) {
   }
   if (f.estado === 'hecha') {
     const jugar = document.createElement('button');
-    jugar.type = 'button';
+    jugar.type = 'button'; jugar.className = 'action-btn';
     jugar.textContent = '🥊 Jugar';
     jugar.disabled = creando;
     jugar.setAttribute('aria-label', `Jugar ${f.titulo}`);
@@ -87,7 +87,7 @@ function fila(f) {
   }
   const quitar = document.createElement('button');
   quitar.type = 'button';
-  quitar.className = 'sec';
+  quitar.className = 'action-btn secondary';
   quitar.textContent = 'Quitar';
   quitar.disabled = creando;
   quitar.setAttribute('aria-label', `Quitar ${f.nombre}`);
@@ -106,7 +106,10 @@ function pintar() {
   $('archivos').disabled = creando;
   document.querySelectorAll('[name=densidad], [name=duracion]').forEach((r) => { r.disabled = creando; });
   $('crear').disabled = creando || !cola.some((f) => f.estado === 'pendiente');
-  $('cancelar').hidden = !creando;
+  $('cancelar').hidden = !creando; $('vaciar').hidden = creando;
+  // Cada paso aparece cuando hace falta: elegir al añadir música y jugar al terminar.
+  $('pasoGolpes').hidden = !cola.some((f) => f.estado === 'pendiente' || f.estado === 'creando');
+  $('listo').hidden = creando || !cola.some((f) => f.estado === 'hecha');
 }
 
 // Los metadatos se leen al añadir el archivo, sin decodificar el audio: así
@@ -187,6 +190,7 @@ async function crear() {
   avisar('Creando coreografías…');
   pintar();
   let hechas = 0, fallos = 0;
+  $('progreso').max = pendientes.length; $('progreso').value = 0; $('progreso').hidden = false;
   for (const f of pendientes) {
     if (cancelar) break;
     f.estado = 'creando';
@@ -206,10 +210,11 @@ async function crear() {
     // basura de JavaScript no lo libera: se cierra el contexto para que el
     // navegador lo suelte antes de la siguiente canción.
     try { await AudioPipeline.resetAudioContext(); } catch (e) { console.warn('resetAudioContext:', e); }
+    $('progreso').value = hechas + fallos;
     pintar();
     await yieldUI();
   }
-  creando = false;
+  creando = false; $('progreso').hidden = true;
   for (const f of cola) if (f.estado === 'pendiente') f.duplicada = esDuplicada(biblioteca, f.titulo, f.artista);
   pintar();
   const guardadas = hechas ? `${hechas} ${hechas === 1 ? 'canción guardada' : 'canciones guardadas'} en tu librería de Luchar` : 'No se ha guardado ninguna canción';
@@ -223,6 +228,7 @@ zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.ad
 zona.addEventListener('dragleave', () => zona.classList.remove('encima'));
 zona.addEventListener('drop', (e) => { e.preventDefault(); zona.classList.remove('encima'); anadir([...(e.dataTransfer ? e.dataTransfer.files : [])]); });
 $('crear').addEventListener('click', crear);
+$('vaciar').addEventListener('click', () => { cola = []; avisar(''); pintar(); $('archivos').focus(); });
 $('cancelar').addEventListener('click', () => { cancelar = true; avisar('Cancelando… se terminarán las canciones que ya están en marcha.'); });
 // La barra superior no puede usar atributos onclick: la CSP de la página no los permite.
 document.querySelector('#topbar .logo').addEventListener('click', () => { window.location.href = 'play.html'; });

@@ -22,7 +22,7 @@ const { crearVigia, crearGestoPausa } = window.LucharVigia;
 const { ESCENARIOS, SORPRESA, siguienteEscenario } = window.LucharEscenarios;
 const { calcularVista, FIGURA, ENTERA, encuadreDe, colocarCamara } = window.LucharVista;
 const { leerAjustes, guardarAjuste } = window.LucharAjustes;
-const { Aviso, textoDeError } = window.LucharAvisos;
+const { Aviso, textoDeError, estadoCamara } = window.LucharAvisos;
 const VERSION = new URL(document.currentScript.src, location.href).searchParams.get('v') || '';
 const URL_WORKER = new URL(`luchar-detector.worker.js?v=${VERSION}`, document.currentScript.src).href;
 
@@ -1197,7 +1197,8 @@ function pintarBarra() {
   $('barraPartida').classList.toggle('has-selection', n > 0);
   $('cuantasMarcadas').textContent = n ? `${n} ${n === 1 ? 'canción marcada' : 'canciones marcadas'}` : 'Marca varias canciones para jugarlas seguidas';
   $('quitarTodas').hidden = !n; $('crearPartida').disabled = !n || preparando;
-  $('marcarVisibles').disabled = visibles.every((c) => marcadas.has(c.id));
+  const puestas = visibles.filter((c) => marcadas.has(c.id)).length, todas = $('marcarVisibles');
+  todas.disabled = !visibles.length; todas.checked = puestas > 0 && puestas === visibles.length; todas.indeterminate = puestas > 0 && !todas.checked;
 }
 
 function filaCancion(c) {
@@ -1217,16 +1218,26 @@ function filaCancion(c) {
   const insignia = document.createElement('span');
   insignia.innerHTML = audioFlagBadge(c.audioFlags);
   titulo.append(insignia);
-  const datos = document.createElement('span');
-  datos.className = 'datos';
-  datos.textContent = `${Number.isFinite(+c.bpm) ? Math.round(+c.bpm) + ' ppm' : 'sin tempo'} · ${c.duration ? formatTime(c.duration) : 'sin duración'}`;
+  const celda = (texto) => { const s = document.createElement('span'); s.textContent = texto; return s; };
+  const tempo = Number.isFinite(+c.bpm) ? Math.round(+c.bpm) : null, dura = c.duration ? formatTime(c.duration) : null;
   const meta = document.createElement('span');
   meta.className = 'meta';
   meta.textContent = `${displayArtist(c.artist)} · ${nivelesDe(c)}`;
-  const mejor = marcas.get(`${c.id}:${nivel()}`), record = document.createElement('span');
-  record.className = 'record';
-  if (mejor) { record.textContent = `👑 ${mejor.playerName || 'Anónimo'} · ${mejor.grade || '—'} · ${mejor.score.toLocaleString('es-ES')}`; record.title = `Mejor marca en ${NOMBRE_NIVEL[nivel()]}`; }
-  boton.append(titulo, datos, meta, record);
+  const mejor = marcas.get(`${c.id}:${nivel()}`), lider = document.createElement('span');
+  lider.className = 'lider';
+  let marcaTexto = 'sin partidas en este nivel';
+  if (mejor) {
+    const nombre = document.createElement('b'), letra = document.createElement('span');
+    nombre.textContent = mejor.playerName || 'Anónimo';
+    letra.className = `grade-pill grade-${mejor.grade}`; letra.textContent = mejor.grade || '—';
+    lider.append('👑', nombre, letra);
+    marcaTexto = `lidera ${nombre.textContent} con ${mejor.score.toLocaleString('es-ES')} puntos`;
+    lider.title = `Mejor marca en ${NOMBRE_NIVEL[nivel()]}: ${mejor.score.toLocaleString('es-ES')} puntos`;
+  } else { lider.classList.add('vacio'); lider.textContent = 'Sin jugar'; }
+  const cancion = document.createElement('span');
+  cancion.append(titulo, meta);
+  boton.append(cancion, celda(tempo ?? '—'), celda(dura ?? '—'), lider);
+  boton.setAttribute('aria-label', `${c.title || 'Sin título'}, ${meta.textContent}, ${tempo === null ? 'sin tempo' : `${tempo} pulsos por minuto`}, ${dura ?? 'sin duración'}, ${marcaTexto}`);
   li.append(marca, boton);
   boton.addEventListener('click', () => elegirCancion(c.id));
   // Al pasar por encima suena un trozo y se ve su radar, como en Bailar.
@@ -1249,6 +1260,8 @@ function pintarFranja() {
   const c = listaCanciones.find((x) => x.id === cancionId);
   $('franjaCancion').textContent = c ? c.title || 'Sin título' : 'Elige una canción';
   $('franjaNivel').textContent = c ? `Nivel ${NOMBRE_NIVEL[nivel()].toLowerCase()}` : '';
+  // «Unos» porque al quitar movimientos la coreografía se rehace al empezar.
+  document.querySelectorAll('[data-golpes]').forEach((s) => { const golpes = c?.coreos?.[s.dataset.golpes]?.notas?.length; s.textContent = golpes ? `Unos ${golpes} golpes en esta canción` : ''; });
 }
 
 // Panel lateral: radar de la coreografía del nivel elegido y datos de la canción.
@@ -1258,7 +1271,7 @@ function pintarPanel(id) {
   $('editarTempo').disabled = !c;
   if (!c) {
     wrap.classList.add('radar-empty');
-    wrap.innerHTML = '<div class="radar-placeholder">Elige una canción para ver su radar.</div>';
+    wrap.innerHTML = '<div class="radar-placeholder">Elige una canción para ver su gráfico.</div>';
     $('radarFootSong').textContent = '—'; $('radarFootDiff').textContent = '—';
     $('detalleCancion').replaceChildren();
     return;
@@ -1276,7 +1289,7 @@ function pintarPanel(id) {
     wrap.innerHTML = `<div class="radar-placeholder">Esta canción no tiene coreografía guardada en ${NOMBRE_NIVEL[n]}.</div>`;
   } else {
     wrap.classList.remove('radar-empty');
-    wrap.innerHTML = window.Radar.renderRadarSVG({ values: valoresDe(radar), labels: ETIQUETAS_RADAR, size: 220, accentColor: '#00bec8' });
+    wrap.innerHTML = window.Radar.renderRadarSVG({ values: valoresDe(radar), labels: ETIQUETAS_RADAR, size: 220, accentColor: '#ff7dbb' });
   }
   const filas = [
     ['Artista', displayArtist(c.artist)],
@@ -1350,7 +1363,7 @@ const textoAnticipacion = (v) => `${v.toFixed(1).replace('.', ',')} s`;
 function pintarAjustes(a) {
   $('desfase').value = a.desfase; $('desfaseVal').textContent = textoDesfase(a.desfase);
   $('juez').value = a.juez; $('juezVal').textContent = a.juez.toUpperCase();
-  $('escenario').value = a.escenario; $('calidad').value = a.calidad;
+  $('calidad').value = a.calidad;
   $('sonidoGolpes').value = a.sonidoGolpes; $('sonidoGolpesVal').textContent = `${a.sonidoGolpes} %`;
   $('anticipacion').value = a.anticipacion; $('anticipacionVal').textContent = textoAnticipacion(a.anticipacion);
 }
@@ -1554,8 +1567,12 @@ $('filtroNivel').value = ajustesIniciales.filtroNivel;
 for (const id of ['filtroTitulo', 'filtroArtista']) $(id).addEventListener('input', pintarCanciones);
 $('orden').addEventListener('change', () => { guardarAjuste('orden', $('orden').value); pintarCanciones(); });
 $('filtroNivel').addEventListener('change', () => { guardarAjuste('filtroNivel', $('filtroNivel').value); pintarCanciones(); });
-$('alAzar').addEventListener('click', () => { const c = elegirAlAzar(visibles); if (c) elegirCancion(c.id); });
-$('marcarVisibles').addEventListener('click', () => { visibles.forEach((c) => marcadas.add(c.id)); pintarCanciones(); });
+$('alAzar').addEventListener('click', () => {
+  const c = elegirAlAzar(visibles); if (!c) return;
+  elegirCancion(c.id);
+  document.querySelector('.fila[aria-pressed=true]').scrollIntoView({ block: 'nearest' });
+});
+$('marcarVisibles').addEventListener('change', () => { const poner = $('marcarVisibles').checked; visibles.forEach((c) => (poner ? marcadas.add(c.id) : marcadas.delete(c.id))); pintarCanciones(); });
 $('quitarTodas').addEventListener('click', () => { marcadas.clear(); pintarCanciones(); $('marcarVisibles').focus(); });
 $('crearPartida').addEventListener('click', crearPartida);
 $('nombreForm').addEventListener('submit', (e) => { e.preventDefault(); cerrarNombre?.($('nombrePartida').value); });
@@ -1569,11 +1586,20 @@ $('cerrarAjustes').addEventListener('click', cerrarAjustes);
 $('desfase').addEventListener('input', () => { const v = Number($('desfase').value); guardarAjuste('desfase', v); $('desfaseVal').textContent = textoDesfase(v); aplicarAjustes(); });
 $('juez').addEventListener('change', () => { guardarAjuste('juez', $('juez').value); $('juezVal').textContent = $('juez').value.toUpperCase(); aplicarAjustes(); });
 $('anticipacion').addEventListener('input', () => { const v = Number($('anticipacion').value); guardarAjuste('anticipacion', v); $('anticipacionVal').textContent = textoAnticipacion(v); aplicarAjustes(); });
-$('escenario').replaceChildren(...[{ id: SORPRESA, nombre: 'Sorpresa, cambia en cada canción' }, ...ESCENARIOS].map((x) => { const op = document.createElement('option'); op.value = x.id; op.textContent = x.nombre; return op; }));
+// Los escenarios se eligen por su dibujo, y el del cartel cambia con ellos.
+$('escenarios').replaceChildren(...[{ id: SORPRESA, nombre: 'Sorpresa' }, ...ESCENARIOS].map((x) => {
+  const tarjeta = document.createElement('label'), radio = document.createElement('input'), foto = document.createElement('div'), nombre = document.createElement('b');
+  tarjeta.className = 'opcion escenario'; foto.className = 'foto'; nombre.textContent = x.nombre;
+  radio.type = 'radio'; radio.name = 'escenario'; radio.value = x.id; radio.className = 'visually-hidden'; radio.checked = x.id === ajustesIniciales.escenario;
+  if (x.id === SORPRESA) { foto.classList.add('sorpresa'); foto.textContent = '?'; foto.setAttribute('aria-hidden', 'true'); tarjeta.title = 'Uno distinto en cada canción'; }
+  else foto.style.setProperty('--foto', `url("${rutaImagen(`luchar-fondo-${x.id}`)}")`);
+  radio.addEventListener('change', () => { guardarAjuste('escenario', x.id); if (x.id !== SORPRESA) fondoDePagina(x.id); });
+  tarjeta.append(radio, foto, nombre);
+  return tarjeta;
+}));
 fondoDePagina(ESCENARIOS.some((x) => x.id === ajustesIniciales.escenario) ? ajustesIniciales.escenario : ajustesIniciales.barajaEscenarios.ultimo || ESCENARIOS[0].id);
 $('sonidoGolpes').addEventListener('input', () => { const v = Number($('sonidoGolpes').value); guardarAjuste('sonidoGolpes', v); $('sonidoGolpesVal').textContent = `${v} %`; aplicarAjustes(); });
 $('calidad').addEventListener('change', () => guardarAjuste('calidad', $('calidad').value));
-$('escenario').addEventListener('change', () => guardarAjuste('escenario', $('escenario').value));
 // Sin el foco, para que Espacio siga siendo la pausa.
 $('pausaBtn').addEventListener('click', () => { if (!pausa || sigueEn) pausar(); });
 $('pantallaCompleta').addEventListener('click', () => { $('pantallaCompleta').blur(); pantallaCompleta(); });
@@ -1593,6 +1619,18 @@ $('tempoGuardar').addEventListener('click', () => { guardarTempo().catch((e) => 
 $('pausaReanudar').addEventListener('click', reanudar);
 $('pausaReiniciar').addEventListener('click', reiniciar);
 $('pausaSalir').addEventListener('click', alMenu);
+// El estado de la cámara se mira sin encenderla.
+async function pintarCamara() {
+  const medios = navigator.mediaDevices, disponible = !!medios?.getUserMedia;
+  let camaras = 0, permiso = null;
+  try { if (disponible) camaras = (await medios.enumerateDevices()).filter((d) => d.kind === 'videoinput').length; } catch (e) { console.warn('[Luchar] enumerateDevices:', e); camaras = 1; }
+  try { permiso = (permisoCamara ||= await navigator.permissions.query({ name: 'camera' })).state; permisoCamara.onchange = pintarCamara; } catch { /* este navegador no lo dice */ }
+  const { estado, titulo, texto } = estadoCamara({ disponible, camaras, permiso });
+  $('camara').dataset.estado = estado; $('camaraTitulo').textContent = titulo; $('camaraTexto').textContent = texto; $('camara').hidden = false;
+}
+let permisoCamara = null;
+navigator.mediaDevices?.addEventListener?.('devicechange', pintarCamara);
+pintarCamara();
 $('jugar').disabled = $('crearPartida').disabled = true;
 cargarCanciones().catch((e) => { console.error(e); avisar('No puedo leer tu biblioteca de canciones. Recarga la página y vuelve a intentarlo.'); });
 // La leyenda del menú usa las mismas piezas que el juego. Se pinta con la letra ya cargada.

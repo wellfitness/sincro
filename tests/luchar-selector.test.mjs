@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/luchar-selector.js';
-const { ORDENES, ORDEN_POR_DEFECTO, filtrarCanciones, ordenarCanciones, cancionesVisibles, elegirAlAzar, mejoresMarcas } = pkg;
+const { ORDENES, ORDEN_POR_DEFECTO, filtrarCanciones, ordenarCanciones, cancionesVisibles, elegirAlAzar, mejoresMarcas, lideres } = pkg;
 
 const c = (id, title, artist, extra = {}) => ({ id, title, artist, bpm: 120, duration: 150, addedAt: id * 1000, coreos: { normal: {} }, ...extra });
 const lista = [
@@ -87,6 +87,15 @@ describe('mejoresMarcas', () => {
     expect(mejoresMarcas([run(1, 'normal', 'Leo', 100, 20), run(1, 'normal', 'Ana', 100, 10)]).get('1:normal').playerName).toBe('Ana');
   });
   it('sin partidas no hay marcas', () => { expect(mejoresMarcas(undefined).size).toBe(0); });
+});
+
+describe('lideres', () => {
+  const run = (songId, nivel, playerName, score, playedAt = 1) => ({ songId, chartKey: `luchar-${nivel}`, playerName, score, playedAt });
+  it('da la mejor partida de cada canción en cualquier nivel, y en un empate la más antigua', () => {
+    const m = lideres([run(1, 'normal', 'Ana', 100), run(1, 'suave', 'Leo', 300), run(2, 'normal', 'Leo', 50, 20), run(2, 'intenso', 'Ana', 50, 10)]);
+    expect([m.get(1).playerName, m.get(1).chartKey, m.get(2).playerName]).toEqual(['Leo', 'luchar-suave', 'Ana']);
+    expect(lideres(undefined).size).toBe(0);
+  });
 });
 
 describe('ORDENES', () => {

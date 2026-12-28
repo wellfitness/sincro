@@ -184,6 +184,7 @@ Se juega de pie delante de la cámara, sin alfombra ni guitarra. Decisiones de E
 - **Cualquier mano vale** en cada guante. Las botas sí piden la pierna de su lado.
 - **Esquivar, saltar y agacharse cuentan para la nota.** Precisión = (Perfecto + 0,7·Bien + 0,4·Vale + obstáculos superados) / (notas + obstáculos + trampas tocadas + 0,25·golpes al aire). Letras S ≥ 95, A ≥ 85, B ≥ 70, C ≥ 50 y D.
 - **La figura tiene que caber entera.** No se empieza si no se ven los tobillos.
+- **Rosa como color del modo** (Bailar turquesa, Tocar dorado). Las tres páginas usan el molde de Bailar y Tocar. Sus colores cuelgan de `body.luchar` en `luchar.css`, nunca de `styles.css`.
 - **Aire de recreativa de los 90 con arte propio.** Seis escenarios que rotan sin repetirse hasta haber salido todos.
 - **La imagen de la cámara no sale del equipo ni se guarda.** La CSP de `luchar.html` no permite conexiones externas y no se relaja.
 - **Sin destellos.** Ningún cambio brusco de brillo en más de un cuarto de la pantalla. Con `prefers-reduced-motion` no hay sacudida, empujón ni balanceo.
@@ -226,7 +227,7 @@ Puntos de entrada sin shell (debug, link directo):
 
 Para los Python: `python test_pad.py` desde PowerShell (Python 3.x estándar, sin paquetes).
 
-Para tests: `pnpm install` → `pnpm test` (~7 s, 528 tests). Ver sección Tests.
+Para tests: `pnpm install` → `pnpm test` (~7 s, 534 tests). Ver sección Tests.
 
 ---
 
@@ -257,7 +258,7 @@ Para tests: `pnpm install` → `pnpm test` (~7 s, 528 tests). Ver sección Tests
 
 ## Tests
 
-Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 528 tests en 40 archivos, ~7 s.**
+Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 534 tests en 41 archivos, ~7 s.**
 
 - `tests/parser.test.mjs` — 23 tests del parser `.ssc/.sm`.
 - `tests/difficulty-tiers.test.mjs` — 23 tests del filtrado por dificultad.
@@ -280,7 +281,7 @@ Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin 
 - `tests/gh-generated-hopos.test.mjs` — 3 tests de las notas HOPO generadas en Experto.
 - `tests/sm-tempo.test.mjs` — 4 tests de los pulsos y `#BPMS` con varios tempos.
 - `tests/asset-version.test.mjs` — 4 tests de la versión en las direcciones de JS y CSS y del precache.
-- `tests/luchar-*.test.mjs` — 202 tests en 19 archivos: reglas y puntuación, coreografías y cantidad de golpes, base de datos y copia de seguridad, partida de varias canciones, mejor marca, detector, calidad, vigía, vista y escenarios. `luchar-autostepper` y `luchar-biblioteca` cargan la página real sobre un DOM mínimo.
+- `tests/luchar-*.test.mjs` — 208 tests en 20 archivos: reglas y puntuación, coreografías y cantidad de golpes, base de datos y copia de seguridad, partida de varias canciones, mejor marca, detector, calidad, vigía, vista y escenarios. `luchar-autostepper` y `luchar-biblioteca` cargan la página real sobre un DOM mínimo.
 
 **Doble export CJS** en archivos source para que Vitest pueda `import`: `if (typeof module !== 'undefined' && module.exports) module.exports = api;` al final del módulo (ver `parser.js:275-289`, `difficulty-tiers.js:259-274`).
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>Sincro — Crear coreografías de Luchar</title>
-<meta name="theme-color" content="#00bec8">
+<meta name="theme-color" content="#d6156f">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'">
@@ -15,68 +15,86 @@
 <link rel="stylesheet" href="stepmania-web/css/styles.css?v=99">
 <link rel="stylesheet" href="stepmania-web/css/luchar.css?v=99">
 </head>
-<body>
+<body class="luchar">
 
 <nav id="topbar">
   <div class="logo">⚡ Sincro</div>
-  <div class="crumb">🥊 Crear la coreo</div>
+  <div class="crumb">🥊 Luchar · Crear la coreo</div>
   <div class="spacer"></div>
-  <button class="icon-btn" id="homeBtn" style="margin-left:6px" title="Menú principal">⌂</button>
+  <div class="topbar-nav">
+    <a class="topbar-link" href="stepmania-play.html">🦶 Bailar</a>
+    <a class="topbar-link" href="gh-play.html">🎸 Tocar</a>
+    <a class="topbar-link" href="luchar.html" aria-current="true">🥊 Luchar</a>
+    <a class="topbar-link" href="tutorial.html#luchar">📖 Tutorial</a>
+  </div>
+  <button class="icon-btn" id="homeBtn" title="Menú principal" aria-label="Menú principal">⌂</button>
 </nav>
 
-<main id="menu" class="una-columna">
-  <nav class="lu-nav" aria-label="Secciones de Luchar">
-    <a href="luchar.html">🥊 Jugar</a>
-    <a href="luchar-autostepper.html" aria-current="page">🎵 Crear la coreo</a>
-    <a href="luchar-canciones.html">📚 Mis canciones</a>
-  </nav>
-  <header>
-    <h1>Crear la coreo</h1>
-    <p>Elige una o varias canciones de tu ordenador. Sincro analiza el ritmo y guarda la coreografía en la librería de Luchar, con sus tres niveles.</p>
+<main id="menu">
+  <header class="cartel gimnasio">
+    <div>
+      <h1>🎵 <span>Crear la coreo</span></h1>
+      <p>Elige canciones de tu ordenador. Sincro analiza el ritmo y crea la coreografía en sus tres niveles.</p>
+    </div>
+    <nav class="lu-nav" aria-label="Secciones de Luchar">
+      <a href="luchar.html">🥊 Jugar</a>
+      <a href="luchar-autostepper.html" aria-current="page">🎵 Crear la coreo</a>
+      <a href="luchar-canciones.html">📚 Mis canciones</a>
+    </nav>
   </header>
 
-  <!-- Si la página se abre por doble clic (file://), las peticiones no funcionan: este aviso se queda visible. -->
+  <!-- Abierta por doble clic (file://), la página no puede leer sus archivos: este aviso se queda visible. -->
   <p id="avisoProtocolo" class="aviso">Esta página tiene que abrirse desde la web de Sincro o desde un servidor local. Por doble clic no funciona.</p>
 
-  <section class="card" aria-label="Elegir la música">
-    <h2>Música</h2>
+  <section class="card" aria-labelledby="paso1">
+    <h2 id="paso1"><span class="paso">1</span> Añade tu música</h2>
     <label class="zona" id="zona" for="archivos">
-      <span class="zona-titulo">Añadir canciones</span>
-      <span class="nota">Arrastra aquí tus archivos de audio o pulsa para elegirlos.</span>
+      <span class="icono" aria-hidden="true">🎵</span>
+      <span class="zona-titulo">Suelta tus canciones aquí</span>
+      <span class="nota">o pulsa para elegir archivos · MP3 · WAV · OGG · M4A · FLAC</span>
       <input type="file" id="archivos" class="visually-hidden" accept="audio/*" multiple>
     </label>
     <ul id="cola" class="cola" aria-label="Canciones añadidas"></ul>
-    <p class="nota" id="sinArchivos">Todavía no has añadido ninguna canción.</p>
+    <p class="nota" id="sinArchivos" hidden>Todavía no has añadido ninguna canción.</p>
   </section>
 
-  <section class="card" aria-label="Cantidad de golpes">
-    <h2>Cantidad de golpes</h2>
+  <section class="card" id="pasoGolpes" aria-labelledby="paso2">
+    <h2 id="paso2"><span class="paso">2</span> Elige cómo la quieres</h2>
     <fieldset>
-      <legend>Cambia cuántos golpes hay. El nivel se elige al jugar.</legend>
-      <div class="preset-grid">
-        <label class="preset"><input type="radio" name="densidad" value="suave" class="visually-hidden"><span class="preset-name">🌿 Suave</span><span class="preset-desc">Menos golpes, con más tiempo entre uno y otro.</span></label>
-        <label class="preset"><input type="radio" name="densidad" value="normal" class="visually-hidden" checked><span class="preset-name">⚡ Normal</span><span class="preset-desc">Lo que pide el ritmo de la canción.</span></label>
-        <label class="preset"><input type="radio" name="densidad" value="intenso" class="visually-hidden"><span class="preset-name">🔥 Intenso</span><span class="preset-desc">Más golpes y más seguidos.</span></label>
+      <legend>Cantidad de golpes <small>El nivel se elige al jugar</small></legend>
+      <div class="elegir tres">
+        <label class="opcion"><input type="radio" name="densidad" value="suave" class="visually-hidden"><b>🌿 Suave</b><div class="compas" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div><span>Menos golpes, con más tiempo entre uno y otro.</span></label>
+        <label class="opcion"><input type="radio" name="densidad" value="normal" class="visually-hidden" checked><b>⚡ Normal</b><div class="compas" aria-hidden="true"><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i></div><span>Lo que pide el ritmo de la canción.</span></label>
+        <label class="opcion"><input type="radio" name="densidad" value="intenso" class="visually-hidden"><b>🔥 Intenso</b><div class="compas" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i></div><span>Más golpes y más seguidos.</span></label>
       </div>
     </fieldset>
+    <fieldset>
+      <legend>Duración <small>El juego reproduce solo esta parte</small></legend>
+      <div class="elegir cuatro">
+        <label class="opcion"><input type="radio" name="duracion" value="corta" class="visually-hidden"><b>⚡ 1:30</b><span>Una ronda rápida.</span></label>
+        <label class="opcion"><input type="radio" name="duracion" value="media" class="visually-hidden" checked><b>🎵 2:30</b><span>Lo habitual.</span></label>
+        <label class="opcion"><input type="radio" name="duracion" value="larga" class="visually-hidden"><b>🎶 4:00</b><span>Para sudar.</span></label>
+        <label class="opcion"><input type="radio" name="duracion" value="completa" class="visually-hidden"><b>∞ Completa</b><span>La canción entera.</span></label>
+      </div>
+    </fieldset>
+    <div class="lanzar">
+      <button type="button" id="crear" class="action-btn grande">🥊 Crear coreografías</button>
+      <button type="button" id="cancelar" class="action-btn secondary" hidden>Cancelar</button>
+      <button type="button" id="vaciar" class="action-btn secondary">Vaciar lista</button>
+    </div>
+    <progress id="progreso" max="1" value="0" aria-label="Canciones creadas" hidden></progress>
   </section>
+  <p class="aviso estado-pagina" id="estado" role="status"></p>
 
-  <section class="card" aria-label="Cuánto analizar">
-    <h2>Cuánto analizar</h2>
-    <fieldset>
-      <legend>El juego reproduce solo la parte analizada.</legend>
-      <div class="opciones">
-        <label><input type="radio" name="duracion" value="corta"> 1:30</label>
-        <label><input type="radio" name="duracion" value="media" checked> 2:30</label>
-        <label><input type="radio" name="duracion" value="larga"> 4:00</label>
-        <label><input type="radio" name="duracion" value="completa"> Canción completa</label>
-      </div>
-    </fieldset>
-    <button id="crear">Crear coreografías</button>
-    <button id="cancelar" class="sec" hidden>Cancelar</button>
-    <p class="aviso" id="estado" role="status"></p>
-    <p class="nota">Las canciones se guardan en este navegador, en la librería de Luchar. Aquí no se usa la cámara.</p>
+  <section class="card" id="listo" aria-labelledby="paso3" hidden>
+    <h2 id="paso3"><span class="paso">3</span> ¡Lista para luchar!</h2>
+    <p>Pulsa «Jugar» en la canción que quieras o ve a la lista para encadenar varias.</p>
+    <div class="lanzar">
+      <a class="action-btn grande" href="luchar.html">🥊 Ir a Luchar</a>
+      <a class="action-btn secondary" href="luchar-canciones.html">📚 Mis canciones</a>
+    </div>
   </section>
+  <p class="nota">Las canciones se guardan en este navegador, en la librería de Luchar. Aquí no se usa la cámara.</p>
 </main>
 
 <script src="stepmania-web/js/scores.js?v=99"></script>

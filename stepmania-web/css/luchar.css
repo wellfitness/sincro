@@ -1,40 +1,262 @@
 /* ============================================================================
-   LUCHAR — estilos del lienzo, del menú y de la pantalla final.
-   Portado del juego de cámara del Oráculo (solo lectura) y adaptado a Sincro:
-   la paleta y los selectores de etiqueta van acotados a las pantallas del modo
-   para no pisar los tokens ni la barra superior de styles.css.
+   LUCHAR — menú, Crear la coreo, Mis canciones, partida y pantalla final.
+   El molde (tarjetas, barra de partida, lista con gráfico al lado, pasos) es el
+   de Bailar y Tocar, con el rosa como color del modo. Todo cuelga de
+   `body.luchar` para no tocar los otros dos.
    ============================================================================ */
-#menu, #escena, #final {
-  --turquesa-600: #00bec8; --turquesa-400: #33cbd3; --dorado-400: #eec239; --rosa-400: #fb7185;
-  --gris-900: #111827; --gris-800: #1f2937; --gris-700: #374151; --gris-400: #9ca3af; --gris-50: #f9fafb;
+body.luchar {
+  color-scheme: dark;
+  --lu: #ff2d92; --lu-claro: #ff7dbb; --lu-boton: linear-gradient(90deg, #d6156f, #be123c);
+  --lu-borde: rgba(255, 45, 146, .28); --lu-velo: rgba(255, 45, 146, .07); --lu-elegido: linear-gradient(135deg, rgba(255, 45, 146, .24), rgba(250, 204, 21, .1));
+  --lu-titulo: linear-gradient(90deg, #ff2d92, #ff7a45 55%, #facc15);
+  --dorado-400: #eec239; --rosa-400: #fb7185;
 }
-* { box-sizing: border-box; }
-/* styles.css deja html y body sin desplazamiento: el menú de Luchar sí se desplaza. */
+/* styles.css deja html y body sin desplazamiento: las páginas de Luchar sí se desplazan. */
 html, body { height: auto; overflow: visible; }
-body { margin: 0; min-height: 100dvh; padding-top: 50px; background: #000; color: #f9fafb; font: 18px/1.6 ABeeZee, system-ui, sans-serif; overflow-x: clip; }
-#menu h1, #menu h2, #menu button, #final h1, #final h2, #final button { font-family: Righteous, sans-serif; font-weight: 400; }
-#menu h1, #menu h2, #final h1, #final h2 { line-height: 1.2; margin: 0 0 16px; }
-#menu h1 { font-size: 40px; line-height: 1.1; margin-bottom: 4px; text-align: left; }
-#menu h2, #final h2 { font-size: 28px; }
-#menu p, #final p { margin: 0 0 12px; }
-#menu { max-width: 1240px; margin: 0 auto; padding: 16px 20px 56px; display: grid; gap: 20px 32px; }
-#menu header p { margin: 0; }
-/* Las tres secciones de Luchar. Van en el contenido porque dentro de la app la
-   barra superior de cada página se oculta. */
+html { scrollbar-color: #d6156f rgba(0, 0, 0, .3); }
+*::-webkit-scrollbar-thumb { background: linear-gradient(180deg, #ff2d92, #be123c); background-clip: padding-box; }
+body { min-height: 100dvh; padding-top: 50px; background: #000; color: var(--gris-50); font: 16px/1.5 var(--font-sans); overflow-x: clip; }
+body::before { content: ''; position: fixed; inset: -16px; z-index: -1; background: linear-gradient(135deg, var(--gris-900) 0%, #000 100%); }
+/* Los resultados, sobre el escenario en el que se ha jugado. */
+body:has(#menu[hidden])::before { background: linear-gradient(#060818d6, #060818d6), var(--fondo, none) center / cover; filter: blur(4px); }
+[hidden] { display: none !important; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* styles.css oculta todos los input[type=file] con display:none. Aquí el input se
+   queda en el orden de tabulación para que la zona se abra con teclado. */
+#menu input[type=file].visually-hidden { display: inline-block; }
+
+/* ---------- Colores del modo sobre las piezas comunes ---------- */
+.luchar #topbar { border-bottom-color: rgba(255, 45, 146, .45); }
+.luchar #topbar .topbar-link { text-decoration: none; }
+.luchar #topbar .topbar-link:hover, .luchar .icon-btn:hover { background: rgba(255, 45, 146, .2); border-color: rgba(255, 45, 146, .55); }
+.luchar #topbar .topbar-link[aria-current] { background: rgba(255, 45, 146, .2); border-color: var(--lu); color: #fff; }
+.luchar .card, .luchar .radar-panel { border-color: var(--lu-borde); }
+.luchar .card h2, .luchar .modal h2 { color: var(--lu-claro); border-bottom-color: var(--lu-borde); font-weight: 400; }
+.luchar .modal { border-color: rgba(255, 45, 146, .5); }
+.luchar .param-value { background: rgba(255, 45, 146, .18); }
+.luchar .param-help { font-size: 14px; }
+.luchar .action-btn { min-height: 44px; justify-content: center; background: var(--lu-boton); color: #fff; font-family: var(--font-display); font-weight: 400; font-size: 16px; }
+.luchar .action-btn.secondary { background: rgba(255, 255, 255, .08); }
+.luchar .action-btn.danger { background: linear-gradient(90deg, #e11d48, #9f1239); }
+.luchar .playlist-bar { position: static; border-color: rgba(255, 45, 146, .4); flex-wrap: wrap; }
+.luchar .playlist-bar.has-selection { border-color: var(--lu); box-shadow: 0 8px 28px rgba(255, 45, 146, .3), 0 0 0 4px rgba(255, 45, 146, .12); }
+.luchar .playlist-bar .count small, .luchar .preset-desc { font-size: 14px; }
+.luchar .radar-panel { background: var(--lu-velo); }
+.luchar .radar-panel .radar-title { color: var(--lu-claro); }
+.luchar .radar-panel .radar-foot, .luchar .radar-panel .radar-placeholder { font-size: 14px; }
+.luchar .grade-S { background: linear-gradient(90deg, #ff7dbb, #facc15); color: #111827; }
+.luchar input, .luchar select, .luchar progress { accent-color: var(--lu); }
+.luchar :focus-visible { outline: 3px solid var(--dorado-400); outline-offset: 2px; }
+.luchar :is(.toolbar, .modal) :is(select, input[type=search], input[type=number]), .luchar input.tempo {
+  min-height: 44px; padding: 8px 12px; font: 16px/1.4 var(--font-sans); color: #fff;
+  background: #0b0d14; border: 1px solid var(--lu-borde); border-radius: 8px;
+}
+.luchar .modal :is(select, input[type=number]) { width: 100%; }
+.luchar .toolbar input[type=search] { flex: 1 1 200px; }
+.luchar .toolbar ::placeholder { color: var(--gris-400); }
+/* Pausa, nombre y resultados, con el mismo rosa. */
+.luchar :is(.pause-panel, .session-name-box, .score-save-form, .session-next-banner) { border-color: rgba(255, 45, 146, .5); }
+.luchar .pause-panel { box-shadow: 0 0 60px rgba(255, 45, 146, .22), 0 0 20px rgba(0, 0, 0, .8); }
+.luchar .pause-resume { box-shadow: none; }
+.luchar :is(.pause-panel h2, .session-name-box h3) { color: var(--lu-claro); }
+.luchar .score-save-form { background: var(--lu-velo); }
+.luchar .session-next-banner { background: linear-gradient(135deg, rgba(255, 45, 146, .2), rgba(234, 179, 8, .1)); }
+.luchar :is(.score-save-form input[type=text], .session-name-box .snm-input, .session-player-edit) { border-color: var(--lu-borde); }
+.luchar :is(.score-save-form input[type=text], .session-name-box .snm-input):focus { border-color: var(--lu); box-shadow: 0 0 0 3px rgba(255, 45, 146, .22); }
+.luchar .ranking-tabs > input:nth-of-type(1):checked ~ .ranking-tab:nth-of-type(1), .luchar .ranking-tabs > input:nth-of-type(2):checked ~ .ranking-tab:nth-of-type(2) { color: var(--lu-claro); border-bottom-color: var(--lu-claro); }
+.luchar .ranking-row.is-me { background: rgba(255, 45, 146, .12); border-color: var(--lu-borde); }
+.luchar .position-pill.is-top { background: linear-gradient(90deg, #ff7dbb, #facc15); }
+.nota { color: var(--gris-400); font-size: 14px; }
+.aviso { color: var(--dorado-400); }
+.modal .aviso { margin-top: 12px; }
+
+/* ---------- Estructura de las tres páginas ---------- */
+#menu { max-width: 1240px; margin: 0 auto; padding: 20px 20px 40px; }
+#menu h1, #menu h2, #menu h3 { font-weight: 400; }
+#menu .card { padding: 20px 24px; }
+/* El cartel, con el arte del juego detrás. */
+.cartel {
+  position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 18px;
+  min-height: 264px; margin-bottom: 18px; padding: 24px 28px; border: 1px solid rgba(255, 45, 146, .5); border-radius: 14px;
+}
+.cartel.gimnasio { --fondo: url(../img/luchar-fondo-gimnasio.webp); }
+.cartel.mercado { --fondo: url(../img/luchar-fondo-mercado.webp); }
+.cartel::before { content: ''; position: absolute; inset: 0; z-index: -2; background: var(--fondo, none) center 62% / cover; image-rendering: pixelated; }
+.cartel::after {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, #08050fee 0%, #08050fc7 38%, #08050f26 74%), linear-gradient(0deg, #08050fd9, #08050f00 46%), repeating-linear-gradient(0deg, #00000030 0 2px, #0000 2px 4px);
+}
+.cartel h1 { margin: 0; font-size: 60px; line-height: 1.05; text-align: left; background: none; color: #fff; filter: drop-shadow(0 3px 0 #0009); }
+.cartel h1 span { background: var(--lu-titulo); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cartel p { max-width: 560px; margin-top: 8px; font-size: 18px; text-shadow: 0 1px 4px #000; }
+/* En pantallas bajas el cartel deja sitio a la lista. */
+@media (max-height: 760px) { .cartel { min-height: 0; padding: 14px 24px; gap: 10px; } .cartel h1 { font-size: 40px; } .cartel p { max-width: 720px; margin-top: 2px; font-size: 16px; } }
+/* Las tres secciones van en el contenido porque dentro de la app la barra
+   superior de cada página se oculta. */
 .lu-nav { display: flex; flex-wrap: wrap; gap: 8px; }
-.lu-nav a { display: flex; align-items: center; min-height: 44px; padding: 6px 20px; border: 1px solid var(--gris-700); border-radius: 8px; background: #1f2937e6; color: var(--gris-50); text-decoration: none; }
-.lu-nav a:hover { border-color: var(--turquesa-400); }
-.lu-nav a[aria-current] { border-color: var(--turquesa-600); background: var(--turquesa-600); color: var(--gris-900); }
-#final { max-width: 900px; margin: 0 auto; padding: 40px 20px 56px; }
-@media (min-width: 900px) { #menu { grid-template-columns: 1fr 1fr; align-items: start; } .lu-nav, #menu header, #menu > .nota, #menu > .aviso, .encontrar, .franja { grid-column: 1 / -1; } #menu:has(.franja) { grid-template-columns: minmax(0, 1fr) 360px; padding-bottom: 0; } .encontrar .leyenda { grid-template-columns: repeat(3, 1fr); } }
-.leyenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.leyenda li { display: grid; grid-template-columns: 72px 1fr; gap: 16px; align-items: center; }
-.leyenda canvas { width: 72px; height: 72px; }
-.leyenda b { display: block; font: 400 20px/1.3 Righteous, sans-serif; }
-.leyenda span { color: #e5e7eb; }
-#final summary { min-height: 48px; padding: 12px 0; cursor: pointer; color: var(--gris-400); }
-/* La partida ocupa toda la pantalla. El vídeo alimenta al detector, pero no se
-   ve nunca: el cuerpo recortado se pinta en el lienzo, sobre el escenario. */
+.lu-nav a { display: flex; align-items: center; min-height: 44px; padding: 8px 20px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 8px; background: #0b0d14d9; color: #fff; font: 400 17px/1.2 var(--font-display); text-decoration: none; }
+.lu-nav a:hover { border-color: var(--lu-claro); }
+.lu-nav a[aria-current] { border-color: #fff0; background: var(--lu-boton); }
+
+/* Cómo está la cámara, antes de empezar. */
+.camara { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; padding: 12px 18px; border: 1px solid var(--tono); border-radius: 14px; background: color-mix(in srgb, var(--tono) 11%, #05060b); --tono: #facc15; }
+.camara[data-estado=lista] { --tono: #10b981; }
+.camara[data-estado=error] { --tono: #fb7185; }
+.camara > span { font-size: 26px; line-height: 1; }
+.camara b { color: var(--tono); }
+
+/* ---------- Jugar: lista de canciones ---------- */
+.luchar .songs-with-radar { grid-template-columns: minmax(0, 1fr) 380px; }
+.lista { overflow: hidden; border: 1px solid rgba(255, 255, 255, .07); border-radius: 10px; }
+.lista-cabecera, .canciones .fila { display: grid; grid-template-columns: minmax(0, 1fr) 56px 76px 176px; gap: 12px; align-items: center; }
+.lista-cabecera { padding: 10px 14px 10px 52px; position: relative; background: rgba(255, 45, 146, .16); color: var(--gris-200); font: 400 14px/1.4 var(--font-display); }
+.lista-cabecera input { position: absolute; left: 14px; }
+.luchar input[type=checkbox] { width: 22px; height: 22px; flex: none; cursor: pointer; }
+.canciones { list-style: none; max-height: 520px; overflow-y: auto; }
+.canciones li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; padding-left: 14px; border-top: 1px solid rgba(255, 255, 255, .06); background: rgba(0, 0, 0, .3); }
+.canciones li:hover { background: var(--lu-velo); }
+.canciones li:has(input:checked) { background: rgba(255, 45, 146, .1); }
+.canciones li:has([aria-pressed=true]) { background: var(--lu-elegido); box-shadow: inset 0 0 0 2px var(--lu); }
+.canciones .fila { width: 100%; min-height: 60px; padding: 8px 14px 8px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.canciones .fila:focus-visible { outline-offset: -3px; }
+.canciones .titulo { display: block; font-weight: 700; overflow-wrap: anywhere; }
+.canciones .meta { display: block; color: var(--gris-400); font-size: 14px; }
+.canciones [aria-pressed=true] .meta { color: var(--gris-200); }
+.lider { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 15px; white-space: nowrap; }
+.lider b { overflow: hidden; text-overflow: ellipsis; }
+.lider.vacio { color: var(--gris-400); font-size: 14px; }
+.detalle-cancion { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; font-size: 15px; }
+.detalle-cancion dt { color: var(--gris-400); }
+.detalle-cancion dd { text-align: right; }
+
+/* ---------- Jugar: configuración de la partida ---------- */
+.cabecera-tarjeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--lu-borde); }
+#menu .cabecera-tarjeta h2 { margin: 0; padding: 0; border: 0; }
+#menu fieldset { border: 0; min-width: 0; }
+#menu fieldset + fieldset { margin-top: 22px; }
+#menu legend { margin-bottom: 10px; color: var(--gris-200); font: 400 16px/1.4 var(--font-display); }
+#menu legend small { color: var(--gris-400); font: 14px var(--font-sans); }
+/* Todo lo que se elige es una tarjeta con su control dentro. */
+.elegir { display: grid; gap: 10px; }
+.elegir.tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.elegir.cuatro { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.elegir.siete { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.opcion { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 2px solid rgba(255, 255, 255, .1); border-radius: 12px; background: rgba(255, 255, 255, .03); cursor: pointer; transition: border-color .15s, background .15s; }
+label.opcion:hover { border-color: rgba(255, 45, 146, .6); }
+.opcion:has(:checked) { border-color: var(--lu); background: var(--lu-elegido); box-shadow: 0 0 16px rgba(255, 45, 146, .22); }
+.opcion:has(:focus-visible) { outline: 3px solid var(--dorado-400); outline-offset: 2px; }
+.opcion:has(:disabled) { opacity: .6; cursor: not-allowed; }
+.opcion b { font: 400 18px/1.25 var(--font-display); }
+.opcion span { color: var(--gris-300); font-size: 14px; line-height: 1.4; }
+.opcion .golpes { min-height: 20px; color: var(--dorado-400); }
+/* Barras de fuerza, como las de un juego de lucha. */
+.fuerza { display: flex; gap: 4px; margin: 4px 0; }
+.fuerza i { flex: 1; height: 10px; border-radius: 2px; background: rgba(255, 255, 255, .12); transform: skewX(-18deg); }
+.fuerza i.on { background: linear-gradient(90deg, #ff2d92, #facc15); }
+/* Movimientos: la pieza del juego, su nombre y si está puesta. */
+.pieza { align-items: center; padding: 12px 8px 14px; text-align: center; }
+.pieza canvas { width: 84px; height: 84px; }
+.pieza .emoji { height: 84px; font-size: 52px; line-height: 84px; }
+.pieza:not(:has(:checked), .fija) :is(canvas, .emoji) { opacity: .4; filter: grayscale(1); }
+.pieza::after { content: 'Quitado'; margin-top: auto; padding: 1px 12px; border-radius: 99px; background: rgba(255, 255, 255, .1); color: var(--gris-300); font-size: 14px; }
+.pieza:has(:checked)::after { content: 'Puesto'; background: #ff7dbb; color: #111827; }
+.pieza.fija { cursor: default; border-style: dashed; }
+.pieza.fija::after { content: 'Siempre'; }
+/* Escenarios, en miniatura. */
+.escenario { gap: 0; padding: 0; overflow: hidden; }
+.escenario .foto { aspect-ratio: 16 / 10; background: var(--foto, none) center / cover; image-rendering: pixelated; opacity: .72; }
+.escenario:is(:hover, :has(:checked)) .foto { opacity: 1; }
+.escenario .foto.sorpresa { display: grid; place-items: center; background: conic-gradient(from 30deg, #ff2d92, #7c1d6f, #1b2a6b, #0e7490, #ff7a45, #ff2d92); color: #fff; font: 400 44px/1 var(--font-display); text-shadow: 0 3px 0 #0008; }
+.escenario b { padding: 8px 4px; font-size: 16px; text-align: center; }
+
+/* Lo elegido y Jugar, siempre a la vista. */
+.franja { position: sticky; bottom: 0; z-index: 40; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 24px; align-items: center; margin: 0 calc(50% - 50vw) -40px; padding: 10px max(20px, calc(50vw - 600px)); background: #0a0610; border-top: 2px solid var(--lu); }
+.franja-datos b { display: block; font: 400 22px/1.25 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.franja-datos span { color: var(--gris-300); }
+.franja-estado { max-width: 420px; text-align: right; line-height: 1.3; }
+#descarga { width: 100%; height: 10px; }
+#jugar { min-width: 260px; min-height: 60px; padding: 0 40px; border: 0; clip-path: polygon(18px 0, 100% 0, calc(100% - 18px) 100%, 0 100%); background: linear-gradient(90deg, #ff2d92, #ff7a45 60%, #facc15); color: #14060d; font: 400 28px/1 var(--font-display); cursor: pointer; }
+#jugar:hover:not(:disabled) { filter: brightness(1.12); }
+#jugar:focus-visible { outline: 0; box-shadow: inset 0 0 0 4px #14060d; }
+#jugar:disabled { filter: grayscale(.8) brightness(.6); cursor: not-allowed; }
+
+/* ---------- Crear la coreo ---------- */
+.paso { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; transform: skewX(-10deg); background: var(--lu-boton); color: #fff; font: 400 18px/1 var(--font-display); }
+#menu .card h2 { font-size: 20px; line-height: 1.3; }
+.zona { position: relative; display: grid; justify-items: center; gap: 4px; padding: 34px 20px; border: 2px dashed rgba(255, 45, 146, .55); border-radius: 12px; background: var(--lu-velo); text-align: center; cursor: pointer; transition: background .15s, border-color .15s; }
+.zona:hover, .zona.encima { border-color: var(--lu-claro); background: rgba(255, 45, 146, .16); }
+.zona:focus-within { border-color: var(--lu-claro); outline: 3px solid var(--dorado-400); outline-offset: 2px; }
+.zona .icono { font-size: 52px; line-height: 1.1; }
+.zona-titulo { font: 400 22px/1.3 var(--font-display); }
+.zona .nota { color: var(--gris-300); font-size: 15px; }
+.cola { list-style: none; display: grid; gap: 8px; }
+.zona + .cola:not(:empty), #sinArchivos { margin-top: 16px; }
+.cola li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 12px 16px; border: 1px solid rgba(255, 255, 255, .08); border-radius: 10px; background: rgba(0, 0, 0, .35); overflow-wrap: anywhere; }
+.cola li[data-estado]::before { grid-row: 1 / span 2; font-size: 24px; content: '🎵'; }
+.cola li[data-estado=creando] { border-color: var(--dorado-400); }
+.cola li[data-estado=creando]::before { content: '⏳'; }
+.cola li[data-estado=hecha] { border-color: #10b981; }
+.cola li[data-estado=hecha]::before { content: '✅'; }
+.cola li[data-estado=error] { border-color: var(--rosa-400); }
+.cola li[data-estado=error]::before { content: '⚠️'; }
+.cola li[data-estado] > :first-child { font-weight: 700; }
+.cola li[data-estado] .botones { grid-column: 3; grid-row: 1 / span 2; }
+.cola .detalle { color: var(--gris-400); font-size: 14px; }
+.cola li[data-estado=error] .detalle { color: var(--rosa-400); }
+.botones { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.etiqueta-tempo { display: flex; align-items: center; gap: 8px; color: var(--gris-300); font-size: 15px; }
+.luchar input.tempo { width: 122px; }
+.luchar input.tempo[aria-invalid] { border-color: var(--rosa-400); }
+/* Un compás de ejemplo, para ver cuántos golpes caen. */
+.compas { display: flex; gap: 6px; margin: 6px 0; }
+.compas i { flex: 1; max-width: 26px; aspect-ratio: 1; border-radius: 50%; background: rgba(255, 255, 255, .1); }
+.compas i.on { background: radial-gradient(circle at 35% 30%, #ffb3d6, #ff2d92 60%, #b30f5f); }
+.lanzar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 22px; }
+.luchar .action-btn.grande { min-height: 56px; padding: 12px 32px; font-size: 21px; }
+#progreso { width: 100%; height: 12px; margin-top: 16px; }
+#estado:not(:empty) { margin-top: 12px; }
+#listo { border-color: #10b981; background: linear-gradient(135deg, rgba(16, 185, 129, .14), rgba(0, 0, 0, .4)); }
+
+/* ---------- Mis canciones ---------- */
+.cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.cifras div { display: flex; flex-direction: column-reverse; padding: 14px 20px; border: 1px solid var(--lu-borde); border-radius: 14px; background: linear-gradient(135deg, rgba(255, 45, 146, .12), rgba(0, 0, 0, .4)); }
+.cifras dt { color: var(--gris-300); font-size: 15px; }
+.cifras dd { font: 400 30px/1.2 var(--font-display); color: #fff; }
+#menu .estado-pagina:not(:empty) { margin-bottom: 18px; padding: 12px 18px; border: 1px solid var(--dorado-400); border-radius: 14px; background: #1a1503; }
+#total { color: var(--gris-400); font: 15px var(--font-sans); }
+.cola.con-casilla li { grid-template-columns: auto minmax(0, 1fr) minmax(150px, auto) auto auto; gap: 2px 14px; }
+.cola.con-casilla li:hover { background: var(--lu-velo); }
+.cola.con-casilla li:has(:checked) { border-color: var(--lu); background: rgba(255, 45, 146, .1); }
+.con-casilla li > * { grid-row: 1 / span 2; }
+.con-casilla .nombre { grid-column: 2; grid-row: 1; font-weight: 700; }
+.con-casilla .detalle { grid-column: 2; grid-row: 2; }
+.con-casilla .lider { grid-column: 3; justify-content: flex-end; }
+.con-casilla .jugar { grid-column: 4; }
+.con-casilla .borrar { grid-column: 5; }
+#menu .empty-icon { opacity: 1; }
+#menu .empty-title { color: #fff; font-size: 20px; }
+#menu .empty-desc { color: var(--gris-300); font-size: 16px; }
+.dos-cuadros { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.guardar-copia { display: grid; align-content: center; justify-items: center; gap: 4px; padding: 24px 20px; border: 1px solid rgba(255, 255, 255, .1); border-radius: 12px; background: rgba(255, 255, 255, .03); text-align: center; }
+.guardar-copia .action-btn { margin-top: 8px; }
+.guardar-copia .icono { font-size: 52px; line-height: 1.1; }
+
+@media (max-width: 1120px) {
+  .luchar .songs-with-radar { grid-template-columns: minmax(0, 1fr) 320px; }
+  .lista-cabecera, .canciones .fila { grid-template-columns: minmax(0, 1fr) 44px 66px 130px; gap: 10px; }
+  .pieza canvas { width: 68px; height: 68px; }
+  .pieza .emoji { height: 68px; font-size: 42px; line-height: 68px; }
+  .opcion.pieza { padding-inline: 4px; }
+}
+@media (max-width: 900px) {
+  .luchar .songs-with-radar, .dos-cuadros { grid-template-columns: minmax(0, 1fr); }
+  .elegir.siete { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .elegir.tres, .elegir.cuatro, .cifras { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+}
+
+/* ---------- La partida ----------
+   Ocupa toda la pantalla. El vídeo alimenta al detector, pero no se ve nunca:
+   el cuerpo recortado se pinta en el lienzo, sobre el escenario. */
 #escena { position: fixed; inset: 0; overflow: clip; background: #060818; }
 #video, #lienzo { position: absolute; inset: 0; width: 100%; height: 100%; }
 #video { opacity: 0; }
@@ -42,132 +264,31 @@ body { margin: 0; min-height: 100dvh; padding-top: 50px; background: #000; color
 #pausaBtn, #pantallaCompleta { position: absolute; top: calc(100 * var(--medida, 1px)); right: calc(40 * var(--medida, 1px)); width: max(40px, calc(44 * var(--medida, 1px))); height: max(40px, calc(44 * var(--medida, 1px))); padding: 0; border: 2px solid #f9fafb99; border-radius: 4px; background: #111827d9; color: var(--gris-50); font-size: max(20px, calc(22 * var(--medida, 1px))); line-height: 1; cursor: pointer; }
 #pausaBtn { right: calc(40 * var(--medida, 1px) + max(48px, 52 * var(--medida, 1px))); }
 #pausaBtn:hover, #pantallaCompleta:hover { border-color: var(--dorado-400); }
-/* El menú y los resultados, sobre el escenario oscurecido. */
-body:has(#escena)::before { content: ''; position: fixed; inset: -16px; z-index: -1; background: linear-gradient(#060818d6, #060818d6), var(--fondo, none) center / cover; filter: blur(4px); }
-#menu fieldset, #final fieldset { border: 0; padding: 0; margin: 0 0 24px; }
-#menu legend { padding: 0; margin-bottom: 8px; }
-.opciones { display: flex; flex-wrap: wrap; gap: 8px; }
-.opciones label { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 16px; border: 1px solid var(--gris-700); border-radius: 8px; background: #1f2937e6; cursor: pointer; }
-.opciones label:has(:checked) { border-color: var(--turquesa-400); background: #007278; }
-#menu input { accent-color: var(--turquesa-600); }
-#menu input[type=checkbox], #menu input[type=radio] { width: 20px; height: 20px; }
-#menu input[type=search], #menu input[type=text] { width: 100%; min-height: 48px; padding: 10px 14px; font: 18px/1.4 ABeeZee, system-ui, sans-serif; color: #f9fafb; background: #1f2937; border: 1px solid var(--gris-700); border-radius: 8px; }
-#menu button, #final button { min-height: 48px; padding: 12px 24px; font-size: 21px; border: 0; border-radius: 8px; background: var(--turquesa-600); color: var(--gris-900); cursor: pointer; }
-#final button.sec { background: var(--gris-800); color: var(--gris-50); border: 1px solid var(--gris-700); }
-/* Lo elegido y Jugar, siempre a la vista. Ocupa todo el ancho de la pantalla. */
-.franja { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 24px; align-items: center; margin-inline: calc(50% - 50vw); padding: 10px max(20px, calc(50vw - 600px)); background: #060818; border-top: 1px solid var(--gris-700); }
-#menu .franja p { margin: 0; }
-.franja-datos b { display: block; font: 400 22px/1.25 Righteous, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.franja-datos span { color: var(--gris-400); font-size: 16px; }
-.franja-estado { max-width: 460px; text-align: right; line-height: 1.3; }
-#descarga { width: 100%; height: 10px; accent-color: var(--dorado-400); }
-#menu #jugar { min-width: 240px; min-height: 60px; font-size: 28px; }
 /* Se llena mientras se mantienen los brazos en cruz para seguir. */
-#pausaReanudar { background-image: linear-gradient(#eec239, #eec239), linear-gradient(90deg, #00bec8, #007278); background-size: calc(var(--gesto, 0) * 100%) 100%, 100% 100%; background-repeat: no-repeat; }
-#jugar:hover, #otra:hover { background: #33cbd3; }
-#menu button:disabled, #final button:disabled { opacity: .6; cursor: wait; }
-#menu :focus-visible, #final :focus-visible, #escena :focus-visible { outline: 3px solid var(--dorado-400); outline-offset: 2px; }
-.nota { color: var(--gris-400); font-size: 16px; }
-.aviso { min-height: 1.6em; color: var(--dorado-400); }
+#pausaReanudar { background-image: linear-gradient(#b45309, #b45309), linear-gradient(90deg, #d6156f, #be123c); background-size: calc(var(--gesto, 0) * 100%) 100%, 100% 100%; background-repeat: no-repeat; }
+
+/* ---------- Pantalla final, con las mismas piezas que la de Bailar ---------- */
+#final { max-width: 900px; margin: 0 auto; padding: 40px 20px 56px; font-size: 18px; line-height: 1.6; }
+#final h2 { margin: 0 0 16px; font: 400 28px/1.2 var(--font-display); }
+#final p { margin: 0 0 12px; }
+#final button { min-height: 48px; padding: 12px 24px; border: 0; border-radius: 8px; background: var(--lu-boton); color: #fff; font: 400 21px/1.2 var(--font-display); cursor: pointer; }
+#final button:hover:not(:disabled) { filter: brightness(1.12); }
+#final button.sec { background: var(--gris-800); border: 1px solid var(--gris-700); }
+#final button:disabled { opacity: .6; cursor: wait; }
+#final .opciones { display: flex; flex-wrap: wrap; gap: 8px; }
+#final summary { min-height: 48px; padding: 12px 0; cursor: pointer; color: var(--gris-400); }
 #final dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 24px; margin: 0 0 32px; }
 #final dd { margin: 0; text-align: right; }
-[hidden] { display: none !important; }
-/* Lista de canciones de la biblioteca: filas desplazables, la elegida marcada. */
-.canciones { list-style: none; margin: 0 0 12px; padding: 0; max-height: max(200px, calc(100dvh - 510px)); overflow-y: auto; display: grid; gap: 6px; }
-.canciones li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; border: 1px solid var(--gris-700); border-radius: 8px; background: #1f2937e6; }
-.canciones li:hover { border-color: var(--turquesa-400); }
-.canciones li:has([aria-pressed="true"]) { border-color: var(--turquesa-400); background: #007278; }
-.canciones li > input { margin: 0 0 0 16px; cursor: pointer; }
-#menu .canciones .fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; min-height: 48px; padding: 10px 16px; background: none; color: inherit; font: inherit; text-align: left; }
-
-/* ---------- Crear coreografías ------------------------------------------- */
-.zona { position: relative; display: grid; gap: 6px; padding: 20px; margin: 0 0 16px; border: 2px dashed var(--gris-700); border-radius: 8px; background: #1f2937e6; cursor: pointer; }
-.zona:hover, .zona.encima { border-color: var(--turquesa-400); }
-.zona:focus-within { border-color: var(--turquesa-400); outline: 3px solid var(--dorado-400); outline-offset: 2px; }
-.zona-titulo { font: 400 22px/1.3 Righteous, sans-serif; }
-/* styles.css oculta todos los input[type=file] con display:none (regla global, sin
-   ancestro). Aquí el input se queda en el orden de tabulación —1 px y recortado,
-   invisible pero enfocable— para que la zona se abra con teclado. La regla que
-   había antes en este sitio (#menu input[type=file] con width y color) era CSS
-   muerto: no declaraba display y nunca se pintaba. */
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-#menu input[type=file].visually-hidden { display: inline-block; }
-.cola { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
-.cola li { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; padding: 10px 16px; border: 1px solid var(--gris-700); border-radius: 8px; background: #1f2937e6; overflow-wrap: anywhere; }
-.cola li[data-estado=hecha] { border-color: var(--turquesa-400); }
-.cola li[data-estado=error] { border-color: var(--rosa-400); }
-.cola .detalle { grid-column: 1 / -1; color: var(--gris-400); font-size: 16px; }
-.cola li[data-estado=error] .detalle { color: var(--rosa-400); }
-#menu button.sec { background: var(--gris-800); color: var(--gris-50); border: 1px solid var(--gris-700); }
-#crear { width: 100%; min-height: 72px; font-size: 30px; box-shadow: 0 0 40px #00bec866; }
-#cancelar { margin-top: 12px; }
-/* Crear la coreo y Mis canciones van en paneles a todo el ancho, como en Bailar. */
-#menu.una-columna { max-width: 1240px; grid-template-columns: minmax(0, 1fr); }
-#menu.una-columna > .aviso { margin: 0; }
-#menu .card { margin: 0; background: #111827d9; }
-#menu .card fieldset { margin: 0 0 16px; }
-.cola .botones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
-#menu .cola button { min-height: 44px; padding: 8px 16px; font-size: 18px; }
-.etiqueta-tempo { display: flex; align-items: center; gap: 8px; color: var(--gris-400); font-size: 16px; }
-#menu input.tempo { width: 130px; min-height: 44px; padding: 8px 12px; font-size: 16px; }
-#menu input.tempo[aria-invalid] { border-color: var(--rosa-400); }
-#menu .preset { position: relative; display: grid; border: 2px solid var(--gris-700); }
-#menu .preset:has(:checked) { border-color: var(--turquesa-400); background: #007278; }
-#menu .preset:has(:focus-visible) { outline: 3px solid var(--dorado-400); outline-offset: 2px; }
-#menu .preset-name { font: 400 20px/1.3 Righteous, sans-serif; }
-#menu .preset-desc { color: #e5e7eb; font-size: 16px; }
-.cabecera-lista { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
-#total { color: var(--gris-400); font: 18px/1 ABeeZee, sans-serif; }
-.herramientas { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
-#menu .herramientas input { flex: 1 1 260px; width: auto; }
-#menu .herramientas button { padding: 8px 18px; font-size: 18px; }
-#menu button.peligro { background: #e11d48; color: #fff; }
-#menu button.peligro:hover:not(:disabled) { background: #be123c; }
-.cola.con-casilla li { grid-template-columns: auto minmax(0, 1fr) auto; }
-.cola.con-casilla .detalle { grid-column: 2 / -1; }
-.cola.con-casilla li:has(:checked) { border-color: var(--turquesa-400); }
-#menu .empty-icon { opacity: 1; }
-#menu .empty-desc { color: #e5e7eb; font-size: 18px; }
-.enlace-boton { display: inline-flex; align-items: center; min-height: 48px; padding: 8px 24px; border-radius: 8px; background: var(--turquesa-600); color: var(--gris-900); font: 400 21px/1.2 Righteous, sans-serif; text-decoration: none; }
-#exportar { margin-bottom: 12px; }
-
-/* ---------- Selector de canciones ------------------------------------------- */
-.filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 0 0 16px; }
-.filtros p { margin: 0; display: grid; gap: 4px; }
-#menu select, .modal select, .modal input[type=number] {
-  width: 100%; min-height: 48px; padding: 10px 14px; font: 18px/1.4 ABeeZee, system-ui, sans-serif;
-  color: #f9fafb; background: #1f2937; border: 1px solid var(--gris-700); border-radius: 8px;
-}
-.panel-cancion { display: grid; gap: 12px; }
-#menu .panel-cancion fieldset { margin: 0; }
-#menu .panel-cancion .opciones label { padding: 8px 10px; }
-#menu .radar-panel { position: static; min-height: 0; }
-#menu .radar-svg-wrap { min-height: 220px; }
-.detalle-cancion { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 16px; }
-.detalle-cancion dt { color: var(--gris-400); }
-.detalle-cancion dd { margin: 0; }
-.canciones .titulo { font-weight: 700; }
-.canciones .datos { color: var(--gris-400); font-size: 16px; white-space: nowrap; }
-.canciones .meta { color: var(--gris-400); font-size: 16px; }
-.canciones :is(.datos, .record) { text-align: right; }
-.canciones .record { color: var(--dorado-400); font-size: 16px; white-space: nowrap; }
-.canciones li:has([aria-pressed="true"]) :is(.datos, .meta) { color: #e5e7eb; }
-/* ---------- Partida con varias canciones ---------- */
-#menu .playlist-bar { position: static; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 8px 8px 16px; gap: 8px; border-width: 1px; border-radius: 8px; box-shadow: none; }
-#menu .playlist-bar .count { flex: 1 1 100px; min-width: 100px; font-size: 18px; line-height: 1.25; }
-#menu .playlist-bar button { min-height: 44px; padding: 8px 14px; font-size: 18px; }
+#final .results-grade, #final .results-summary .cell .val { font-family: var(--font-display); }
+#final .results-header { margin-bottom: 18px; }
 #final .session-next-banner .opciones { justify-content: center; margin-top: 16px; }
-#final .session-player-chip { min-height: 44px; padding: 8px 18px; border: 1px solid var(--gris-700); border-radius: 999px; background: #111827d9; color: var(--gris-50); font: 16px/1.3 ABeeZee, sans-serif; }
+#final .session-player-chip { min-height: 44px; padding: 8px 18px; border: 1px solid var(--gris-700); border-radius: 999px; background: #111827d9; color: var(--gris-50); font: 16px/1.3 var(--font-sans); }
 #final .session-player-edit button { min-height: 40px; border-radius: 999px; font-size: 16px; }
 #final .session-player-edit .edit-ok { padding: 6px 18px; }
 #final .session-player-edit .edit-cancel { padding: 6px 12px; background: none; color: var(--gris-50); }
 #final .session-summary { margin: 0 0 32px; border-left: 0; background: #111827d9; }
 #final .session-summary .row { gap: 16px; font-size: 18px; }
 #final .score-saved-notice { border-left: 0; }
+#final .nota { font-size: 16px; }
 #marcaFinal { color: var(--dorado-400); }
-#menu button:disabled { cursor: not-allowed; }
-.modal .param-help { color: var(--gris-400); }
-.modal .aviso { margin: 12px 0 0; }
-/* La pantalla final usa las mismas piezas que la de Bailar. */
-#final .results-grade, #final .results-summary .cell .val { font-family: Righteous, sans-serif; }
-#final .results-header { margin-bottom: 18px; }
+@media (prefers-reduced-motion: reduce) { .luchar * { transition: none; } }

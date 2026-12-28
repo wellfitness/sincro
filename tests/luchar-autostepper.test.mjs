@@ -147,6 +147,21 @@ describe('crear coreografías', () => {
     expect(m.entorno.location.href).toBe('luchar.html');
   });
 
+  it('cada paso aparece cuando toca, y se puede vaciar la lista', async () => {
+    const m = montar();
+    expect([m.ids.pasoGolpes.hidden, m.ids.listo.hidden]).toEqual([true, true]);
+    anadir(m, [archivo('Una.mp3')]);
+    await conTitulos(m);
+    expect([m.ids.pasoGolpes.hidden, m.ids.listo.hidden]).toEqual([false, true]);
+    m.ids.crear.emitir('click');
+    await terminado(m);
+    expect([m.ids.pasoGolpes.hidden, m.ids.listo.hidden, m.ids.progreso.hidden]).toEqual([true, false, true]);
+    anadir(m, [archivo('Otra.mp3')]);
+    m.ids.vaciar.emitir('click');
+    expect(m.cola()).toEqual([]);
+    expect([m.ids.pasoGolpes.hidden, m.ids.listo.hidden]).toEqual([true, true]);
+  });
+
   it('guarda la cantidad de golpes elegida, y con más intensidad hay más', async () => {
     const golpes = {};
     for (const densidad of ['suave', 'intenso']) {

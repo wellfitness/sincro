@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>Sincro — Luchar</title>
-<meta name="theme-color" content="#00bec8">
+<meta name="theme-color" content="#d6156f">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'">
@@ -15,103 +15,117 @@
 <link rel="stylesheet" href="stepmania-web/css/styles.css?v=99">
 <link rel="stylesheet" href="stepmania-web/css/luchar.css?v=99">
 </head>
-<body>
+<body class="luchar">
 
 <nav id="topbar">
   <div class="logo">⚡ Sincro</div>
   <div class="crumb">🥊 Luchar</div>
   <div class="spacer"></div>
-  <button class="icon-btn" id="homeBtn" style="margin-left:6px" title="Menú principal">⌂</button>
+  <div class="topbar-nav">
+    <a class="topbar-link" href="stepmania-play.html">🦶 Bailar</a>
+    <a class="topbar-link" href="gh-play.html">🎸 Tocar</a>
+    <a class="topbar-link" href="luchar.html" aria-current="true">🥊 Luchar</a>
+    <a class="topbar-link" href="tutorial.html#luchar">📖 Tutorial</a>
+  </div>
+  <button class="icon-btn" id="homeBtn" title="Menú principal" aria-label="Menú principal">⌂</button>
 </nav>
 
 <main id="menu">
-  <nav class="lu-nav" aria-label="Secciones de Luchar">
-    <a href="luchar.html" aria-current="page">🥊 Jugar</a>
-    <a href="luchar-autostepper.html">🎵 Crear la coreo</a>
-    <a href="luchar-canciones.html">📚 Mis canciones</a>
-  </nav>
-  <header>
-    <h1>Luchar</h1>
-    <p>Golpea con manos y pies los objetos que llegan al ritmo de la música. No hace falta alfombra ni guitarra, solo la cámara.</p>
+  <header class="cartel">
+    <div>
+      <h1>🥊 <span>Luchar</span></h1>
+      <p>Golpea con manos y pies los objetos que llegan al ritmo de la música. No hace falta alfombra ni guitarra, solo la cámara.</p>
+    </div>
+    <nav class="lu-nav" aria-label="Secciones de Luchar">
+      <a href="luchar.html" aria-current="page">🥊 Jugar</a>
+      <a href="luchar-autostepper.html">🎵 Crear la coreo</a>
+      <a href="luchar-canciones.html">📚 Mis canciones</a>
+    </nav>
   </header>
 
-  <!-- Si la página se abre por doble clic (file://), el worker del detector y las peticiones no funcionan: este aviso se queda visible. -->
+  <!-- Abierta por doble clic (file://), la página no puede leer sus archivos: este aviso se queda visible. -->
   <p id="avisoProtocolo" class="aviso">Esta página tiene que abrirse desde la web de Sincro o desde un servidor local. Por doble clic no funciona.</p>
 
-  <section aria-label="Elegir canción">
-    <div class="filtros">
-      <p><label for="filtroTitulo">Título</label><input type="search" id="filtroTitulo" placeholder="Título"></p>
-      <p><label for="filtroArtista">Artista</label><input type="search" id="filtroArtista" placeholder="Artista"></p>
-      <p><label for="orden">Orden</label><select id="orden"></select></p>
-      <p><label for="filtroNivel">Con coreografía en</label><select id="filtroNivel">
+  <div class="camara" id="camara" role="status" hidden><span aria-hidden="true">📷</span><p><b id="camaraTitulo"></b> <span id="camaraTexto"></span></p></div>
+
+  <div class="playlist-bar" id="barraPartida">
+    <div class="count"><span id="cuantasMarcadas" role="status"></span><small>O pulsa en una sola y dale a Jugar</small></div>
+    <button type="button" id="alAzar" class="action-btn secondary">🎲 Al azar</button>
+    <button type="button" id="quitarTodas" class="action-btn secondary">Limpiar</button>
+    <button type="button" id="crearPartida" class="action-btn">🎮 Crear partida</button>
+  </div>
+
+  <section class="card" aria-label="Elegir canción">
+    <div class="toolbar">
+      <input type="search" id="filtroTitulo" placeholder="🔍 Título..." aria-label="Buscar por título" autocomplete="off">
+      <input type="search" id="filtroArtista" placeholder="🎤 Artista..." aria-label="Buscar por artista" autocomplete="off">
+      <select id="orden" aria-label="Orden"></select>
+      <select id="filtroNivel" aria-label="Con coreografía en">
         <option value="">Cualquier nivel</option>
         <option value="suave">Suave</option>
         <option value="normal">Normal</option>
         <option value="intenso">Intenso</option>
-      </select></p>
+      </select>
     </div>
-    <div class="playlist-bar" id="barraPartida">
-      <span class="count" id="cuantasMarcadas" role="status"></span>
-      <button type="button" id="marcarVisibles" class="sec">Marcar visibles</button>
-      <button type="button" id="quitarTodas" class="sec">Quitar todas</button>
-      <button type="button" id="crearPartida">🎮 Crear partida</button>
-    </div>
-    <ul id="canciones" class="canciones" aria-label="Canciones de tu biblioteca"></ul>
-    <p class="nota" id="sinCanciones" hidden>Todavía no tienes canciones en la librería de Luchar. Crea una coreografía desde «Crear la coreo» o importa una copia de seguridad desde «Mis canciones».</p>
-    <p class="nota" id="sinResultados" hidden>No hay canciones que coincidan con los filtros.</p>
-    <div class="opciones">
-      <button type="button" id="alAzar" class="sec">🎲 Al azar</button>
-      <button type="button" id="ajustesBtn" class="sec">⚙ Ajustes</button>
+    <div class="songs-with-radar">
+      <div class="lista">
+        <div class="lista-cabecera"><input type="checkbox" id="marcarVisibles" aria-label="Marcar todas las visibles" title="Marcar todas las visibles"><span>Canción</span><span>BPM</span><span>Duración</span><span>Líder</span></div>
+        <ul id="canciones" class="canciones" aria-label="Canciones de tu biblioteca"></ul>
+        <div class="empty-state" id="sinCanciones" hidden>
+          <div class="empty-icon" aria-hidden="true">🥊</div>
+          <div class="empty-title">Todavía no tienes canciones de Luchar</div>
+          <div class="empty-desc">Elige una canción de tu ordenador y Sincro le pone los golpes.</div>
+          <a class="action-btn" href="luchar-autostepper.html">🎵 Crear la coreo</a>
+        </div>
+        <p class="empty-state" id="sinResultados" hidden>No hay canciones que coincidan con los filtros.</p>
+      </div>
+      <aside class="radar-panel" aria-label="Gráfico de la canción">
+        <div class="radar-title">Gráfico de la canción</div>
+        <div class="radar-svg-wrap radar-empty" id="radarWrap"><div class="radar-placeholder">Elige una canción para ver su gráfico.</div></div>
+        <div class="radar-foot"><span id="radarFootSong">—</span> · <span id="radarFootDiff">—</span></div>
+        <dl id="detalleCancion" class="detalle-cancion"></dl>
+        <button type="button" id="editarTempo" class="action-btn secondary" disabled>✏ Editar tempo y desfase</button>
+      </aside>
     </div>
   </section>
 
-  <section class="panel-cancion" aria-label="Preparar la partida">
+  <section class="card" aria-labelledby="configTitulo">
+    <div class="cabecera-tarjeta">
+      <h2 id="configTitulo">Configuración de la partida</h2>
+      <button type="button" id="ajustesBtn" class="action-btn secondary">⚙ Ajustes</button>
+    </div>
     <fieldset>
       <legend>Nivel</legend>
-      <div class="opciones">
-        <label><input type="radio" name="nivel" value="suave"> Suave</label>
-        <label><input type="radio" name="nivel" value="normal" checked> Normal</label>
-        <label><input type="radio" name="nivel" value="intenso"> Intenso</label>
+      <div class="elegir tres">
+          <label class="opcion"><input type="radio" name="nivel" value="suave" class="visually-hidden"><b>Suave</b><div class="fuerza" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></div><span>Para empezar o calentar.</span><span class="golpes" data-golpes="suave"></span></label>
+          <label class="opcion"><input type="radio" name="nivel" value="normal" class="visually-hidden" checked><b>Normal</b><div class="fuerza" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div><span>El ritmo de la canción, con pausas.</span><span class="golpes" data-golpes="normal"></span></label>
+          <label class="opcion"><input type="radio" name="nivel" value="intenso" class="visually-hidden"><b>Intenso</b><div class="fuerza" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></div><span>Golpes seguidos, sin respiro.</span><span class="golpes" data-golpes="intenso"></span></label>
       </div>
     </fieldset>
-    <div class="radar-panel">
-      <div class="radar-title">Radar de la coreografía</div>
-      <div class="radar-svg-wrap radar-empty" id="radarWrap"><div class="radar-placeholder">Elige una canción para ver su radar.</div></div>
-      <div class="radar-foot"><span id="radarFootSong">—</span> · <span id="radarFootDiff">—</span></div>
-    </div>
-    <dl id="detalleCancion" class="detalle-cancion"></dl>
-    <button type="button" id="editarTempo" class="action-btn secondary" disabled>✏ Editar tempo y desfase</button>
     <fieldset>
-      <legend>Movimiento</legend>
-      <div class="opciones">
-        <label><input type="checkbox" id="patadas" checked> Patadas</label>
-        <label><input type="checkbox" id="esquivar" checked> Esquivar</label>
-        <label><input type="checkbox" id="agacharse" checked> Agacharse</label>
-        <label><input type="checkbox" id="saltar" checked> Saltar</label>
-        <label><input type="checkbox" id="trampas" checked> Trampas</label>
-        <label><input type="checkbox" id="espejo"> Espejo</label>
+      <legend>Movimientos <small>Quita los que no quieras hacer</small></legend>
+      <div class="elegir siete">
+          <div class="opcion pieza fija"><canvas width="96" height="96" data-pieza="golpe" aria-hidden="true"></canvas><b>Guantes</b><span>Golpéalos con la mano al llegar a su diana.</span></div>
+          <label class="opcion pieza"><input type="checkbox" id="patadas" class="visually-hidden" checked><canvas width="96" height="96" data-pieza="patada" aria-hidden="true"></canvas><b>Patadas</b><span>Patada o rodillada con esa pierna.</span></label>
+          <label class="opcion pieza"><input type="checkbox" id="esquivar" class="visually-hidden" checked><canvas width="96" height="96" data-pieza="barril" aria-hidden="true"></canvas><b>Esquivar</b><span>Aparta el cuerpo. Si son dos, ponte de perfil.</span></label>
+          <label class="opcion pieza"><input type="checkbox" id="agacharse" class="visually-hidden" checked><canvas width="96" height="96" data-pieza="agachate" aria-hidden="true"></canvas><b>Agacharse</b><span>El rayo baja desde arriba.</span></label>
+          <label class="opcion pieza"><input type="checkbox" id="saltar" class="visually-hidden" checked><canvas width="96" height="96" data-pieza="salta" aria-hidden="true"></canvas><b>Saltar</b><span>El rayo viene por el suelo.</span></label>
+          <label class="opcion pieza"><input type="checkbox" id="trampas" class="visually-hidden" checked><canvas width="96" height="96" data-pieza="mina" aria-hidden="true"></canvas><b>Trampas</b><span>No las toques.</span></label>
+          <label class="opcion pieza"><input type="checkbox" id="espejo" class="visually-hidden"><div class="emoji" aria-hidden="true">🪞</div><b>Espejo</b><span>Intercambia las manos y las dianas.</span></label>
       </div>
-      <p class="nota">Tienes que caber de cuerpo entero delante de la cámara, con los brazos arriba. El espejo intercambia las dos manos y las dianas.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Escenario</legend>
+      <div class="elegir siete" id="escenarios"></div>
     </fieldset>
   </section>
 
-  <section class="encontrar">
-    <h2>Lo que te vas a encontrar</h2>
-    <ul class="leyenda">
-      <li><canvas width="96" height="96" data-pieza="golpe" aria-hidden="true"></canvas><div><b>Guantes</b><span>Golpéalos con la mano cuando lleguen a su diana.</span></div></li>
-      <li><canvas width="96" height="96" data-pieza="patada" aria-hidden="true"></canvas><div><b>Botas</b><span>Pega una patada o una rodillada con esa pierna.</span></div></li>
-      <li><canvas width="96" height="96" data-pieza="agachate" aria-hidden="true"></canvas><div><b>Rayo alto</b><span>Baja desde arriba. Agáchate.</span></div></li>
-      <li><canvas width="96" height="96" data-pieza="barril" aria-hidden="true"></canvas><div><b>Barriles</b><span>Aparta el cuerpo. Si son dos, ponte de perfil.</span></div></li>
-      <li><canvas width="96" height="96" data-pieza="salta" aria-hidden="true"></canvas><div><b>Rayo bajo</b><span>Viene por el suelo. Salta.</span></div></li>
-      <li><canvas width="96" height="96" data-pieza="mina" aria-hidden="true"></canvas><div><b>Trampas</b><span>No las toques.</span></div></li>
-    </ul>
-  </section>
   <p class="nota">La imagen de la cámara se analiza en tu ordenador. No se graba ni se envía. Espacio o Escape para pausar y F para pantalla completa. También puedes pausar cruzando los brazos delante del pecho.</p>
 
   <div class="franja">
     <p class="franja-datos"><b id="franjaCancion">Elige una canción</b><span id="franjaNivel"></span></p>
     <div class="franja-estado"><p class="aviso" role="status"></p><progress id="descarga" max="1" value="0" aria-label="Descarga del detector" hidden></progress></div>
-    <button id="jugar">Jugar</button>
+    <button type="button" id="jugar">Jugar</button>
   </div>
 </main>
 
@@ -143,11 +157,6 @@
       <div class="param-header"><label class="param-label" for="sonidoGolpes">Sonido de los golpes</label><span class="param-value" id="sonidoGolpesVal">40 %</span></div>
       <input type="range" id="sonidoGolpes" min="0" max="100" step="5" value="40">
       <p class="param-help">Suena cada vez que aciertas, por encima de la música.</p>
-    </div>
-    <div class="param">
-      <div class="param-header"><label class="param-label" for="escenario">Escenario</label></div>
-      <select id="escenario"></select>
-      <p class="param-help">Con «Sorpresa» salen los seis antes de repetir.</p>
     </div>
     <div class="param">
       <div class="param-header"><label class="param-label" for="calidad">Calidad de la cámara</label></div>

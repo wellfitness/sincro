@@ -12,6 +12,7 @@ const require = createRequire(import.meta.url);
 const { makeZip, readZip } = require('../stepmania-web/js/zip.js');
 const LucharMusica = require('../stepmania-web/js/luchar-musica.js');
 const LucharBackup = require('../stepmania-web/js/luchar-backup.js');
+const LucharSelector = require('../stepmania-web/js/luchar-selector.js');
 const { normalizarCancion, normalizarPartida, nivelesConCoreografia } = require('../stepmania-web/js/luchar-db.js');
 const PUNTUACIONES = readFileSync('stepmania-web/js/scores.js', 'utf8');
 const NUCLEO = readFileSync('stepmania-web/js/core.js', 'utf8');
@@ -78,7 +79,7 @@ function montar({ sembrar, confirmar = () => true } = {}) {
   // En el HTML los dos avisos de biblioteca vacía o sin resultados nacen ocultos.
   documento.getElementById('sinCanciones').hidden = true;
   documento.getElementById('sinResultados').hidden = true;
-  const db = baseDeDatos();
+  const db = baseDeDatos(), ajustes = {};
   if (sembrar) sembrar(db);
   const entorno = {
     console: { log() {}, warn() {}, error: (...a) => errores.push(a.map((x) => (x && x.stack) || String(x)).join(' ')) },
@@ -90,14 +91,15 @@ function montar({ sembrar, confirmar = () => true } = {}) {
     document: documento,
     location: { protocol: 'http:', hostname: 'localhost', href: '' },
     makeZip: (archivos) => { archivados.push(...archivos); return makeZip(archivos); },
-    readZip, LucharMusica, LucharDB: db, LucharBackup,
+    readZip, LucharMusica, LucharDB: db, LucharBackup, LucharSelector,
+    LucharAjustes: { guardarAjuste: (nombre, valor) => { ajustes[nombre] = valor; } },
   };
   entorno.window = entorno;
   vm.createContext(entorno);
   vm.runInContext(PUNTUACIONES, entorno);
   vm.runInContext(NUCLEO, entorno);
   vm.runInContext(PAGINA, entorno);
-  return { entorno, ids, db, archivados, errores, filas: () => (ids.canciones ? ids.canciones.hijos : []) };
+  return { entorno, ids, db, ajustes, archivados, errores, filas: () => (ids.canciones ? ids.canciones.hijos : []) };
 }
 
 async function esperar(condicion, ms = 15000, m) {
@@ -109,10 +111,12 @@ async function esperar(condicion, ms = 15000, m) {
   throw new Error('Se agotó la espera' + (m && m.errores.length ? ': ' + m.errores.join(' | ') : ''));
 }
 const conUna = async (m) => { await esperar(() => m.filas().length === 1, 15000, m); if (m.errores.length) throw new Error('La página ha fallado: ' + m.errores.join(' | ')); };
-// Cada fila lleva la casilla, el título, el botón de borrar y el detalle.
-const casillaDe = (fila) => fila.hijos[0], botonBorrar = (fila) => fila.hijos[2];
-const tituloDe = (fila) => fila.hijos[1].hijos[0].textContent;
-const detalleDe = (fila) => fila.hijos[3].textContent;
+// Cada fila lleva la casilla, el título, el detalle, quién lidera y sus botones.
+const parte = (fila, clase) => fila.hijos.find((h) => h.className.split(' ').includes(clase));
+const casillaDe = (fila) => fila.hijos[0], botonBorrar = (fila) => parte(fila, 'borrar');
+const tituloDe = (fila) => parte(fila, 'nombre').hijos[0].textContent;
+const detalleDe = (fila) => parte(fila, 'detalle').textContent;
+const liderDe = (fila) => { const l = parte(fila, 'lider'); return l.textContent || l.hijos.slice(1).map((h) => h.textContent).join(' '); };
 const archivoZip = (zip) => ({ arrayBuffer: async () => zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength) });
 
 describe('Mis canciones de Luchar', () => {
@@ -138,6 +142,34 @@ describe('Mis canciones de Luchar', () => {
     expect(m.filas().length).toBe(0);
     expect(m.ids.sinResultados.hidden).toBe(false);
     expect(m.ids.sinCanciones.hidden).toBe(true);
+  });
+
+  it('busca también por artista, y exige las dos cosas', async () => {
+    const m = montar({ sembrar: (db) => { db.sembrar(cancion('Alba', 'Ana Ruiz')); db.sembrar(cancion('Alba', 'Óscar')); db.sembrar(cancion('Brisa', 'Óscar')); } });
+    await esperar(() => m.filas().length === 3);
+    m.ids.filtroArtista.value = 'oscar';
+    m.ids.filtroArtista.emitir('input');
+    expect(m.filas().map(tituloDe)).toEqual(['Alba', 'Brisa']);
+    m.ids.filtro.value = 'alba';
+    m.ids.filtro.emitir('input');
+    expect(m.filas().length).toBe(1);
+  });
+
+  it('dice quién lidera cada canción, resume la biblioteca y lleva a jugar', async () => {
+    const m = montar({ sembrar: (db) => {
+      const id = db.sembrar(cancion('Alba', 'Ana'));
+      db.sembrarPartida(partida({ score: 500, playerName: 'Ana' }), id);
+      db.sembrarPartida(partida({ score: 900, playerName: 'Leo', grade: 'S', chartKey: 'luchar-suave' }), id);
+      db.sembrar(cancion('Brisa', 'Ana'));
+    } });
+    await esperar(() => m.filas().length === 2);
+    expect(m.filas().map(liderDe)).toEqual(['Leo S', 'Sin jugar']);
+    expect(m.ids.cifraCanciones.textContent).toBe(2);
+    expect(m.ids.cifraTiempo.textContent).toBe('5 min');
+    expect(m.ids.cifraPartidas.textContent).toBe(2);
+    parte(m.filas()[1], 'jugar').emitir('click');
+    expect(m.ajustes.cancionId).toBe(2);
+    expect(m.entorno.location.href).toBe('luchar.html');
   });
 
   it('borrar pide confirmación y borra la canción con sus partidas', async () => {

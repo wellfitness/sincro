@@ -8,11 +8,13 @@
 // ============================================================================
 const { nivelesConCoreografia } = window.LucharDB;
 const { empaquetarCopia, leerCopia } = window.LucharBackup;
+const { filtrarCanciones, lideres } = window.LucharSelector;
+const { guardarAjuste } = window.LucharAjustes;
 const NOMBRE_NIVEL = { suave: 'Suave', normal: 'Normal', intenso: 'Intenso' };
 
 const $ = (id) => document.getElementById(id);
 const marcadas = new Set();
-let canciones = [], visibles = [], partidasPorCancion = new Map(), importando = false;
+let canciones = [], visibles = [], partidasPorCancion = new Map(), lider = new Map(), importando = false;
 
 const avisar = (t) => { $('estado').textContent = t; };
 const plural = (n, singular, plural) => `${n} ${n === 1 ? singular : plural}`;
@@ -29,6 +31,7 @@ function fila(c) {
   marca.setAttribute('aria-label', `Seleccionar ${c.title || 'esta canción'}`);
   marca.addEventListener('change', () => { if (marca.checked) marcadas.add(c.id); else marcadas.delete(c.id); pintarSeleccion(); });
   const titulo = document.createElement('span');
+  titulo.className = 'nombre';
   const nombre = document.createElement('span');
   nombre.textContent = c.title || 'Sin título';
   const insignia = document.createElement('span');
@@ -37,8 +40,9 @@ function fila(c) {
   titulo.append(nombre, insignia);
   const borrar = document.createElement('button');
   borrar.type = 'button';
-  borrar.className = 'sec';
-  borrar.textContent = 'Borrar';
+  borrar.className = 'action-btn secondary borrar';
+  borrar.textContent = '🗑';
+  borrar.title = 'Borrar';
   borrar.setAttribute('aria-label', `Borrar ${c.title || 'esta canción'}`);
   borrar.addEventListener('click', () => borrarCancion(c, borrar));
   const detalle = document.createElement('span');
@@ -47,7 +51,22 @@ function fila(c) {
   const dur = c.duration ? formatTime(c.duration) : 'sin duración';
   const n = partidasPorCancion.get(c.id) || 0;
   detalle.textContent = `${displayArtist(c.artist)} · ${bpm} · ${dur} · ${niveles(c)} · ${plural(n, 'partida', 'partidas')}`;
-  li.append(marca, titulo, borrar, detalle);
+  const mejor = document.createElement('span'), p = lider.get(c.id);
+  mejor.className = p ? 'lider' : 'lider vacio';
+  if (p) {
+    const quien = document.createElement('b'), letra = document.createElement('span');
+    quien.textContent = p.playerName || 'Anónimo';
+    letra.className = `grade-pill grade-${p.grade}`; letra.textContent = p.grade || '—';
+    mejor.append('👑 ', quien, letra);
+    mejor.title = `Mejor marca, ${p.score.toLocaleString('es-ES')} puntos en ${NOMBRE_NIVEL[String(p.chartKey).replace(/^luchar-/, '')] || 'Luchar'}`;
+  } else mejor.textContent = 'Sin jugar';
+  const jugar = document.createElement('button');
+  jugar.type = 'button';
+  jugar.className = 'action-btn jugar';
+  jugar.textContent = '🥊 Jugar';
+  jugar.setAttribute('aria-label', `Jugar ${c.title || 'esta canción'}`);
+  jugar.addEventListener('click', () => { guardarAjuste('cancionId', c.id); window.location.href = 'luchar.html'; });
+  li.append(marca, titulo, detalle, mejor, jugar, borrar);
   return li;
 }
 
@@ -59,14 +78,25 @@ function pintarSeleccion() {
 }
 
 function pintar() {
-  const filtro = normalizeSearchText($('filtro').value);
-  visibles = canciones.filter((c) => normalizeSearchText(`${c.title} ${displayArtist(c.artist)}`).includes(filtro));
+  visibles = filtrarCanciones(canciones, { titulo: $('filtro').value, artista: $('filtroArtista').value });
   $('canciones').replaceChildren(...visibles.map(fila));
   $('sinCanciones').hidden = canciones.length > 0;
   $('total').textContent = canciones.length ? `(${canciones.length})` : '';
-  $('herramientas').hidden = !canciones.length;
+  $('herramientas').hidden = $('marcarVisibles').hidden = $('limpiar').hidden = $('borrarMarcadas').hidden = $('cifras').hidden = !canciones.length;
+  $('exportar').disabled = !canciones.length;
+  pintarCifras();
   $('sinResultados').hidden = !canciones.length || visibles.length > 0;
   pintarSeleccion();
+}
+
+// Lo que hay en la biblioteca, de un vistazo.
+function pintarCifras() {
+  const suma = (valor) => canciones.reduce((n, c) => n + (valor(c) || 0), 0);
+  const minutos = Math.round(suma((c) => +c.duration) / 60), megas = suma((c) => c.audioBlob && c.audioBlob.size) / 1048576;
+  $('cifraCanciones').textContent = canciones.length;
+  $('cifraTiempo').textContent = minutos < 60 ? `${minutos} min` : `${Math.floor(minutos / 60)} h ${minutos % 60} min`;
+  $('cifraPartidas').textContent = suma((c) => partidasPorCancion.get(c.id));
+  $('cifraEspacio').textContent = `${megas.toLocaleString('es-ES', { maximumFractionDigits: 1 })} MB`;
 }
 
 async function cargar() {
@@ -75,6 +105,7 @@ async function cargar() {
   for (const id of marcadas) if (!canciones.some((c) => c.id === id)) marcadas.delete(id);
   partidasPorCancion = new Map();
   for (const p of partidas) partidasPorCancion.set(p.songId, (partidasPorCancion.get(p.songId) || 0) + 1);
+  lider = lideres(partidas);
   pintar();
 }
 
@@ -132,7 +163,7 @@ async function exportar() {
     console.error(e);
     avisar('No se ha podido exportar la copia. Vuelve a intentarlo.');
   } finally {
-    boton.disabled = false;
+    boton.disabled = !canciones.length;
   }
 }
 
@@ -177,7 +208,11 @@ $('limpiar').addEventListener('click', () => { marcadas.clear(); pintar(); });
 $('marcarVisibles').addEventListener('click', () => { visibles.forEach((c) => marcadas.add(c.id)); pintar(); });
 $('exportar').addEventListener('click', exportar);
 $('importar').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importar(f); });
-$('filtro').addEventListener('input', pintar);
+for (const id of ['filtro', 'filtroArtista']) $(id).addEventListener('input', pintar);
+const zona = $('zonaCopia');
+zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.add('encima'); });
+zona.addEventListener('dragleave', () => zona.classList.remove('encima'));
+zona.addEventListener('drop', (e) => { e.preventDefault(); zona.classList.remove('encima'); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) importar(f); });
 // La barra superior no puede usar atributos onclick: la CSP de la página no los permite.
 document.querySelector('#topbar .logo').addEventListener('click', () => { window.location.href = 'play.html'; });
 $('homeBtn').addEventListener('click', () => { window.location.href = 'play.html'; });

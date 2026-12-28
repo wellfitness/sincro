@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>Sincro — Mis canciones de Luchar</title>
-<meta name="theme-color" content="#00bec8">
+<meta name="theme-color" content="#d6156f">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'">
@@ -15,62 +15,86 @@
 <link rel="stylesheet" href="stepmania-web/css/styles.css?v=99">
 <link rel="stylesheet" href="stepmania-web/css/luchar.css?v=99">
 </head>
-<body>
+<body class="luchar">
 
 <nav id="topbar">
   <div class="logo">⚡ Sincro</div>
-  <div class="crumb">🥊 Mis canciones</div>
+  <div class="crumb">🥊 Luchar · Mis canciones</div>
   <div class="spacer"></div>
-  <button class="icon-btn" id="homeBtn" style="margin-left:6px" title="Menú principal">⌂</button>
+  <div class="topbar-nav">
+    <a class="topbar-link" href="stepmania-play.html">🦶 Bailar</a>
+    <a class="topbar-link" href="gh-play.html">🎸 Tocar</a>
+    <a class="topbar-link" href="luchar.html" aria-current="true">🥊 Luchar</a>
+    <a class="topbar-link" href="tutorial.html#luchar">📖 Tutorial</a>
+  </div>
+  <button class="icon-btn" id="homeBtn" title="Menú principal" aria-label="Menú principal">⌂</button>
 </nav>
 
-<main id="menu" class="una-columna">
-  <nav class="lu-nav" aria-label="Secciones de Luchar">
-    <a href="luchar.html">🥊 Jugar</a>
-    <a href="luchar-autostepper.html">🎵 Crear la coreo</a>
-    <a href="luchar-canciones.html" aria-current="page">📚 Mis canciones</a>
-  </nav>
-  <header>
-    <h1>Mis canciones</h1>
-    <p>Las canciones de Luchar, con su audio y sus coreografías. Se guardan en este navegador y no se mezclan con las de Bailar ni las de Tocar.</p>
+<main id="menu">
+  <header class="cartel mercado">
+    <div>
+      <h1>📚 <span>Mis canciones</span></h1>
+      <p>Tus canciones de Luchar, guardadas en este navegador con su audio y sus coreografías. No se mezclan con las de Bailar ni las de Tocar.</p>
+    </div>
+    <nav class="lu-nav" aria-label="Secciones de Luchar">
+      <a href="luchar.html">🥊 Jugar</a>
+      <a href="luchar-autostepper.html">🎵 Crear la coreo</a>
+      <a href="luchar-canciones.html" aria-current="page">📚 Mis canciones</a>
+    </nav>
   </header>
 
-  <!-- Si la página se abre por doble clic (file://), las peticiones no funcionan: este aviso se queda visible. -->
+  <!-- Abierta por doble clic (file://), la página no puede leer sus archivos: este aviso se queda visible. -->
   <p id="avisoProtocolo" class="aviso">Esta página tiene que abrirse desde la web de Sincro o desde un servidor local. Por doble clic no funciona.</p>
 
-  <p class="aviso" id="estado" role="status"></p>
+  <dl class="cifras" id="cifras" hidden>
+    <div><dt>canciones</dt><dd id="cifraCanciones"></dd></div>
+    <div><dt>de música</dt><dd id="cifraTiempo"></dd></div>
+    <div><dt>partidas jugadas</dt><dd id="cifraPartidas"></dd></div>
+    <div><dt>ocupan tus audios</dt><dd id="cifraEspacio"></dd></div>
+  </dl>
 
-  <section class="card" aria-label="Tu biblioteca">
-    <div class="cabecera-lista">
-      <h2>Canciones en la biblioteca <span id="total"></span></h2>
-      <span id="cuantas" class="nota" role="status"></span>
+  <p class="aviso estado-pagina" id="estado" role="status"></p>
+
+  <section class="card" aria-labelledby="listaTitulo">
+    <div class="cabecera-tarjeta">
+      <h2 id="listaTitulo">Canciones en la biblioteca <span id="total"></span></h2>
+      <div class="botones">
+        <span id="cuantas" class="nota" role="status"></span>
+        <button type="button" id="marcarVisibles" class="action-btn secondary">Marcar visibles</button>
+        <button type="button" id="limpiar" class="action-btn secondary">Limpiar</button>
+        <button type="button" id="borrarMarcadas" class="action-btn danger">🗑 Borrar seleccionadas</button>
+      </div>
     </div>
-    <div class="herramientas" id="herramientas" hidden>
-      <input type="search" id="filtro" placeholder="🔍 Título o artista…" aria-label="Buscar por título o artista" autocomplete="off">
-      <button type="button" id="marcarVisibles" class="sec">Marcar visibles</button>
-      <button type="button" id="limpiar" class="sec">Limpiar</button>
-      <button type="button" id="borrarMarcadas" class="peligro">🗑 Borrar seleccionadas</button>
+    <div class="toolbar" id="herramientas" hidden>
+      <input type="search" id="filtro" placeholder="🔍 Título..." aria-label="Buscar por título" autocomplete="off">
+      <input type="search" id="filtroArtista" placeholder="🎤 Artista..." aria-label="Buscar por artista" autocomplete="off">
     </div>
     <ul id="canciones" class="cola con-casilla" aria-label="Canciones de tu biblioteca de Luchar"></ul>
     <div class="empty-state" id="sinCanciones" hidden>
       <div class="empty-icon" aria-hidden="true">🥊</div>
       <div class="empty-title">Todavía no tienes canciones de Luchar</div>
       <div class="empty-desc">Elige una canción de tu ordenador y Sincro le pone los golpes.</div>
-      <a class="enlace-boton" href="luchar-autostepper.html">🎵 Crear la coreo</a>
+      <a class="action-btn" href="luchar-autostepper.html">🎵 Crear la coreo</a>
     </div>
-    <p class="nota" id="sinResultados" hidden>No hay canciones que coincidan con la búsqueda.</p>
+    <p class="empty-state" id="sinResultados" hidden>No hay canciones que coincidan con la búsqueda.</p>
   </section>
 
-  <section class="card" aria-label="Copia de seguridad">
-    <h2>Copia de seguridad</h2>
+  <section class="card" aria-labelledby="copiaTitulo">
+    <h2 id="copiaTitulo">💾 Copia de seguridad</h2>
     <p>Guarda tus canciones y tus puntuaciones en un archivo ZIP para llevarlas a otro ordenador, o recupera una copia anterior.</p>
-    <button id="exportar">Exportar copia</button>
-    <label class="zona" for="importar">
-      <span class="zona-titulo">Importar copia</span>
-      <span class="nota">Elige el archivo ZIP de una copia de Luchar.</span>
-      <input type="file" id="importar" class="visually-hidden" accept=".zip,application/zip">
-    </label>
-    <p class="nota">Importar una copia no borra lo que ya tienes: las canciones se añaden.</p>
+    <div class="dos-cuadros">
+      <label class="zona" id="zonaCopia" for="importar">
+        <span class="icono" aria-hidden="true">📦</span>
+        <span class="zona-titulo">Importar copia</span>
+        <span class="nota">Suelta aquí el ZIP o pulsa para elegirlo. No borra lo que ya tienes, las canciones se añaden.</span>
+        <input type="file" id="importar" class="visually-hidden" accept=".zip,application/zip">
+      </label>
+      <div class="guardar-copia">
+        <span class="icono" aria-hidden="true">💾</span>
+        <span class="nota">Un ZIP con todas tus canciones y puntuaciones de Luchar.</span>
+        <button type="button" id="exportar" class="action-btn">Exportar copia</button>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -80,6 +104,9 @@
 <script src="stepmania-web/js/luchar-musica.js?v=99"></script>
 <script src="stepmania-web/js/luchar-db.js?v=99"></script>
 <script src="stepmania-web/js/luchar-backup.js?v=99"></script>
+<script src="stepmania-web/js/luchar-escenarios.js?v=99"></script>
+<script src="stepmania-web/js/luchar-ajustes.js?v=99"></script>
+<script src="stepmania-web/js/luchar-selector.js?v=99"></script>
 <script src="stepmania-web/js/luchar-biblioteca.js?v=99"></script>
 </body>
 </html>
