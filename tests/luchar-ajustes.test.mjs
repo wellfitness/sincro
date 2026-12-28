@@ -16,7 +16,7 @@ describe('ajustes de Luchar', () => {
     expect(leerAjustes()).toEqual({ retraso: 0.09, delegado: '', nombre: '', nivel: 'normal',
       opciones: { patadas: true, esquivar: true, agacharse: true, saltar: true, trampas: true }, cancionId: null,
       desfase: 0, juez: 'j5', anticipacion: 1.8, espejo: false, orden: 'titulo-asc', filtroNivel: '',
-      escenario: 'sorpresa', barajaEscenarios: { quedan: [], ultimo: '' } });
+      escenario: 'sorpresa', barajaEscenarios: { quedan: [], ultimo: '' }, sonidoGolpes: 40 });
   });
   it('acepta los ajustes nuevos dentro de su rango', () => {
     store[CLAVE] = JSON.stringify({ desfase: -120, juez: 'j7', anticipacion: 2.5, espejo: true, orden: 'bpm-desc', filtroNivel: 'intenso' });
@@ -37,6 +37,13 @@ describe('ajustes de Luchar', () => {
     expect(a.espejo).toBe(false);
     expect(a.orden).toBe('titulo-asc');
     expect(a.filtroNivel).toBe('');
+  });
+  it('guarda el volumen de los golpes entre 0 y 100', () => {
+    for (const v of [0, 65, 100]) { guardarAjuste('sonidoGolpes', v); expect(leerAjustes().sonidoGolpes).toBe(v); }
+    for (const malo of [-1, 101, 'alto', {}]) {
+      store[CLAVE] = JSON.stringify({ sonidoGolpes: malo });
+      expect(leerAjustes().sonidoGolpes).toBe(40);
+    }
   });
   it('recuerda el escenario elegido y los que quedan por salir', () => {
     for (const id of [escenarios.SORPRESA, ...escenarios.ESCENARIOS.map((e) => e.id)]) {

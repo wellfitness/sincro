@@ -8,7 +8,8 @@ const W = 1280, H = 720;
 const { escenario } = window.LucharEscenarios;
 const RAIZ = new URL(document.currentScript.src, location.href), VERSION = RAIZ.searchParams.get('v') || '';
 const rutaImagen = (nombre) => new URL(`../img/${nombre}.webp?v=${VERSION}`, RAIZ).href;
-const COLOR = { lado: '#33cbd3', alto: '#eec239', barra: '#fb7185', claro: '#f9fafb', oscuro: '#111827' };
+// `lado` es la izquierda, `rosa` la derecha, `alto` lo que sale bien y `peligro` lo que hay que evitar.
+const COLOR = { lado: '#33cbd3', rosa: '#ff6fb5', alto: '#eec239', peligro: '#ff5e3a', claro: '#f9fafb', oscuro: '#111827' };
 const CALMA = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const lamina = (w, h) => { const l = document.createElement('canvas'); l.width = w; l.height = h; return l; };
@@ -30,68 +31,88 @@ const halo = (color) => pieza('halo' + color, 256, (x) => {
   d.addColorStop(0, conAlfa(color, 0.85)); d.addColorStop(0.3, conAlfa(color, 0.35)); d.addColorStop(1, conAlfa(color, 0));
   x.fillStyle = d; x.fillRect(-128, -128, 256, 256);
 });
-function trazoFlecha(x, r) {
-  x.beginPath(); x.moveTo(0, -r * 0.56); x.lineTo(r * 0.52, r * 0.02); x.lineTo(r * 0.2, r * 0.02); x.lineTo(r * 0.2, r * 0.5);
-  x.lineTo(-r * 0.2, r * 0.5); x.lineTo(-r * 0.2, r * 0.02); x.lineTo(-r * 0.52, r * 0.02); x.closePath();
+// Pinta una pieza con `lado` medidas de ancho, sin suavizar, para que se vea el píxel.
+function ponerPixel(g, l, x, y, lado, giro = 0) {
+  g.imageSmoothingEnabled = false;
+  if (giro) { g.save(); g.translate(x, y); g.rotate(giro); g.drawImage(l, -lado / 2, -lado / 2, lado, lado); g.restore(); }
+  else g.drawImage(l, x - lado / 2, y - lado / 2, lado, lado);
+  g.imageSmoothingEnabled = true;
 }
-const GIRO = [-Math.PI / 2, 0, 0, Math.PI / 2];
-const colorCarril = (c) => (c >= 4 ? COLOR.claro : c === 0 || c === 3 ? COLOR.lado : COLOR.alto);
-function forma(x, r, carril) { x.beginPath(); if (carril >= 4) x.roundRect(-r * 0.82, -r * 0.82, r * 1.64, r * 1.64, r * 0.3); else x.arc(0, 0, r, 0, 7); }
-function simbolo(x, r, carril, color) {
-  x.save(); x.fillStyle = color;
-  if (carril >= 4) { x.font = r * 1.05 + 'px Righteous, sans-serif'; x.textAlign = 'center'; x.fillText(carril === 4 ? 'I' : 'D', 0, r * 0.38); }
-  else { x.rotate(GIRO[carril]); trazoFlecha(x, r); x.lineJoin = 'round'; x.lineWidth = r * 0.1; x.strokeStyle = color; x.stroke(); x.fill(); }
-  x.restore();
+// Flecha de los avisos. `giro` 0 apunta hacia arriba.
+function flecha(g, x, y, r, giro, color) {
+  g.save(); g.translate(x, y); g.rotate(giro); g.fillStyle = color;
+  g.beginPath(); g.moveTo(0, -r); g.lineTo(r, 0); g.lineTo(r * 0.4, 0); g.lineTo(r * 0.4, r); g.lineTo(-r * 0.4, r); g.lineTo(-r * 0.4, 0); g.lineTo(-r, 0);
+  g.closePath(); g.fill(); g.restore();
 }
-// Objeto de golpeo: un guante (carriles 0-3) o una bota (carriles 4 y 5) con el color del carril.
-const golpe = (carril) => pieza('golpe' + carril, 220, (x) => {
-  const color = colorCarril(carril), r = 52;
-  x.globalAlpha = 0.75; x.drawImage(halo(color), -110, -110, 220, 220); x.globalAlpha = 1;
-  x.beginPath(); x.arc(0, 0, r + 5, 0, 7); x.fillStyle = COLOR.oscuro; x.fill();
-  x.beginPath(); x.arc(0, 0, r, 0, 7); x.fillStyle = color; x.fill();
-  const luz = x.createLinearGradient(0, -r, 0, r); luz.addColorStop(0, '#ffffff99'); luz.addColorStop(0.45, '#ffffff00'); luz.addColorStop(1, '#00000059');
-  x.fillStyle = luz; x.fill();
-  x.fillStyle = conAlfa(COLOR.oscuro, 0.88);
-  if (carril >= 4) {
-    // Bota: caña y puntera.
-    x.beginPath(); x.roundRect(-16, -30, 26, 44, 8); x.fill();
-    x.beginPath(); x.roundRect(-16, 6, 44, 20, 9); x.fill();
-  } else {
-    // Puño: cuatro nudillos y el pulgar.
-    x.beginPath(); x.roundRect(-28, -20, 56, 40, 12); x.fill();
-    x.lineWidth = 4; x.strokeStyle = conAlfa(color, 0.7); x.lineCap = 'round';
-    for (const k of [-14, 0, 14]) { x.beginPath(); x.moveTo(k, -20); x.lineTo(k, -6); x.stroke(); }
-    x.beginPath(); x.roundRect(-36, -6, 14, 22, 7); x.fill();
-  }
+// El color dice de qué lado es la diana. Vale cualquier mano.
+const colorCarril = (c) => (c === 0 || c === 1 || c === 4 ? COLOR.lado : COLOR.rosa);
+
+// Celda de la hoja de piezas con un borde de un píxel, para que se distinga en
+// cualquier escenario.
+const GRANDE = 104;
+const recortada = (columna, borde) => pieza(`recortada${columna}`, GRANDE, (x) => {
+  const c = celda(columna, 0), b = tenir(c, borde);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) x.drawImage(b, i - CELDA / 2, j - CELDA / 2);
+  x.drawImage(c, -CELDA / 2, -CELDA / 2);
 });
-const diana = (carril, r) => pieza('diana' + carril + '|' + r, Math.ceil(r * 3.4), (x) => {
+// La forma de una pieza rellena de un solo color.
+function tenir(original, color) {
+  const l = lamina(original.width, original.height), x = l.getContext('2d');
+  x.drawImage(original, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, l.width, l.height);
+  return l;
+}
+// Guante (carriles 0 a 3) o bota (4 y 5) del color de su lado. Si la hoja de
+// piezas no se ha podido descargar, un círculo con el mismo color.
+const golpe = (carril) => (piezas ? recortada([0, 0, 1, 1, 2, 3][carril], COLOR.oscuro) : pieza('reserva' + carril, GRANDE, (x) => {
+  x.beginPath(); x.arc(0, 0, 44, 0, 7); x.fillStyle = colorCarril(carril); x.fill(); x.lineWidth = 6; x.strokeStyle = COLOR.oscuro; x.stroke();
+}));
+// El mismo, sin color, para los que se escapan.
+const golpeGris = (carril) => pieza(`gris${carril}|${!!piezas}`, GRANDE, (x) => {
+  const l = golpe(carril), m = -GRANDE / 2;
+  x.drawImage(l, m, m); x.globalCompositeOperation = 'saturation'; x.fillStyle = '#808080'; x.fillRect(m, m, GRANDE, GRANDE);
+  x.globalCompositeOperation = 'destination-in'; x.drawImage(l, m, m);
+});
+// Destello de los aciertos.
+const impacto = () => (piezas ? celda(4, 0) : pieza('impacto', CELDA, (x) => {
+  x.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, r = i % 2 ? 22 : 46; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  x.closePath(); x.fillStyle = '#ffffff'; x.fill(); x.lineWidth = 5; x.strokeStyle = COLOR.alto; x.stroke();
+}));
+// Diana redonda, a tamaño de píxel de recreativa, con el guante o la
+// bota que le toca, apagado.
+const diana = (carril, r) => pieza(`diana${carril}|${r}|${!!piezas}`, 2 * Math.ceil((r + 12) / MEDIDA), (x) => {
   const color = colorCarril(carril);
-  forma(x, r, carril); x.fillStyle = conAlfa(COLOR.oscuro, 0.62); x.fill();
-  x.shadowColor = color; x.shadowBlur = 18; x.lineWidth = 6; x.strokeStyle = color; x.stroke(); x.stroke(); x.shadowBlur = 0;
-  forma(x, r * 0.82, carril); x.lineWidth = 2; x.strokeStyle = conAlfa(color, 0.45); x.stroke();
-  x.globalAlpha = 0.5; simbolo(x, r * 0.62, carril, color);
+  x.scale(1 / MEDIDA, 1 / MEDIDA);
+  x.beginPath(); x.arc(0, 0, r, 0, 7); x.fillStyle = conAlfa(COLOR.oscuro, 0.47); x.fill();
+  x.globalAlpha = 0.3; x.drawImage(golpe(carril), -r * 0.62, -r * 0.62, r * 1.24, r * 1.24); x.globalAlpha = 1;
+  x.lineWidth = 13; x.strokeStyle = COLOR.oscuro; x.stroke();
+  x.lineWidth = 6; x.strokeStyle = color; x.stroke();
 });
-const mina = () => pieza('mina', 220, (x) => {
-  x.globalAlpha = 0.8; x.drawImage(halo(COLOR.barra), -110, -110, 220, 220); x.globalAlpha = 1;
-  x.beginPath(); for (let i = 0; i < 20; i++) { const a = i * Math.PI / 10, r = i % 2 ? 40 : 62; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
-  x.closePath(); x.lineJoin = 'round'; x.lineWidth = 8; x.strokeStyle = COLOR.oscuro; x.stroke(); x.fillStyle = COLOR.barra; x.fill();
-  x.beginPath(); x.arc(0, 0, 33, 0, 7); x.fillStyle = COLOR.oscuro; x.fill();
-  x.lineWidth = 9; x.lineCap = 'round'; x.strokeStyle = COLOR.barra;
-  x.beginPath(); x.moveTo(-13, -13); x.lineTo(13, 13); x.moveTo(13, -13); x.lineTo(-13, 13); x.stroke();
-});
-const bola = () => pieza('bola', 300, (x) => {
-  x.globalAlpha = 0.9; x.drawImage(halo(COLOR.barra), -150, -150, 300, 300); x.globalAlpha = 1;
-  const d = x.createRadialGradient(-34, -38, 6, 0, 0, 100);
-  d.addColorStop(0, '#fff1f2'); d.addColorStop(0.25, '#fb7185'); d.addColorStop(0.75, '#be123c'); d.addColorStop(1, '#111827');
-  x.beginPath(); x.arc(0, 0, 100, 0, 7); x.fillStyle = d; x.fill(); x.lineWidth = 4; x.strokeStyle = '#fecdd3'; x.stroke();
-});
-// Rayo de lado a lado, para agacharse o saltar.
-function rayo(g, x, y, ancho, alto, color) {
-  const d = g.createLinearGradient(0, y - alto * 2.2, 0, y + alto * 2.2);
-  d.addColorStop(0, conAlfa(color, 0)); d.addColorStop(0.5, conAlfa(color, 0.75)); d.addColorStop(1, conAlfa(color, 0));
-  g.fillStyle = d; g.fillRect(x, y - alto * 2.2, ancho, alto * 4.4);
-  g.fillStyle = color; g.fillRect(x, y - alto / 2, ancho, alto);
-  g.fillStyle = '#ffffffd9'; g.fillRect(x, y - alto / 7, ancho, alto / 3.5);
+const mina = () => (piezas ? recortada(5, COLOR.peligro) : pieza('mina', GRANDE, (x) => {
+  x.beginPath(); for (let i = 0; i < 20; i++) { const a = i * Math.PI / 10, r = i % 2 ? 32 : 48; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  x.closePath(); x.fillStyle = COLOR.oscuro; x.fill(); x.lineWidth = 6; x.strokeStyle = COLOR.peligro; x.stroke();
+}));
+const barril = () => (piezas ? recortada(6, COLOR.peligro) : pieza('barril', GRANDE, (x) => {
+  x.beginPath(); x.arc(0, 0, 44, 0, 7); x.fillStyle = '#9a4a1c'; x.fill(); x.lineWidth = 6; x.strokeStyle = COLOR.peligro; x.stroke();
+}));
+// Rayo de lado a lado, para agacharse o saltar. Los dientes corren hacia un
+// lado, sin parpadear.
+const RAYO_W = 480, RAYO_H = 18;
+const tiraRayo = () => {
+  if (!guardadas.has('rayo')) {
+    const l = lamina(RAYO_W * 2, RAYO_H), x = l.getContext('2d');
+    for (let i = 0; i < RAYO_W * 2; i += 3) {
+      const n = (i % RAYO_W) / 3, a = Math.round(3 * azar(n + 900)), b = Math.round(3 * azar(n + 1700));
+      x.fillStyle = conAlfa(COLOR.peligro, 0.35); x.fillRect(i, 1 + a, 3, RAYO_H - 2 - a - b);
+      x.fillStyle = COLOR.peligro; x.fillRect(i, 4 + (a >> 1), 3, RAYO_H - 8 - (a >> 1) - (b >> 1));
+      x.fillStyle = '#ffd9a0'; x.fillRect(i, 7, 3, 4); x.fillStyle = '#ffffff'; x.fillRect(i, 8, 3, 2);
+    }
+    guardadas.set('rayo', l);
+  }
+  return guardadas.get('rayo');
+};
+function rayo(g, x, y, ancho, alto) {
+  const pixel = alto / 10, trozo = Math.min(RAYO_W, ancho / pixel), corre = CALMA ? 0 : Math.floor(performance.now() / 25) % RAYO_W;
+  g.imageSmoothingEnabled = false; g.drawImage(tiraRayo(), corre, 0, trozo, RAYO_H, x, y - pixel * RAYO_H / 2, ancho, pixel * RAYO_H); g.imageSmoothingEnabled = true;
 }
 
 // ---------- Escenario ----------
@@ -110,6 +131,8 @@ function leerImagen(nombre) {
     im.src = rutaImagen(nombre);
   });
 }
+// La hoja con los guantes, los obstáculos y el público. No falla nunca.
+async function cargarPiezas() { piezas = piezas || await leerImagen('luchar-piezas').catch(() => null); }
 // Celda de 96 × 96 de la hoja de piezas. Si la hoja no ha cargado, sale vacía.
 const celda = (columna, fila) => {
   if (!piezas) return lamina(CELDA, CELDA);
@@ -143,12 +166,11 @@ function fondoLiso() {
 async function cargarEscenario(id) {
   const turno = ++pedido;
   const conFondo = async (cual) => ({ datos: escenario(cual), imagen: await leerImagen(`luchar-fondo-${cual}`) });
-  const [fondo, hoja] = await Promise.all([
+  const [fondo] = await Promise.all([
     conFondo(id).catch(() => conFondo('puerto')).catch(() => ({ datos: { ...escenario('puerto'), efecto: '' }, imagen: null })),
-    piezas || leerImagen('luchar-piezas').catch(() => null),
+    cargarPiezas(),
   ]);
   if (turno !== pedido) return; // mientras cargaba se ha pedido otro
-  piezas = hoja;
   const { datos } = fondo, imagen = fondo.imagen || fondoLiso();
   decorado = {
     ...datos, imagen,
@@ -233,7 +255,7 @@ function pintarAnimo(pulso, s, mult, nivel, izq, ancho, alto) {
   }
   e.globalCompositeOperation = 'source-over';
   if (CALMA) return;
-  const colores = mult === 4 ? ['#ffe38a', COLOR.alto, '#fff6d6'] : [COLOR.lado, COLOR.barra, COLOR.alto];
+  const colores = mult === 4 ? ['#ffe38a', COLOR.alto, '#fff6d6'] : [COLOR.lado, COLOR.rosa, COLOR.alto];
   for (let i = 0; i < (mult === 4 ? 46 : 16); i++) {
     const baja = (azar(i + 200) + s * (0.13 + 0.12 * azar(i + 300))) % 1;
     e.globalAlpha = 0.95; e.fillStyle = colores[i % 3];
@@ -267,6 +289,7 @@ function pintarEscenario({ vista, pulso, oido, mult }) {
   const sitio = { capa, x: W / 2 - ancho * u / 2, y: vista.arriba + vista.visibleH - alto * u, w: ancho * u, h: alto * u };
   e.setTransform(1, 0, 0, 1, -izq, -arriba); // a partir de aquí, en píxeles del fondo
   e.imageSmoothingEnabled = false; e.globalAlpha = 1; e.globalCompositeOperation = 'source-over';
+  sitio.tinte = decorado?.tinte;
   if (!decorado) { e.fillStyle = '#0b1030'; e.fillRect(0, 0, FONDO_W, FONDO_H); return sitio; }
   e.drawImage(decorado.imagen, 0, 0, FONDO_W, FONDO_H);
   EFECTOS[decorado.efecto]?.(CALMA ? 0.5 : pulso, s, mult > 1 ? 1 : 0.5);
@@ -283,5 +306,5 @@ function pintarEscenario({ vista, pulso, oido, mult }) {
   return sitio;
 }
 
-window.LucharEscenario = { W, H, COLOR, halo, golpe, diana, mina, bola, poner, rayo, colorCarril, oir, celda, cargarEscenario, pintarEscenario };
+window.LucharEscenario = { W, H, COLOR, CALMA, MEDIDA, halo, golpe, golpeGris, impacto, diana, mina, barril, poner, ponerPixel, flecha, rayo, colorCarril, oir, rutaImagen, cargarPiezas, cargarEscenario, pintarEscenario };
 })();

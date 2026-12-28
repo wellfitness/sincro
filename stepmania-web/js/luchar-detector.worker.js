@@ -26,7 +26,7 @@ importScripts('luchar-lib/vision_bundle.js');
 const { FilesetResolver, PoseLandmarker } = module.exports;
 let detector = null;
 
-// Convierte la máscara (0 a 1 por píxel) en la silueta ya pintada, con interior translúcido y borde luminoso.
+// Convierte la máscara (0 a 1 por píxel) en el contorno del cuerpo, con un halo alrededor y el interior vacío.
 // Todo va por procesador, para no pelearse con el detector por la gráfica.
 let formas = null;
 function pintar(datos, w, h, color) {
@@ -35,13 +35,15 @@ function pintar(datos, w, h, color) {
   }
   const [forma, final] = formas;
   forma.putImageData(datos, 0, 0);
-  final.globalCompositeOperation = 'source-over'; final.globalAlpha = 1; final.clearRect(0, 0, w, h);
-  const grosor = w / 180;
-  for (let k = 0; k < 8; k++) final.drawImage(forma.canvas, Math.cos(k * Math.PI / 4) * grosor, Math.sin(k * Math.PI / 4) * grosor);
+  final.globalCompositeOperation = 'source-over'; final.clearRect(0, 0, w, h);
+  // De fuera adentro: dos anillos tenues para el halo y el contorno.
+  for (const [grosor, alfa] of [[w / 90, 0.07], [w / 140, 0.12], [w / 210, 1]]) {
+    final.globalAlpha = alfa;
+    for (let k = 0; k < 8; k++) final.drawImage(forma.canvas, Math.cos(k * Math.PI / 4) * grosor, Math.sin(k * Math.PI / 4) * grosor);
+  }
+  final.globalAlpha = 1;
   final.globalCompositeOperation = 'destination-out'; final.drawImage(forma.canvas, 0, 0);
   final.globalCompositeOperation = 'source-in'; final.fillStyle = color; final.fillRect(0, 0, w, h);
-  forma.globalCompositeOperation = 'source-in'; forma.fillStyle = '#007278'; forma.fillRect(0, 0, w, h); forma.globalCompositeOperation = 'source-over';
-  final.globalCompositeOperation = 'destination-over'; final.globalAlpha = 0.22; final.drawImage(forma.canvas, 0, 0);
   return createImageBitmap(final.getImageData(0, 0, w, h));
 }
 // Versión reducida de la máscara, para saber si un objeto toca el cuerpo.
@@ -50,13 +52,18 @@ function reducir(valores, w, h, paso = 5) {
   for (let y = 0; y < alto; y++) for (let x = 0; x < ancho; x++) datos[y * ancho + x] = valores[(y * paso + 2) * w + x * paso + 2] > 0.5 ? 1 : 0;
   return { ancho, alto, datos };
 }
+// Lo que valía cada píxel en el fotograma anterior. Mezclar un poco evita que el
+// borde tiemble, y con este reparto no deja rastro al moverse.
+let anterior = null;
 async function recortar(mascara, color) {
   const { width: w, height: h } = mascara, valores = mascara.getAsFloat32Array();
   const datos = new ImageData(w, h), px = new Uint32Array(datos.data.buffer);
+  if (anterior?.length !== valores.length) anterior = Float32Array.from(valores);
   for (let i = 0; i < valores.length; i++) {
-    const a = Math.max(0, Math.min(1, (valores[i] - 0.35) / 0.4));
+    const a = Math.max(0, Math.min(1, (0.7 * valores[i] + 0.3 * anterior[i] - 0.35) / 0.4));
     px[i] = ((a * 255) << 24) | 0xffffff;
   }
+  anterior.set(valores);
   // El recorte sirve para poner el escenario detrás del cuerpo.
   const [imagen, recorte] = await Promise.all([pintar(datos, w, h, color), createImageBitmap(datos)]);
   return { imagen, recorte, huella: reducir(valores, w, h) };

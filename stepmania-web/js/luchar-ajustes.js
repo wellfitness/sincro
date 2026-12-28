@@ -13,6 +13,8 @@ const POR_DEFECTO = {
   desfase: 0, juez: 'j5', anticipacion: 1.8, espejo: false, orden: 'titulo-asc', filtroNivel: '',
   // Escenario fijo o 'sorpresa', y los que quedan por salir antes de repetir.
   escenario: 'sorpresa', barajaEscenarios: { quedan: [], ultimo: '' },
+  // Volumen del sonido de los golpes, de 0 a 100.
+  sonidoGolpes: 40,
 };
 const JUECES = ['j4', 'j5', 'j6', 'j7'];
 const NIVELES = ['suave', 'normal', 'intenso'];
@@ -41,6 +43,7 @@ function leerAjustes() {
     orden: texto(d.orden, POR_DEFECTO.orden, 24),
     filtroNivel: NIVELES.includes(d.filtroNivel) ? d.filtroNivel : POR_DEFECTO.filtroNivel,
     escenario: ESCENARIOS.includes(d.escenario) ? d.escenario : POR_DEFECTO.escenario,
+    sonidoGolpes: num(d.sonidoGolpes, POR_DEFECTO.sonidoGolpes, 0, 100),
     barajaEscenarios: {
       quedan: Array.isArray(baraja.quedan) ? [...new Set(baraja.quedan)].filter((id) => ESCENARIOS.includes(id)) : [],
       ultimo: ESCENARIOS.includes(baraja.ultimo) ? baraja.ultimo : '',

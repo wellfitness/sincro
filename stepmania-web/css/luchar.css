@@ -32,8 +32,12 @@ body { margin: 0; min-height: 100dvh; padding-top: 50px; background: #000; color
 #escena { position: fixed; inset: 0; overflow: clip; background: #060818; }
 #video, #lienzo { position: absolute; inset: 0; width: 100%; height: 100%; }
 #video { opacity: 0; }
-#pantallaCompleta { position: absolute; right: 16px; bottom: 16px; width: 48px; height: 48px; border: 0; border-radius: 8px; background: #111827b3; color: var(--gris-50); font-size: 24px; line-height: 1; cursor: pointer; opacity: .6; }
-#pantallaCompleta:hover, #pantallaCompleta:focus-visible { opacity: 1; }
+/* `--medida` es lo que ocupa una medida del juego, para que crezcan con el marcador. */
+#pausaBtn, #pantallaCompleta { position: absolute; top: calc(100 * var(--medida, 1px)); right: calc(40 * var(--medida, 1px)); width: max(40px, calc(44 * var(--medida, 1px))); height: max(40px, calc(44 * var(--medida, 1px))); padding: 0; border: 2px solid #f9fafb99; border-radius: 4px; background: #111827d9; color: var(--gris-50); font-size: max(20px, calc(22 * var(--medida, 1px))); line-height: 1; cursor: pointer; }
+#pausaBtn { right: calc(40 * var(--medida, 1px) + max(48px, 52 * var(--medida, 1px))); }
+#pausaBtn:hover, #pantallaCompleta:hover { border-color: var(--dorado-400); }
+/* El menú y los resultados, sobre el escenario oscurecido. */
+body:has(#escena)::before { content: ''; position: fixed; inset: -16px; z-index: -1; background: linear-gradient(#060818d6, #060818d6), var(--fondo, none) center / cover; filter: blur(4px); }
 #menu fieldset, #final fieldset { border: 0; padding: 0; margin: 0 0 24px; }
 #menu legend { padding: 0; margin-bottom: 8px; }
 .opciones { display: flex; flex-wrap: wrap; gap: 8px; }

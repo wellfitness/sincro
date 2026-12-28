@@ -12,7 +12,8 @@ const { ETIQUETAS: ETIQUETAS_RADAR, calcularRadar, valoresDe } = window.LucharRa
 const { ORDENES, ORDEN_POR_DEFECTO, cancionesVisibles, elegirAlAzar } = window.LucharSelector;
 const NOMBRE_NIVEL = { suave: 'Suave', normal: 'Normal', intenso: 'Intenso' };
 const TODOS_LOS_MOVIMIENTOS = { patadas: true, esquivar: true, agacharse: true, saltar: true, trampas: true };
-const { W, H, COLOR, halo, golpe: piezaGolpe, diana: piezaDiana, mina: piezaMina, bola: piezaBola, poner, rayo, colorCarril, oir, cargarEscenario, pintarEscenario } = window.LucharEscenario;
+const { W, H, COLOR, CALMA, MEDIDA, halo, golpe: piezaGolpe, golpeGris: piezaGris, impacto: piezaImpacto, diana: piezaDiana, mina: piezaMina, barril: piezaBarril, poner, ponerPixel, flecha, rayo, colorCarril, oir, rutaImagen, cargarPiezas, cargarEscenario, pintarEscenario } = window.LucharEscenario;
+const { energiaTras } = window.LucharPuntuacion;
 const { ESCENARIOS, SORPRESA, siguienteEscenario } = window.LucharEscenarios;
 const { calcularVista } = window.LucharVista;
 const { leerAjustes, guardarAjuste } = window.LucharAjustes;
@@ -22,7 +23,10 @@ const URL_WORKER = new URL(`luchar-detector.worker.js?v=${VERSION}`, document.cu
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $('lienzo'), g = lienzo.getContext('2d'), video = $('video');
-const RADIO = 74;
+const RADIO = 74, RADIO_PIE = 42;
+const radioDe = (carril) => (carril >= 4 ? RADIO_PIE : RADIO);
+// Segundos que dura el cierre después de la canción.
+const CIERRE = 1.4;
 // Segundos que tarda un objeto en aparecer antes de llegar a su sitio: es un ajuste del modo.
 let aproximacion = 1.8;
 // Los modos de prueba, sin cámara o con un vídeo, solo existen en el equipo de desarrollo.
@@ -33,7 +37,7 @@ const DEMO = params.has('demo'), VIDEO_PRUEBA = params.get('video'), ESCENARIO_P
 let ctx, worker, delegado = '', ocupado = false, bucleVivo = false, arranque = 0;
 let cancion, fuente, partida = null, fase = 'menu', inicioAudio = 0;
 let cuerpo = null, manos = [null, null], dianas = null, lineaBarra = 0, anchoFijo = 0, altoFijo = 0, lineasPie = [0, 0];
-let tPrevio = 0, sujetando = 0, efectos = [], chispas = [], letreros = [], juicio = null, sacudida = 0, costes = [], fotogramas = [];
+let tPrevio = 0, sujetando = 0, efectos = [], chispas = [], letreros = [], juicio = null, sacudida = 0, empuje = 0, saltoCombo = 0, sombra = null, energiaVista = 100, nombreJugador = '', costes = [], fotogramas = [];
 let msDibujo = 0, puntosVistos = null, haySilueta = false, imagenSilueta = null, recorte = null, cuadro = null, ecos = [], estelas = [[], []], puntosVistosMarcador = 0, huella = null, alturas = [];
 let listaCanciones = [], cancionId = null;
 // El golpe de mano y la patada salen de las reglas puras, que se prueban aparte.
@@ -51,13 +55,14 @@ const fondoVisible = () => vista.arriba + vista.visibleH;
 const suelo = () => (DEMO ? H : fondoVisible());
 let retraso = Math.min(0.3, Math.max(0, Number(leerAjustes().retraso) || 0.09));
 // Lo que cambia cómo se juzga: desfase global, ventanas de precisión y anticipación.
-let desfase = 0, ventanas = VENTANAS, margenAcierto = MARGEN;
+let desfase = 0, ventanas = VENTANAS, margenAcierto = MARGEN, volumenGolpes = 0.4;
 function aplicarAjustes() {
   const a = leerAjustes();
   desfase = (Number(a.desfase) || 0) / 1000;
   ventanas = ventanasDe(a.juez);
   margenAcierto = margenDe(a.juez);
   aproximacion = Number(a.anticipacion) || 1.8;
+  volumenGolpes = a.sonidoGolpes / 100;
 }
 
 const tiempo = () => ctx.currentTime - inicioAudio - (ctx.outputLatency || 0);
@@ -65,7 +70,6 @@ const mult = () => Math.min(4, 1 + Math.floor(partida.combo / 10));
 const conPatadas = () => $('patadas').checked, conSaltos = () => $('saltar').checked, conObjetos = () => $('esquivar').checked;
 const conAgacharse = () => $('agacharse').checked, conTrampas = () => $('trampas').checked;
 const opciones = () => ({ patadas: conPatadas(), esquivar: conObjetos(), agacharse: conAgacharse(), saltar: conSaltos(), trampas: conTrampas(), espejo: $('espejo').checked });
-const CALMA = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const avisar = (t) => { document.querySelectorAll('.aviso').forEach((p) => { p.textContent = t; }); };
 const rehabilitar = () => { [$('jugar'), $('otra')].forEach((b) => { b.disabled = false; }); };
 
@@ -274,20 +278,58 @@ function golpear(carril, t) {
   const { nombre, valor } = veredicto;
   nota.estado = 'dada';
   retraso = limitar(retraso + error * 0.08, 0, 0.3);
-  partida.cuenta[nombre]++; sumar(valor);
-  estallar(dianas[carril], nombre === 'Perfecto' ? COLOR.alto : COLOR.lado, nombre === 'Perfecto' ? 22 : 10);
-  letrero(`${nombre} +${valor * mult()}`, dianas[carril], nombre === 'Perfecto' ? COLOR.alto : COLOR.claro);
+  partida.cuenta[nombre]++; sumar(valor); gastar(nombre);
+  impactar(carril, nombre); sonarGolpe(carril, nombre);
+  letrero(nombre.toUpperCase(), carril, nombre === 'Perfecto' ? COLOR.alto : COLOR.claro, nombre === 'Perfecto' ? 36 : 30);
 }
-function estallar(d, color, cuantas) {
-  const t = performance.now();
-  efectos.push({ x: d.x, y: d.y, t, color, fuerte: cuantas > 20 });
+const gastar = (suceso) => { partida.energia = energiaTras(partida.energia, suceso); };
+// El guante se queda clavado en la diana sobre un destello, más grande cuanto mejor es el golpe.
+const DESTELLO = { Perfecto: [290, 12], Bien: [220, 9], Vale: [160, 6] };
+let ultimoDestello = -Infinity;
+function impactar(carril, nombre) {
+  const t = performance.now(), [lado, cuantos] = DESTELLO[nombre], d = dianas[carril];
+  // Como mucho tres destellos por segundo en toda la pantalla. El guante y los trozos salen siempre.
+  const destello = t - ultimoDestello >= 334;
+  if (destello) ultimoDestello = t;
+  efectos.push({ tipo: 'golpe', x: d.x, y: d.y, t, carril, lado: carril >= 4 ? lado * 0.7 : lado, destello });
+  if (nombre === 'Perfecto') empuje = t;
+  trozos(d, [colorCarril(carril), COLOR.alto, '#ffffff'], cuantos);
+}
+function trozos(d, colores, cuantos) {
   if (CALMA) return;
-  for (let i = 0; i < cuantas; i++) {
-    const a = Math.random() * 7, v = 200 + Math.random() * 650;
-    chispas.push({ x: d.x, y: d.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 150, t, color, r: 3 + Math.random() * 6 });
+  const t = performance.now();
+  for (let i = 0; i < cuantos; i++) {
+    const a = (i + Math.random()) / cuantos * 2 * Math.PI, v = 260 + Math.random() * 480;
+    chispas.push({ x: d.x, y: d.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 180, t, color: colores[i % colores.length], lado: MEDIDA * (2 + Math.floor(Math.random() * 3)) });
   }
 }
-function letrero(txt, d, color) { letreros.push({ txt, x: Math.min(W - 130, Math.max(130, d.x)), y: d.y, t: performance.now(), color }); }
+function letrero(txt, carril, color, tam) {
+  const d = dianas[carril];
+  letreros.push({ txt, x: Math.min(vista.izq + vista.visibleW - 130, Math.max(vista.izq + 130, d.x)), y: d.y + radioDe(carril) + 44, t: performance.now(), color, tam });
+}
+// Golpe seco hecho en el momento: un soplo de ruido y un tono que cae. Las
+// patadas suenan más graves y los perfectos llevan un brillo agudo.
+let ruido = null;
+function sonarGolpe(carril, nombre) {
+  if (!volumenGolpes) return;
+  const t = ctx.currentTime, pie = carril >= 4, salida = ctx.createGain();
+  salida.gain.value = volumenGolpes; salida.connect(ctx.destination);
+  const tono = (forma, de, a, largo, nivel) => {
+    const o = ctx.createOscillator(), v = ctx.createGain();
+    o.type = forma; o.frequency.setValueAtTime(de, t); o.frequency.exponentialRampToValueAtTime(a, t + largo);
+    v.gain.setValueAtTime(nivel, t); v.gain.exponentialRampToValueAtTime(0.001, t + largo);
+    o.connect(v).connect(salida); o.start(t); o.stop(t + largo);
+  };
+  if (ruido?.sampleRate !== ctx.sampleRate) {
+    ruido = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.06), ctx.sampleRate);
+    const l = ruido.getChannelData(0); for (let i = 0; i < l.length; i++) l[i] = (Math.random() * 2 - 1) * (1 - i / l.length) ** 2;
+  }
+  const soplo = ctx.createBufferSource(), filtro = ctx.createBiquadFilter(), nivel = ctx.createGain();
+  soplo.buffer = ruido; filtro.type = 'bandpass'; filtro.frequency.value = pie ? 700 : 1500; filtro.Q.value = 0.8; nivel.gain.value = 0.9;
+  soplo.connect(filtro).connect(nivel).connect(salida); soplo.start(t);
+  tono('sine', pie ? 110 : 150, pie ? 38 : 50, pie ? 0.16 : 0.12, 0.9);
+  if (nombre === 'Perfecto') tono('triangle', 2100, 1600, 0.07, 0.18);
+}
 function sonar(tipo) {
   const o = ctx.createOscillator(), v = ctx.createGain(), t = ctx.currentTime;
   const [forma, de, a, largo, nivel] = tipo === 'mina' ? ['sawtooth', 160, 35, 0.45, 0.35] : ['triangle', 660, 1320, 0.25, 0.2];
@@ -301,24 +343,27 @@ function mirarMinas(t) {
     const d = dianas[m.carril];
     if (!manos.some((x) => x && Math.hypot(x.x - d.x, x.y - d.y) < RADIO * 0.9)) continue;
     m.estado = 'pisada'; partida.minasTocadas++; partida.combo = 0; partida.puntos = Math.max(0, partida.puntos - 250);
-    estallar(d, COLOR.barra, 40); letrero('Trampa -250', d, COLOR.barra); sonar('mina'); sacudida = performance.now();
+    gastar('trampa'); reventar(d); letrero('TRAMPA −250', m.carril, COLOR.peligro, 34); sonar('mina'); sacudida = performance.now();
   }
 }
 function sumar(valor) {
+  saltoCombo = performance.now();
   partida.combo++; partida.mejorCombo = Math.max(partida.mejorCombo, partida.combo);
   partida.puntos += valor * mult();
-  if (partida.combo % 25 === 0) { mostrar(`${partida.combo} seguidas`); sonar('racha'); dianas.forEach((d) => estallar(d, COLOR.alto, 14)); }
+  if (partida.combo % 25 === 0) { mostrar(`${partida.combo} seguidas`); sonar('racha'); dianas.forEach((d) => trozos(d, [COLOR.alto, '#ffffff'], 6)); }
 }
-function mostrar(texto) { juicio = { texto, t: performance.now() }; }
+function mostrar(texto, color = COLOR.alto) { juicio = { texto, color, t: performance.now() }; }
+// Algo que había que evitar te ha dado.
+function reventar(d) { efectos.push({ tipo: 'explosion', x: d.x, y: d.y, t: performance.now() }); trozos(d, [COLOR.peligro, COLOR.oscuro, '#ffd9a0'], 12); }
 function repasar(t) {
   const margen = margenAcierto + retraso + 0.12;
-  for (const n of partida.notas) if (n.estado === 'viva' && t > n.t + margen) { n.estado = 'fallada'; partida.cuenta.Fallo++; partida.combo = 0; letrero('Fallo', dianas[n.carril], COLOR.barra); }
+  for (const n of partida.notas) if (n.estado === 'viva' && t > n.t + margen) { n.estado = 'fallada'; partida.cuenta.Fallo++; partida.combo = 0; gastar('Fallo'); efectos.push({ tipo: 'fallo', ...dianas[n.carril], t: performance.now(), carril: n.carril }); letrero('Fallo', n.carril, '#d1d5db', 24); }
   for (const b of partida.barras) if (b.tipo === 'objeto' && !b.bolas && b.t - t < aproximacion) apuntar(b);
   for (const b of partida.barras) if (b.estado === 'viva' && t > b.t + (b.tipo === 'objeto' ? 0.15 : 0.3) + retraso + 0.12) {
     b.estado = 'hecha';
-    if (b.ok) { partida.superadas[b.tipo]++; sumar(150); mostrar(b.tipo === 'salto' ? 'Buen salto' : 'Esquivada'); } else {
-      partida.combo = 0; mostrar('Te ha dado');
-      if (b.tipo === 'objeto') { b.bolas.forEach((d) => estallar(d, COLOR.barra, 25)); sonar('mina'); sacudida = performance.now(); }
+    if (b.ok) { partida.superadas[b.tipo]++; sumar(150); gastar('superada'); mostrar(b.tipo === 'salto' ? '¡Buen salto!' : '¡Esquivado!'); } else {
+      partida.combo = 0; gastar('golpeada'); mostrar('Te ha dado', COLOR.peligro);
+      if (b.tipo === 'objeto') { b.bolas.forEach(reventar); sonar('mina'); sacudida = performance.now(); }
     }
   }
 }
@@ -362,15 +407,19 @@ function texto(t, x, y, tam, color = COLOR.claro, alinear = 'center') {
   g.strokeStyle = COLOR.oscuro; g.strokeText(t, x, y); g.fillStyle = color; g.fillText(t, x, y);
 }
 // Con cámara, la silueta llega pintada desde el worker. Esta versión es solo para la demo.
-const GROSOR = 7;
+const GROSOR = 6;
 function prepararSilueta(pintarForma) {
   relleno.globalCompositeOperation = contorno.globalCompositeOperation = 'source-over';
   relleno.clearRect(0, 0, W, H); contorno.clearRect(0, 0, W, H);
   pintarForma(relleno);
-  for (let k = 0; k < 12; k++) contorno.drawImage(relleno.canvas, Math.cos(k * Math.PI / 6) * GROSOR, Math.sin(k * Math.PI / 6) * GROSOR, W, H);
+  for (const [grosor, alfa] of [[GROSOR + 8, 0.06], [GROSOR + 4, 0.1], [GROSOR, 1]]) {
+    contorno.globalAlpha = alfa;
+    for (let k = 0; k < 12; k++) contorno.drawImage(relleno.canvas, Math.cos(k * Math.PI / 6) * grosor, Math.sin(k * Math.PI / 6) * grosor, W, H);
+  }
+  contorno.globalAlpha = 1;
   contorno.globalCompositeOperation = 'destination-out'; contorno.drawImage(relleno.canvas, 0, 0, W, H);
   contorno.globalCompositeOperation = 'source-in'; contorno.fillStyle = fase === 'jugando' && mult() === 4 ? COLOR.alto : COLOR.lado; contorno.fillRect(0, 0, W, H);
-  relleno.globalCompositeOperation = 'source-in'; relleno.fillStyle = '#007278'; relleno.fillRect(0, 0, W, H);
+  relleno.globalCompositeOperation = 'source-in'; relleno.fillStyle = '#0a1a2a'; relleno.fillRect(0, 0, W, H);
   haySilueta = true;
 }
 // Las dos siluetas anteriores se guardan para dejar estela cuando vas encadenando.
@@ -380,20 +429,33 @@ function siluetaDeCamara(imagen, nuevoRecorte, nuevoCuadro) {
   recorte?.close(); cuadro?.close(); imagenSilueta = imagen; recorte = nuevoRecorte; cuadro = nuevoCuadro;
 }
 function olvidarSilueta() { [imagenSilueta, recorte, cuadro, ...ecos].forEach((i) => i?.close()); imagenSilueta = recorte = cuadro = null; ecos = []; haySilueta = false; }
-// Solo para la demo, que no tiene cámara de la que recortar.
-function siluetaDePuntos(p) {
-  prepararSilueta((x) => {
-    x.strokeStyle = x.fillStyle = '#fff'; x.lineCap = x.lineJoin = 'round';
-    [[11, 13, 62], [13, 15, 48], [12, 14, 62], [14, 16, 48], [23, 25, 88], [24, 26, 88], [25, 27, 66], [26, 28, 66]].forEach(([a, b, g]) => {
-      x.lineWidth = g; x.beginPath(); x.moveTo(p[a].x, p[a].y); x.lineTo(p[b].x, p[b].y); x.stroke();
-    });
-    x.lineWidth = 60; x.beginPath(); [11, 12, 24, 23].forEach((k) => x.lineTo(p[k].x, p[k].y)); x.closePath(); x.fill(); x.stroke();
-    x.beginPath(); x.moveTo(p[0].x, p[0].y); x.lineTo(p[0].x, p[11].y); x.stroke();
-    x.beginPath(); x.ellipse(p[0].x, p[0].y - 10, 58, 76, 0, 0, 7); x.fill();
+// Figura de una persona hecha con los puntos del cuerpo. La usan la demo, que no
+// tiene cámara de la que recortar, y la guía para colocarse.
+function trazarFigura(x, p) {
+  x.strokeStyle = x.fillStyle = '#fff'; x.lineCap = x.lineJoin = 'round';
+  [[11, 13, 62], [13, 15, 48], [12, 14, 62], [14, 16, 48], [23, 25, 88], [24, 26, 88], [25, 27, 66], [26, 28, 66]].forEach(([a, b, g]) => {
+    x.lineWidth = g; x.beginPath(); x.moveTo(p[a].x, p[a].y); x.lineTo(p[b].x, p[b].y); x.stroke();
   });
+  x.lineWidth = 60; x.beginPath(); [11, 12, 24, 23].forEach((k) => x.lineTo(p[k].x, p[k].y)); x.closePath(); x.fill(); x.stroke();
+  x.beginPath(); x.moveTo(p[0].x, p[0].y); x.lineTo(p[0].x, p[11].y); x.stroke();
+  x.beginPath(); x.ellipse(p[0].x, p[0].y - 10, 58, 76, 0, 0, 7); x.fill();
+}
+const siluetaDePuntos = (p) => prepararSilueta((x) => trazarFigura(x, p));
+// Contorno de una persona de pie con los brazos arriba, a la distancia buena.
+let guia = null;
+function pintarGuia() {
+  if (!guia) {
+    const capas = [0, 1].map(() => { const l = document.createElement('canvas'); l.width = 240; l.height = 240; return l.getContext('2d'); }), [forma, borde] = capas;
+    const p = { 0: [0, 230], 11: [-115, 350], 12: [115, 350], 13: [-185, 230], 14: [185, 230], 15: [-170, 80], 16: [170, 80], 23: [-62, 620], 24: [62, 620], 25: [-75, 790], 26: [75, 790], 27: [-85, 940], 28: [85, 940] };
+    for (const k in p) p[k] = { x: p[k][0], y: p[k][1] };
+    forma.setTransform(0.235, 0, 0, 0.235, 120, 4); trazarFigura(forma, p);
+    for (let k = 0; k < 8; k++) borde.drawImage(forma.canvas, Math.round(1.5 * Math.cos(k * Math.PI / 4)), Math.round(1.5 * Math.sin(k * Math.PI / 4)));
+    borde.globalCompositeOperation = 'destination-out'; borde.drawImage(forma.canvas, 0, 0);
+    guia = borde.canvas;
+  }
+  g.globalAlpha = 0.75; ponerPixel(g, guia, W / 2, fondoVisible() - 24 - 320, 240 * MEDIDA); g.globalAlpha = 1;
 }
 let escena = null, turno = false;
-const avisos = []; // se pintan al final, para que las manos no los tapen
 const latido = (t) => (cancion ? (((t - cancion.inicio) * cancion.bpm / 60) % 1 + 1) % 1 : 0);
 function camara(imagen, alfa = 1) {
   const r = encaje();
@@ -405,32 +467,55 @@ function ponerEscena() {
 }
 // El escenario se pinta en todo menos en el hueco del cuerpo, donde va el fotograma que se analizó.
 function fondo(t) {
-  const m = fase === 'jugando' ? mult() : 1;
+  const m = fase === 'jugando' ? (t > cancion.dur ? 4 : mult()) : 1;
   // El escenario se repinta la mitad de las veces, para dejar gráfica libre al detector.
   if (!escena || (turno = !turno)) escena = pintarEscenario({ vista, pulso: fase === 'jugando' ? (t - cancion.inicio) * cancion.bpm / 60 : performance.now() / 900, oido: fase === 'jugando' ? oir(cancion.sonido, t) : null, mult: m });
   const conCuerpo = puntosVistos && (DEMO ? haySilueta : imagenSilueta);
-  if (!conCuerpo) { ponerEscena(); return; }
+  if (!conCuerpo) { sombra = null; ponerEscena(); carriles(t); return; }
   if (DEMO) g.drawImage(relleno.canvas, 0, 0, W, H); else camara(recorte);
-  g.globalCompositeOperation = 'source-out'; ponerEscena(); g.globalCompositeOperation = 'source-over';
-  if (!DEMO && cuadro) { g.globalCompositeOperation = 'destination-over'; camara(cuadro); g.globalCompositeOperation = 'source-over'; }
-  if (DEMO) { g.globalAlpha = 0.55; g.drawImage(relleno.canvas, 0, 0, W, H); g.globalAlpha = 1; g.drawImage(contorno.canvas, 0, 0, W, H); return; }
+  g.globalCompositeOperation = 'source-out'; ponerEscena();
+  // Lo que se pinta así solo cae sobre el escenario, así que queda detrás del cuerpo.
+  g.globalCompositeOperation = 'source-atop'; carriles(t); sombraCuerpo();
+  if (DEMO) { g.globalCompositeOperation = 'source-over'; g.drawImage(relleno.canvas, 0, 0, W, H); g.drawImage(contorno.canvas, 0, 0, W, H); return; }
+  // Y esto, solo en el hueco. Primero un velo con la luz del escenario y debajo la cámara.
+  g.globalCompositeOperation = 'destination-over';
+  if (cuadro) { if (escena.tinte) { g.globalAlpha = 0.14; g.fillStyle = escena.tinte; g.fillRect(vista.izq, vista.arriba, vista.visibleW, vista.visibleH); g.globalAlpha = 1; } camara(cuadro); }
   g.globalCompositeOperation = 'lighter';
   if (!CALMA && m >= 2) ecos.forEach((im, i) => camara(im, (0.34 - 0.14 * i) * (m - 1) / 3));
   g.globalCompositeOperation = 'source-over';
   camara(imagenSilueta);
 }
+// Sombra ovalada en el suelo. Al saltar se queda abajo y se encoge.
+function sombraCuerpo() {
+  const p = puntosVistos, pies = [27, 28, 29, 30, 31, 32].filter((k) => p[k].v > 0.5 && p[k].y < suelo());
+  if (!pies.length || !cuerpo) { sombra = null; return; }
+  const x = pies.reduce((a, k) => a + p[k].x, 0) / pies.length, y = Math.max(...pies.map((k) => p[k].y)) + 6;
+  const ancho = Math.max(1.1 * cuerpo.w, Math.abs(p[27].x - p[28].x) + 0.5 * cuerpo.w);
+  if (!sombra) sombra = { y };
+  sombra.y += (y - sombra.y) * (y > sombra.y ? 0.5 : 0.03);
+  const k = Math.max(0.5, 1 - (sombra.y - y) / 300), rx = ancho * 0.62 * k;
+  g.fillStyle = '#04060f'; g.globalAlpha = 0.6; g.beginPath(); g.ellipse(x, sombra.y, rx, rx * 0.17, 0, 0, 7); g.fill(); g.globalAlpha = 1;
+}
+// Por dónde viaja cada golpe: una banda estrecha al fondo y ancha en su diana,
+// que se enciende cuando llega algo por ella.
+const FUGA = { x: W / 2, y: H * 0.4 };
+function carriles(t) {
+  if (fase !== 'jugando' || !dianas) return;
+  dianas.forEach((d, i) => {
+    const viene = partida.notas.some((n) => n.carril === i && n.estado === 'viva' && n.t - t < aproximacion && n.t > t);
+    const color = colorCarril(i), r = radioDe(i) * 0.7, dx = d.x - FUGA.x, dy = d.y - FUGA.y, largo = Math.hypot(dx, dy) || 1, nx = -dy / largo, ny = dx / largo;
+    const luz = g.createLinearGradient(FUGA.x, FUGA.y, d.x, d.y);
+    luz.addColorStop(0, color + '0d'); luz.addColorStop(1, color + '73');
+    g.globalAlpha = viene ? 1 : 0.3; g.fillStyle = luz; g.beginPath();
+    g.moveTo(FUGA.x + nx * 5, FUGA.y + ny * 5); g.lineTo(d.x + nx * r, d.y + ny * r); g.lineTo(d.x - nx * r, d.y - ny * r); g.lineTo(FUGA.x - nx * 5, FUGA.y - ny * 5); g.fill();
+  });
+  g.globalAlpha = 1;
+}
 function dibujarDiana(d, i, t) {
-  const color = colorCarril(i), r = i >= 4 ? 52 : RADIO;
-  if (fase === 'jugando') {
-    // Carril de luz por el que sube el objeto.
-    const luz = g.createLinearGradient(0, d.y + r, 0, fondoVisible());
-    luz.addColorStop(0, color + '4d'); luz.addColorStop(1, color + '0d');
-    g.fillStyle = luz; g.fillRect(d.x - 4, d.y + r, 8, fondoVisible() - d.y - r);
-  }
-  const apagada = fase === 'colocar' && i !== 1 && i !== 2;
-  g.globalAlpha = apagada ? 0.3 : 1;
+  const r = radioDe(i), pieza = piezaDiana(i, r);
   const golpe = fase === 'jugando' && !CALMA ? Math.max(0, 1 - latido(t) * 3) : 0;
-  poner(g, piezaDiana(i, r), d.x, d.y, 1 + 0.05 * golpe); g.globalAlpha = 1;
+  g.globalAlpha = fase === 'colocar' && i !== 1 && i !== 2 ? 0.3 : 1;
+  ponerPixel(g, pieza, d.x, d.y, pieza.width * MEDIDA * (1 + 0.05 * golpe)); g.globalAlpha = 1;
   if (fase !== 'jugando') return;
   // Un aro se cierra sobre la diana y coincide con ella en el momento del golpe.
   const n = partida.notas.find((x) => x.carril === i && x.estado === 'viva' && x.t > t - 0.05);
@@ -439,51 +524,103 @@ function dibujarDiana(d, i, t) {
     g.globalAlpha = 0.9 * (1 - k); g.lineWidth = 4; g.strokeStyle = COLOR.claro; g.beginPath(); g.arc(d.x, d.y, r * (1 + 0.75 * k), 0, 7); g.stroke(); g.globalAlpha = 1;
   }
 }
+// Cuánto se ha acercado algo que llega en `falta` segundos, de 0 a 1.
+const cerca = (falta) => Math.min(1, 1 - falta / aproximacion) ** 2;
+const enCamino = (d, q) => ({ x: FUGA.x + (d.x - FUGA.x) * q, y: FUGA.y + (d.y - FUGA.y) * q });
+const ladoGolpe = (carril) => radioDe(carril) * (carril >= 4 ? 2.1 : 1.8);
 // El objeto sale del fondo y crece hasta su diana, a la que llega en el tiempo de la nota.
 function dibujarGolpe(d, carril, falta) {
-  const k = Math.min(1, 1 - falta / aproximacion) ** 2, color = colorCarril(carril);
-  // Marca fija de dónde va a caer.
-  g.globalAlpha = 0.35; g.lineWidth = 3; g.strokeStyle = color; g.beginPath(); g.arc(d.x, d.y, 34, 0, 7); g.stroke();
-  const p = (q) => ({ x: W / 2 + (d.x - W / 2) * q, y: H * 0.4 + (d.y - H * 0.4) * q, s: 0.08 + 0.92 * q });
-  [0.72, 0.84, 0.93].forEach((q, i) => { const e = p(k * q); g.globalAlpha = (0.12 + 0.1 * i) * Math.min(1, k * 3); poner(g, halo(color), e.x, e.y, e.s * 0.6); });
-  const e = p(k);
-  g.globalAlpha = Math.min(1, k * 4); poner(g, piezaGolpe(carril), e.x, e.y, e.s); g.globalAlpha = 1;
+  const k = cerca(falta), lado = ladoGolpe(carril), entra = Math.min(1, k * 6);
+  [[0.86, 0.12], [0.93, 0.25], [1, 1]].forEach(([q, alfa]) => {
+    if (q < 1 && CALMA) return;
+    const p = enCamino(d, k * q);
+    g.globalAlpha = alfa * entra; ponerPixel(g, piezaGolpe(carril), p.x, p.y, lado * (0.25 + 0.75 * k * q));
+  });
+  g.globalAlpha = 1;
 }
 function dibujarObjeto(b, falta) {
   if (!b.bolas) return;
-  const k = Math.min(1, 1 - falta / aproximacion) ** 2, despues = Math.max(0, -falta), ahora = performance.now();
+  const k = cerca(falta), se_va = Math.max(0, 1 - Math.max(0, -falta) * 3), giro = CALMA ? 0 : performance.now() / 220;
   for (const d of b.bolas) {
     // Marca fija de dónde va a dar, para saber de qué sitio quitarse.
-    g.save(); g.translate(d.x, d.y); g.rotate(CALMA ? 0 : ahora / 900);
-    g.lineWidth = 6; g.strokeStyle = COLOR.barra; g.globalAlpha = 0.9;
-    for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(0, 0, d.r, i * Math.PI / 2 + 0.2, i * Math.PI / 2 + 1.2); g.stroke(); }
-    g.fillStyle = COLOR.barra + '26'; g.beginPath(); g.arc(0, 0, d.r, 0, 7); g.fill(); g.restore();
-    const punto = (q) => ({ x: W / 2 + (d.x - W / 2) * q, y: H * 0.4 + (d.y - H * 0.4) * q, r: d.r * (0.08 + 0.92 * q) });
-    // Estela hacia el fondo, de donde viene.
-    [0.72, 0.84, 0.93].forEach((q, i) => { const p = punto(k * q); g.globalAlpha = (0.12 + 0.1 * i) * Math.max(0, 1 - despues * 3); poner(g, halo(COLOR.barra), p.x, p.y, p.r / 70); });
-    const p = punto(k);
-    g.globalAlpha = Math.max(0, 1 - despues * 3); poner(g, piezaBola(), p.x, p.y, p.r * (1 + despues * 2) / 100); g.globalAlpha = 1;
+    g.globalAlpha = se_va; g.beginPath(); g.arc(d.x, d.y, d.r, 0, 7); g.fillStyle = COLOR.peligro + '33'; g.fill();
+    g.setLineDash([d.r * 0.5, d.r * 0.285]); g.lineWidth = 10; g.strokeStyle = COLOR.oscuro; g.stroke(); g.lineWidth = 5; g.strokeStyle = COLOR.peligro; g.stroke(); g.setLineDash([]);
+    [[0.86, 0.12], [0.93, 0.25], [1, 1]].forEach(([q, alfa]) => {
+      const p = enCamino(d, k * q);
+      g.globalAlpha = alfa * se_va; ponerPixel(g, piezaBarril(), p.x, p.y, d.r * 2.3 * (0.1 + 0.9 * k * q), giro);
+    });
+    g.globalAlpha = 1;
   }
-  avisos.push([b.lado === 'puerta' ? 'Ponte de perfil' : 'Apártate', W / 2, fondoVisible() - 56, 52, COLOR.barra]);
 }
-function marcador(t) {
+
+// ---------- Avisos ----------
+// Placa con el texto importante, siempre en el mismo sitio para no buscarlo.
+// `giros` son las flechas que lleva delante y `parte`, de 0 a 1, llena su borde de abajo.
+function placa(txt, color, { giros = [], parte = 0, crece = 1 } = {}) {
+  g.save(); g.font = '44px Righteous, sans-serif';
+  const hueco = giros.length * 48, ancho = g.measureText(txt).width + hueco + 72, escala = Math.min(1, (vista.visibleW - 40) / ancho) * crece;
+  g.translate(W / 2, fondoVisible() - 60); g.scale(escala, escala);
+  const caja = (a, b, c) => { g.fillStyle = c; g.fillRect(-a / 2, -b / 2 + 8, a, b - 16); g.fillRect(-a / 2 + 8, -b / 2, a - 16, b); };
+  caja(ancho + 12, 84, color); caja(ancho, 72, COLOR.oscuro);
+  if (parte) { g.fillStyle = COLOR.alto; g.fillRect(-ancho / 2 + 8, 26, (ancho - 16) * Math.min(1, parte), 8); }
+  giros.forEach((a, i) => flecha(g, -ancho / 2 + 54 + i * 48, 0, 20, a, color));
+  g.textAlign = 'center'; g.fillStyle = COLOR.claro; g.fillText(txt, hueco / 2, 15); g.restore();
+}
+const ARRIBA = 0, DERECHA = Math.PI / 2, ABAJO = Math.PI, IZQUIERDA = -Math.PI / 2;
+const AVISO = {
+  agacharse: ['Agáchate', [ABAJO]], salto: ['Salta', [ARRIBA]],
+  izquierda: ['Apártate', [DERECHA]], derecha: ['Apártate', [IZQUIERDA]], puerta: ['Ponte de perfil', [DERECHA, IZQUIERDA]],
+};
+// Un solo aviso cada vez, el del obstáculo más próximo. Si no hay, cómo fue el anterior.
+function avisarObstaculo(t, ahora) {
+  let b = null;
+  for (const x of partida.barras) if (x.estado === 'viva' && x.t - t < 1.2 && x.t - t > -0.15 && (!b || x.t < b.t)) b = x;
+  if (b) { const [txt, giros] = AVISO[b.tipo === 'objeto' ? b.lado : b.tipo]; placa(txt, COLOR.peligro, { giros }); return; }
+  if (!juicio || ahora - juicio.t > 800) return;
+  const k = (ahora - juicio.t) / 800;
+  g.globalAlpha = 1 - k ** 4; placa(juicio.texto, juicio.color, { crece: CALMA ? 1 : 1 + 0.3 * Math.max(0, 1 - k * 7) }); g.globalAlpha = 1;
+}
+const reloj = (s) => { const n = Math.max(0, Math.ceil(s)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
+// Barra de energía. Se vacía hacia el centro de la pantalla y deja ver un
+// momento lo que se acaba de perder.
+function barraEnergia(x, ancho, parte, previa, izquierda) {
+  const y = vista.arriba + 26, alto = 24;
+  const tramo = (p) => { const w = ancho * Math.max(0, Math.min(1, p)); return [izquierda ? x + ancho - w : x, w]; };
+  g.fillStyle = COLOR.oscuro; g.fillRect(x - 6, y - 6, ancho + 12, alto + 12);
+  g.fillStyle = COLOR.claro; g.fillRect(x - 3, y - 3, ancho + 6, alto + 6);
+  g.fillStyle = '#781228'; g.fillRect(x, y, ancho, alto);
+  const [xp, wp] = tramo(previa); g.fillStyle = '#ffd9a0'; g.fillRect(xp, y, wp, alto);
+  const [xe, we] = tramo(parte);
+  g.fillStyle = parte < 0.25 ? COLOR.peligro : COLOR.alto; g.fillRect(xe, y, we, alto);
+  g.fillStyle = '#ffffff73'; g.fillRect(xe, y, we, 6); g.fillStyle = '#00000033'; g.fillRect(xe, y + alto - 5, we, 5);
+}
+function marcador(t, ahora) {
   // Los puntos corren hasta su valor en vez de saltar.
   puntosVistosMarcador += (partida.puntos - puntosVistosMarcador) * 0.2;
   if (Math.abs(partida.puntos - puntosVistosMarcador) < 1) puntosVistosMarcador = partida.puntos;
-  texto(Math.round(puntosVistosMarcador).toLocaleString('es-ES'), vista.izq + 34, vista.arriba + 78, 58, COLOR.claro, 'left');
-  const m = mult(), color = m === 4 ? COLOR.alto : m > 1 ? COLOR.lado : COLOR.claro, x = vista.izq + vista.visibleW - 78, y = vista.arriba + 82;
-  g.globalAlpha = m > 1 ? 0.6 : 0.2; poner(g, halo(color), x, y, 0.8); g.globalAlpha = 1;
-  g.beginPath(); g.arc(x, y, 46, 0, 7); g.fillStyle = COLOR.oscuro + 'e6'; g.fill(); g.lineWidth = 9; g.strokeStyle = '#374151'; g.stroke();
-  // El aro se llena hasta el siguiente multiplicador.
-  g.beginPath(); g.arc(x, y, 46, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (m === 4 ? 1 : (partida.combo % 10) / 10)); g.lineCap = 'round'; g.strokeStyle = color; g.stroke(); g.lineCap = 'butt';
-  texto(`x${m}`, x, y + 15, 42, color);
-  if (partida.combo > 1) texto(`${partida.combo} seguidas`, x - 66, y + 11, 30, color, 'right');
-  g.fillStyle = '#37415199'; g.fillRect(vista.izq, vista.arriba, vista.visibleW, 8); g.fillStyle = color; g.fillRect(vista.izq, vista.arriba, vista.visibleW * Math.max(0, t) / cancion.dur, 8);
+  energiaVista += (partida.energia - energiaVista) * (partida.energia > energiaVista ? 1 : 0.05);
+  const izq = vista.izq + 40, der = vista.izq + vista.visibleW - 40, y = vista.arriba, ancho = vista.visibleW / 2 - 140;
+  barraEnergia(izq, ancho, partida.energia / 100, energiaVista / 100, true);
+  const queda = 1 - Math.max(0, t) / cancion.dur;
+  barraEnergia(der - ancho, ancho, queda, queda, false);
+  texto(reloj(cancion.dur - Math.max(0, t)), W / 2, y + 54, 44, COLOR.alto);
+  texto(nombreJugador, izq, y + 84, 26, COLOR.claro, 'left'); texto('LA CANCIÓN', der, y + 84, 26, COLOR.claro, 'right');
+  texto(Math.round(puntosVistosMarcador).toLocaleString('es-ES'), izq, y + 126, 40, COLOR.claro, 'left');
+  const salto = CALMA ? 0 : Math.max(0, 1 - (ahora - saltoCombo) / 160);
+  if (partida.combo > 1) { texto(String(partida.combo), izq, y + 258, 84 * (1 + 0.22 * salto), COLOR.alto, 'left'); texto('GOLPES', izq, y + 298, 32, COLOR.claro, 'left'); }
+  const m = mult();
+  if (m > 1) texto(`x${m}`, der, y + 258, 72 * (1 + (partida.combo % 10 === 0 ? 0.3 * salto : 0)), COLOR.alto, 'right');
+  // Diez cuadros que se llenan hasta el siguiente multiplicador.
+  const llenos = m === 4 ? 10 : partida.combo % 10;
+  if (partida.combo) for (let i = 0; i < 10; i++) {
+    const x = der - 146 + i * 15;
+    g.fillStyle = COLOR.oscuro; g.fillRect(x - 3, y + 275, 17, 18); g.fillStyle = i < llenos ? COLOR.alto : '#4b5563'; g.fillRect(x, y + 278, 11, 12);
+  }
 }
 function dibujarManos(ahora) {
-  const color = fase === 'jugando' && mult() === 4 ? COLOR.alto : COLOR.lado;
+  const medio = dianas ? (dianas[1].x + dianas[2].x) / 2 : W / 2;
   manos.forEach((m, i) => {
-    const e = estelas[i], u = e.at(-1);
+    const e = estelas[i], u = e.at(-1), color = (m || u || { x: 0 }).x < medio ? COLOR.lado : COLOR.rosa;
     if (m && (!u || u.x !== m.x || u.y !== m.y)) e.push({ x: m.x, y: m.y, t: ahora });
     while (e.length && ahora - e[0].t > 280) e.shift();
     g.globalCompositeOperation = 'lighter'; g.lineCap = 'round'; g.strokeStyle = color;
@@ -496,38 +633,48 @@ function dibujarManos(ahora) {
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   });
 }
+const VIDA = { golpe: 250, explosion: 300, fallo: 450 };
 function dibujarEfectos(ahora) {
-  g.globalCompositeOperation = 'lighter';
-  efectos = efectos.filter((e) => ahora - e.t < 450);
+  efectos = efectos.filter((e) => ahora - e.t < VIDA[e.tipo]);
   efectos.forEach((e) => {
-    const k = (ahora - e.t) / 450, sale = 1 - (1 - k) ** 3;
-    g.globalAlpha = (1 - k) ** 2; poner(g, halo(e.color), e.x, e.y, (e.fuerte ? 1.5 : 1) * (0.8 + 0.5 * sale));
-    g.strokeStyle = e.color; g.lineWidth = 16 * (1 - k) + 1; g.beginPath(); g.arc(e.x, e.y, RADIO * (1 + 0.9 * sale), 0, 7); g.stroke();
-    if (!e.fuerte || CALMA) return;
-    // Destello en cruz solo en los golpes perfectos.
-    g.fillStyle = COLOR.claro; const l = 190 * sale, a = 9 * (1 - k);
-    g.beginPath(); g.moveTo(e.x - l, e.y); g.lineTo(e.x, e.y - a); g.lineTo(e.x + l, e.y); g.lineTo(e.x, e.y + a); g.fill();
-    g.beginPath(); g.moveTo(e.x, e.y - l); g.lineTo(e.x + a, e.y); g.lineTo(e.x, e.y + l); g.lineTo(e.x - a, e.y); g.fill();
+    const ms = ahora - e.t;
+    if (e.tipo === 'fallo') {
+      // El que se escapa pierde el color y cae.
+      const s = ms / 1000;
+      g.globalAlpha = 1 - ms / VIDA.fallo; ponerPixel(g, piezaGris(e.carril), e.x, e.y + (CALMA ? 0 : 900 * s * s), ladoGolpe(e.carril), CALMA ? 0 : s * 1.5); g.globalAlpha = 1;
+      return;
+    }
+    // Clavado 70 ms y fuera en 180.
+    const sale = Math.max(0, (ms - 70) / 180);
+    g.globalAlpha = Math.max(0, 1 - sale);
+    if (e.tipo === 'explosion') { ponerPixel(g, piezaMina(), e.x, e.y, 130 * (CALMA ? 1 : 1 + 0.6 * sale)); g.globalAlpha = 1; return; }
+    if (e.destello) ponerPixel(g, piezaImpacto(), e.x, e.y, e.lado * (CALMA ? 1 : Math.min(1, 0.6 + ms / 100)));
+    ponerPixel(g, piezaGolpe(e.carril), e.x, e.y, ladoGolpe(e.carril) * (CALMA ? 1 : 1.12 + 0.25 * sale)); g.globalAlpha = 1;
   });
   chispas = chispas.filter((p) => ahora - p.t < 600);
-  g.lineCap = 'round';
   chispas.forEach((p) => {
-    const s = (ahora - p.t) / 1000, a = Math.max(0, s - 0.045), en = (q) => [p.x + p.vx * q, p.y + p.vy * q + 700 * q * q];
-    g.globalAlpha = Math.max(0, 1 - s / 0.6); g.strokeStyle = p.color; g.lineWidth = p.r * 0.8; g.beginPath(); g.moveTo(...en(a)); g.lineTo(...en(s)); g.stroke();
+    const s = (ahora - p.t) / 1000;
+    g.globalAlpha = Math.max(0, 1 - s / 0.6); g.fillStyle = p.color;
+    g.fillRect(p.x + p.vx * s - p.lado / 2, p.y + p.vy * s + 900 * s * s - p.lado / 2, p.lado, p.lado);
   });
-  g.lineCap = 'butt'; g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   letreros = letreros.filter((l) => ahora - l.t < 650);
-  letreros.forEach((l) => { const k = (ahora - l.t) / 650, crece = CALMA ? 1 : 1 + 0.5 * Math.max(0, 1 - k * 6); g.globalAlpha = 1 - k ** 3; texto(l.txt, l.x, l.y + RADIO + 46 - k * 30, 34 * crece, l.color); });
+  letreros.forEach((l) => { const k = (ahora - l.t) / 650, crece = CALMA ? 1 : 1 + 0.4 * Math.max(0, 1 - k * 6); g.globalAlpha = 1 - k ** 3; texto(l.txt, l.x, l.y - (CALMA ? 0 : k * 16), l.tam * crece, l.color); });
   g.globalAlpha = 1;
-  if (juicio && ahora - juicio.t < 900) {
-    const k = (ahora - juicio.t) / 900, crece = CALMA ? 1 : 1 + 0.8 * Math.max(0, 1 - k * 7);
-    g.globalAlpha = 1 - k ** 4; texto(juicio.texto, W / 2, H / 2 + 40, 72 * crece, juicio.texto === 'Te ha dado' ? COLOR.barra : COLOR.alto); g.globalAlpha = 1;
-  }
+}
+// Letras grandes del principio y del final, con el destello detrás.
+function rotulo(txt, tam, k) {
+  const crece = CALMA ? 1 : 1 + 0.35 * Math.max(0, 1 - k * 5);
+  ponerPixel(g, piezaImpacto(), W / 2, H / 2 - tam * 0.35, tam * 2.6);
+  const limite = (vista.visibleW - 80) / Math.max(1, (g.font = `${tam}px Righteous, sans-serif`, g.measureText(txt).width));
+  texto(txt, W / 2, H / 2, tam * Math.min(crece, limite), COLOR.alto);
 }
 function dibujar() {
   const ahora = performance.now(), t = fase === 'jugando' ? tiempo() : 0;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, lienzo.width, lienzo.height);
   g.setTransform(vista.escala, 0, 0, vista.escala, vista.dx, vista.dy); // a partir de aquí, en medidas del juego
+  // Empujón de cámara en los perfectos, que vuelve en 120 ms.
+  const golpe = CALMA ? 0 : 0.015 * Math.max(0, 1 - (ahora - empuje) / 120);
+  if (golpe) { g.translate(W / 2, H / 2); g.scale(1 + golpe, 1 + golpe); g.translate(-W / 2, -H / 2); }
   fondo(t); // antes de la sacudida, para que no asome el borde por los lados
   g.save(); g.translate(Math.sin(ahora / 12) * 14 * (CALMA ? 0 : Math.max(0, 1 - (ahora - sacudida) / 300)), 0);
   dianas?.forEach((d, i) => dibujarDiana(d, i, t));
@@ -537,7 +684,7 @@ function dibujar() {
       const falta = m.t - t;
       if (m.estado !== 'viva' || falta > aproximacion || falta < -0.15) continue;
       const d = dianas[m.carril];
-      g.save(); g.translate(d.x, d.y + falta / aproximacion * (fondoVisible() + 70 - d.y)); g.rotate(CALMA ? 0 : ahora / 500); poner(g, piezaMina(), 0, 0); g.restore();
+      g.save(); g.translate(d.x, d.y + falta / aproximacion * (fondoVisible() + 70 - d.y)); g.rotate(CALMA ? 0 : 0.25 * Math.sin(ahora / 160)); ponerPixel(g, piezaMina(), 0, 0, 122); g.restore();
     }
     for (const b of partida.barras) {
       const falta = b.t - t;
@@ -546,26 +693,29 @@ function dibujar() {
       if (b.tipo === 'salto') {
         // Rayo que se acerca por el suelo, en perspectiva.
         const k = (1 - Math.max(0, falta) / aproximacion) ** 2, ancho = vista.visibleW * (0.12 + 0.88 * k), y0 = H * 0.6 + (fondoVisible() - 30 - H * 0.6) * k;
-        rayo(g, (W - ancho) / 2, y0, ancho, 8 + 22 * k, '#99e5e9');
-        avisos.push(['Salta', W / 2, y0 - 30, 30 + 34 * k, '#99e5e9']);
+        rayo(g, (W - ancho) / 2, y0, ancho, 8 + 22 * k);
         continue;
       }
       const y = lineaBarra - Math.max(0, falta) / aproximacion * (lineaBarra + 40 - vista.arriba);
-      rayo(g, vista.izq, y - 13, vista.visibleW, 26, COLOR.barra);
-      avisos.push(['Agáchate', W / 2, y - 54, 52, COLOR.barra]);
+      rayo(g, vista.izq, y, vista.visibleW, 26);
     }
-    marcador(t);
-    if (t < 0) { const k = CALMA ? 0 : 1 - (-t % 1); poner(g, halo(COLOR.lado), W / 2, H / 2 - 50, 1.8); texto(String(Math.ceil(-t)), W / 2, H / 2, 170 * (1.25 - 0.25 * Math.min(1, k * 4))); }
   } else if (fase === 'colocar') {
-    const lejos = cuerpo && cuerpo.w > 330;
-    texto(!cuerpo ? 'Ponte de pie, que se te vean los hombros' : faltanPies() ? 'Aléjate hasta que se te vean los pies' : faltanCaderas() ? 'Aléjate hasta que se te vean las caderas' : lejos ? 'Aléjate un poco' : cuerpo.w < 100 ? 'Acércate un poco' : 'Toca las dos dianas de arriba para empezar', W / 2, fondoVisible() - 48, 40);
+    const lejos = cuerpo && cuerpo.w > 330, cerquita = cuerpo && cuerpo.w < 100, bien = cuerpo && !faltanPies() && !faltanCaderas() && !lejos && !cerquita;
+    if (!bien) pintarGuia();
+    placa(!cuerpo ? 'Ponte de pie, que se te vean los hombros' : faltanPies() ? 'Aléjate hasta que se te vean los pies' : faltanCaderas() ? 'Aléjate hasta que se te vean las caderas' : lejos ? 'Aléjate un poco' : cerquita ? 'Acércate un poco' : 'Toca las dos dianas de arriba para empezar',
+      bien ? COLOR.alto : COLOR.lado, { parte: sujetando ? (ahora - sujetando) / 700 : 0 });
     // Aviso de rendimiento: por debajo de 8 detecciones por segundo el modo se juega pastoso.
     const fps = fotogramas.length > 1 ? (fotogramas.length - 1) * 1000 / (fotogramas.at(-1) - fotogramas[0]) : 0;
-    if (fps > 0 && fps < 8) texto(`Tu equipo va lento: el detector funciona a ${fps.toFixed(0)} por segundo. Prueba el nivel Suave.`, W / 2, fondoVisible() - 100, 26, COLOR.alto);
-    if (sujetando) { g.fillStyle = COLOR.alto; g.fillRect(W / 2 - 200, fondoVisible() - 28, 400 * Math.min(1, (ahora - sujetando) / 700), 10); }
+    if (fps > 0 && fps < 8) texto(`Tu equipo va lento: el detector funciona a ${fps.toFixed(0)} por segundo. Prueba el nivel Suave.`, W / 2, fondoVisible() - 122, 26, COLOR.alto);
   }
   dibujarManos(ahora); dibujarEfectos(ahora);
-  avisos.splice(0).forEach((a) => texto(...a));
+  if (fase === 'jugando') {
+    marcador(t, ahora);
+    if (t < 0) rotulo(String(Math.min(3, Math.ceil(-t))), 200, 1 - (-t % 1));
+    else if (t < 0.9) { g.globalAlpha = Math.min(1, (0.9 - t) * 5); rotulo('¡A luchar!', 130, t); g.globalAlpha = 1; }
+    else if (t > cancion.dur) rotulo('¡Fin del combate!', 110, t - cancion.dur);
+    else avisarObstaculo(t, ahora);
+  }
   g.restore();
 }
 
@@ -577,7 +727,9 @@ function ajustarLienzo() {
   if (!ancho || !alto) return;
   const nueva = calcularVista({ ancho, alto, dpr: devicePixelRatio }), sueloPrevio = suelo();
   if (nueva.w === lienzo.width && nueva.h === lienzo.height && nueva.escala === vista.escala) return;
-  vista = nueva; bajarMedidas(suelo() - sueloPrevio);
+  vista = nueva; bajarMedidas(suelo() - sueloPrevio); sombra = null;
+  // Los botones van en la página y crecen con el marcador.
+  $('escena').style.setProperty('--medida', `${Math.min(ancho / W, alto / H)}px`);
   lienzo.width = vista.w; lienzo.height = vista.h; escena = null;
   if (fase === 'colocar' || fase === 'jugando') dibujar();
 }
@@ -595,6 +747,9 @@ function pantallaCompleta() {
   const cambio = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
   cambio?.catch((e) => console.warn('[Luchar] Sin pantalla completa:', e));
 }
+
+// El menú y los resultados llevan de fondo el escenario de la partida.
+function fondoDePagina(id) { document.body.style.setProperty('--fondo', `url("${rutaImagen(`luchar-fondo-${id}`)}")`); }
 
 // ---------- Flujo ----------
 const faltanCaderas = () => conSaltos() && cuerpo && cuerpo.pelvis === null;
@@ -616,7 +771,8 @@ function bucle() {
     else if (performance.now() - sujetando > 700) empezar();
   } else if (!pausa) {
     repasar(tiempo() - desfase);
-    if (tiempo() > cancion.dur) { terminar(); return; }
+    // Queda un momento para el cierre, con el público celebrándolo.
+    if (tiempo() > cancion.dur + CIERRE) { terminar(); return; }
   }
   const t0 = performance.now(); dibujar(); msDibujo = msDibujo * 0.95 + (performance.now() - t0) * 0.05;
   requestAnimationFrame(bucle);
@@ -628,13 +784,14 @@ function empezar() {
   const d = new Date(), dia = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
   // El nivel y los modificadores se guardan con la partida: son los que se
   // han usado para generarla y para juzgarla.
-  partida = { ...coreografiaDe(cancion, nivel(), opciones(), dia), nivel: nivel(), mods: opciones(), puntos: 0, combo: 0, mejorCombo: 0, superadas: { agacharse: 0, salto: 0, objeto: 0 }, minasTocadas: 0, cuenta: { Perfecto: 0, Bien: 0, Vale: 0, Fallo: 0 } };
+  partida = { ...coreografiaDe(cancion, nivel(), opciones(), dia), nivel: nivel(), mods: opciones(), puntos: 0, combo: 0, mejorCombo: 0, superadas: { agacharse: 0, salto: 0, objeto: 0 }, minasTocadas: 0, energia: 100, cuenta: { Perfecto: 0, Bien: 0, Vale: 0, Fallo: 0 } };
   fuente = ctx.createBufferSource(); fuente.buffer = cancion.buffer;
   const vol = ctx.createGain(); fuente.connect(vol).connect(ctx.destination);
   inicioAudio = ctx.currentTime + 3;
   vol.gain.setValueAtTime(1, inicioAudio + cancion.dur - 1.5); vol.gain.linearRampToValueAtTime(0, inicioAudio + cancion.dur);
   fuente.start(inicioAudio, 0, cancion.dur);
-  fase = 'jugando';
+  energiaVista = 100; nombreJugador = (leerAjustes().nombre || getLastPlayerName() || 'Tú').toUpperCase();
+  fase = 'jugando'; $('pausaBtn').hidden = false;
 }
 const nivel = () => document.querySelector('[name=nivel]:checked').value;
 function ver(id) { ['menu', 'escena', 'final'].forEach((x) => { $(x).hidden = x !== id; }); document.body.classList.toggle('playing', id === 'escena'); if (id === 'escena') ajustarLienzo(); else scrollTo(0, 0); }
@@ -951,6 +1108,7 @@ function pintarAjustes(a) {
   $('desfase').value = a.desfase; $('desfaseVal').textContent = textoDesfase(a.desfase);
   $('juez').value = a.juez; $('juezVal').textContent = a.juez.toUpperCase();
   $('escenario').value = a.escenario;
+  $('sonidoGolpes').value = a.sonidoGolpes; $('sonidoGolpesVal').textContent = `${a.sonidoGolpes} %`;
   $('anticipacion').value = a.anticipacion; $('anticipacionVal').textContent = textoAnticipacion(a.anticipacion);
 }
 function abrirAjustes() {
@@ -1037,7 +1195,7 @@ async function jugar() {
     // La baraja solo avanza si la partida llega a abrirse.
     if (!ESCENARIO_PRUEBA && elegido === SORPRESA) guardarAjuste('barajaEscenarios', { quedan: toca.quedan, ultimo: toca.ultimo });
     escena = null; avisar(''); cuerpo = null; puntosVistos = null; olvidarSilueta(); estelas = [[], []]; puntosVistosMarcador = 0; huella = null; alturas = []; dianas = null; manos = [null, null]; efectos = []; chispas = []; letreros = []; juicio = null; costes = []; fotogramas = []; pausa = false;
-    fase = 'colocar'; ver('escena');
+    fase = 'colocar'; $('pausaBtn').hidden = true; ver('escena'); fondoDePagina(toca.id);
     if (!bucleVivo) { bucleVivo = true; requestAnimationFrame(bucle); }
   } catch (e) {
     console.error(e);
@@ -1121,8 +1279,11 @@ $('desfase').addEventListener('input', () => { const v = Number($('desfase').val
 $('juez').addEventListener('change', () => { guardarAjuste('juez', $('juez').value); $('juezVal').textContent = $('juez').value.toUpperCase(); aplicarAjustes(); });
 $('anticipacion').addEventListener('input', () => { const v = Number($('anticipacion').value); guardarAjuste('anticipacion', v); $('anticipacionVal').textContent = textoAnticipacion(v); aplicarAjustes(); });
 $('escenario').replaceChildren(...[{ id: SORPRESA, nombre: 'Sorpresa, cambia en cada canción' }, ...ESCENARIOS].map((x) => { const op = document.createElement('option'); op.value = x.id; op.textContent = x.nombre; return op; }));
+fondoDePagina(ESCENARIOS.some((x) => x.id === ajustesIniciales.escenario) ? ajustesIniciales.escenario : ajustesIniciales.barajaEscenarios.ultimo || ESCENARIOS[0].id);
+$('sonidoGolpes').addEventListener('input', () => { const v = Number($('sonidoGolpes').value); guardarAjuste('sonidoGolpes', v); $('sonidoGolpesVal').textContent = `${v} %`; aplicarAjustes(); });
 $('escenario').addEventListener('change', () => guardarAjuste('escenario', $('escenario').value));
 // Sin el foco, para que Espacio siga siendo la pausa.
+$('pausaBtn').addEventListener('click', () => { if (!pausa) pausar(true); });
 $('pantallaCompleta').addEventListener('click', () => { $('pantallaCompleta').blur(); pantallaCompleta(); });
 new ResizeObserver(ajustarLienzo).observe($('escena'));
 addEventListener('resize', ajustarLienzo); // también avisa si cambia el zoom
@@ -1144,12 +1305,12 @@ $('pausaSalir').addEventListener('click', alMenu);
 $('jugar').disabled = true;
 cargarCanciones().catch((e) => { console.error(e); avisar('No puedo leer tu biblioteca de canciones. Recarga la página y vuelve a intentarlo.'); });
 // La leyenda del menú usa las mismas piezas que el juego. Se pinta con la letra ya cargada.
-document.fonts.load('40px Righteous').finally(() => {
+Promise.allSettled([document.fonts.load('40px Righteous'), cargarPiezas()]).then(() => {
   document.querySelectorAll('[data-pieza]').forEach((l) => {
     const x = l.getContext('2d'), p = l.dataset.pieza; x.translate(48, 48);
-    if (p === 'agachate') rayo(x, -48, 0, 96, 12, COLOR.barra);
-    else if (p === 'salta') rayo(x, -48, 0, 96, 12, '#99e5e9');
-    else poner(x, { golpe: () => piezaGolpe(1), patada: () => piezaGolpe(4), mina: piezaMina, bola: piezaBola }[p](), 0, 0, p === 'bola' ? 0.36 : 0.62);
+    if (p === 'agachate') { rayo(x, -48, -26, 96, 10); flecha(x, 0, 18, 20, ABAJO, COLOR.claro); }
+    else if (p === 'salta') { rayo(x, -48, 28, 96, 10); flecha(x, 0, -16, 20, ARRIBA, COLOR.claro); }
+    else ponerPixel(x, { golpe: () => piezaGolpe(1), patada: () => piezaGolpe(4), mina: piezaMina, barril: piezaBarril }[p](), 0, 0, 94);
   });
 });
 if (EN_PRUEBAS) window.__ritmo = () => ({ fase, t: ctx && fase === 'jugando' ? tiempo() : null, partida, cuerpo, manos, dianas, retraso, huella, esCuerpo, msDibujo, medidas, costes, delegado, fps: fotogramas.length > 1 ? (fotogramas.length - 1) * 1000 / (fotogramas.at(-1) - fotogramas[0]) : 0 });

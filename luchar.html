@@ -96,9 +96,9 @@
     <ul class="leyenda">
       <li><canvas width="96" height="96" data-pieza="golpe" aria-hidden="true"></canvas><div><b>Guantes</b><span>Golpéalos con la mano cuando lleguen a su diana.</span></div></li>
       <li><canvas width="96" height="96" data-pieza="patada" aria-hidden="true"></canvas><div><b>Botas</b><span>Pega una patada o una rodillada con esa pierna.</span></div></li>
-      <li><canvas width="96" height="96" data-pieza="agachate" aria-hidden="true"></canvas><div><b>Rayo rosa</b><span>Baja desde arriba. Agáchate.</span></div></li>
-      <li><canvas width="96" height="96" data-pieza="bola" aria-hidden="true"></canvas><div><b>Bolas</b><span>Aparta el cuerpo. Si son dos, ponte de perfil.</span></div></li>
-      <li><canvas width="96" height="96" data-pieza="salta" aria-hidden="true"></canvas><div><b>Rayo claro</b><span>Viene por el suelo. Salta.</span></div></li>
+      <li><canvas width="96" height="96" data-pieza="agachate" aria-hidden="true"></canvas><div><b>Rayo alto</b><span>Baja desde arriba. Agáchate.</span></div></li>
+      <li><canvas width="96" height="96" data-pieza="barril" aria-hidden="true"></canvas><div><b>Barriles</b><span>Aparta el cuerpo. Si son dos, ponte de perfil.</span></div></li>
+      <li><canvas width="96" height="96" data-pieza="salta" aria-hidden="true"></canvas><div><b>Rayo bajo</b><span>Viene por el suelo. Salta.</span></div></li>
       <li><canvas width="96" height="96" data-pieza="mina" aria-hidden="true"></canvas><div><b>Trampas</b><span>No las toques.</span></div></li>
     </ul>
   </section>
@@ -128,6 +128,11 @@
       <div class="param-header"><label class="param-label" for="anticipacion">Anticipación</label><span class="param-value" id="anticipacionVal">1,8 s</span></div>
       <input type="range" id="anticipacion" min="1" max="3" step="0.1" value="1.8">
       <p class="param-help">Segundos que tarda un objeto en aparecer antes de llegar a su sitio.</p>
+    </div>
+    <div class="param">
+      <div class="param-header"><label class="param-label" for="sonidoGolpes">Sonido de los golpes</label><span class="param-value" id="sonidoGolpesVal">40 %</span></div>
+      <input type="range" id="sonidoGolpes" min="0" max="100" step="5" value="40">
+      <p class="param-help">Suena cada vez que aciertas, por encima de la música.</p>
     </div>
     <div class="param">
       <div class="param-header"><label class="param-label" for="escenario">Escenario</label></div>
@@ -163,6 +168,7 @@
 <div id="escena" hidden>
   <video id="video" playsinline muted></video>
   <canvas id="lienzo" width="1280" height="720"></canvas>
+  <button type="button" id="pausaBtn" title="Pausa (Espacio)" aria-label="Pausa" hidden>⏸</button>
   <button type="button" id="pantallaCompleta" title="Pantalla completa (F)" aria-label="Pantalla completa">⛶</button>
 </div>
 
