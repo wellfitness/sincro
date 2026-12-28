@@ -41,6 +41,9 @@
 const CACHE_VERSION = 'sincro-v98';
 const PRECACHE      = `${CACHE_VERSION}-shell`;
 const RUNTIME       = `${CACHE_VERSION}-runtime`;
+// Los archivos del detector de Luchar, unos 20 MB. Es el mismo nombre que CACHE
+// en luchar-descarga.js y no lleva la versión, para no bajarlos en cada una.
+const DETECTOR      = 'sincro-detector-v1';
 
 // Versión que llevan las direcciones de JS y CSS (`?v=98`), en el precache y en
 // las etiquetas de los HTML. El HTML llega de la red y el JS de la caché, así
@@ -110,7 +113,21 @@ const PRECACHE_URLS = [
   '/stepmania-web/js/luchar-autostepper.js',
   '/stepmania-web/js/luchar-backup.js',
   '/stepmania-web/js/luchar-biblioteca.js',
-  '/stepmania-web/js/luchar-detector.worker.js'
+  '/stepmania-web/js/luchar-detector.worker.js',
+  '/stepmania-web/js/luchar-puntuacion.js',
+  '/stepmania-web/js/luchar-vigia.js',
+  '/stepmania-web/js/luchar-calidad.js',
+  '/stepmania-web/js/luchar-descarga.js',
+  '/stepmania-web/js/luchar-vista.js',
+  '/stepmania-web/js/luchar-sesion.js',
+  '/stepmania-web/js/luchar-escenarios.js',
+  '/stepmania-web/img/luchar-piezas.webp',
+  '/stepmania-web/img/luchar-fondo-puerto.webp',
+  '/stepmania-web/img/luchar-fondo-dojo.webp',
+  '/stepmania-web/img/luchar-fondo-gimnasio.webp',
+  '/stepmania-web/img/luchar-fondo-mercado.webp',
+  '/stepmania-web/img/luchar-fondo-feria.webp',
+  '/stepmania-web/img/luchar-fondo-volcan.webp'
 ].map((url) => url.startsWith('/stepmania-web/') ? `${url}?v=${ASSET_VERSION}` : url);
 
 self.addEventListener('install', (event) => {
@@ -138,7 +155,7 @@ self.addEventListener('activate', (event) => {
     caches.keys()
       .then((keys) => Promise.all(
         keys
-          .filter((k) => k.startsWith('sincro-') && k !== PRECACHE && k !== RUNTIME)
+          .filter((k) => k.startsWith('sincro-') && k !== PRECACHE && k !== RUNTIME && k !== DETECTOR)
           .map((k) => caches.delete(k))
       ))
       .then(() => self.clients.claim())

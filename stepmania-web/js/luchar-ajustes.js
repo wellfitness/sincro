@@ -11,9 +11,13 @@ const POR_DEFECTO = {
   // precisión (j4–j7), segundos de anticipación con los que aparecen los
   // objetos, espejo, y cómo se ve la lista de canciones.
   desfase: 0, juez: 'j5', anticipacion: 1.8, espejo: false, orden: 'titulo-asc', filtroNivel: '',
+  // Escenario fijo o 'sorpresa', y los que quedan por salir antes de repetir.
+  escenario: 'sorpresa', barajaEscenarios: { quedan: [], ultimo: '' },
 };
 const JUECES = ['j4', 'j5', 'j6', 'j7'];
 const NIVELES = ['suave', 'normal', 'intenso'];
+// Los mismos de luchar-escenarios.js, que no se carga en todas las páginas.
+const ESCENARIOS = ['puerto', 'dojo', 'gimnasio', 'mercado', 'feria', 'volcan'];
 const esObjeto = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 function leerAjustes() {
@@ -22,6 +26,7 @@ function leerAjustes() {
   const d = esObjeto(datos) ? datos : {};
   const num = (v, def, min = 0, max = 0.3) => (Number.isFinite(+v) && +v >= min && +v <= max ? +v : def);
   const texto = (v, def, max) => (typeof v === 'string' && v.length <= max ? v : def);
+  const baraja = esObjeto(d.barajaEscenarios) ? d.barajaEscenarios : {};
   return {
     retraso: num(d.retraso, POR_DEFECTO.retraso),
     delegado: typeof d.delegado === 'string' ? d.delegado : '',
@@ -35,6 +40,11 @@ function leerAjustes() {
     espejo: d.espejo === true,
     orden: texto(d.orden, POR_DEFECTO.orden, 24),
     filtroNivel: NIVELES.includes(d.filtroNivel) ? d.filtroNivel : POR_DEFECTO.filtroNivel,
+    escenario: ESCENARIOS.includes(d.escenario) ? d.escenario : POR_DEFECTO.escenario,
+    barajaEscenarios: {
+      quedan: Array.isArray(baraja.quedan) ? [...new Set(baraja.quedan)].filter((id) => ESCENARIOS.includes(id)) : [],
+      ultimo: ESCENARIOS.includes(baraja.ultimo) ? baraja.ultimo : '',
+    },
   };
 }
 

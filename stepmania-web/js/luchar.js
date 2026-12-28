@@ -12,7 +12,9 @@ const { ETIQUETAS: ETIQUETAS_RADAR, calcularRadar, valoresDe } = window.LucharRa
 const { ORDENES, ORDEN_POR_DEFECTO, cancionesVisibles, elegirAlAzar } = window.LucharSelector;
 const NOMBRE_NIVEL = { suave: 'Suave', normal: 'Normal', intenso: 'Intenso' };
 const TODOS_LOS_MOVIMIENTOS = { patadas: true, esquivar: true, agacharse: true, saltar: true, trampas: true };
-const { W, H, COLOR, halo, golpe: piezaGolpe, diana: piezaDiana, mina: piezaMina, bola: piezaBola, poner, rayo, colorCarril, oir, pintarEscenario } = window.LucharEscenario;
+const { W, H, COLOR, halo, golpe: piezaGolpe, diana: piezaDiana, mina: piezaMina, bola: piezaBola, poner, rayo, colorCarril, oir, cargarEscenario, pintarEscenario } = window.LucharEscenario;
+const { ESCENARIOS, SORPRESA, siguienteEscenario } = window.LucharEscenarios;
+const { calcularVista } = window.LucharVista;
 const { leerAjustes, guardarAjuste } = window.LucharAjustes;
 const { Aviso, textoDeError } = window.LucharAvisos;
 const VERSION = new URL(document.currentScript.src, location.href).searchParams.get('v') || '';
@@ -26,7 +28,7 @@ let aproximacion = 1.8;
 // Los modos de prueba, sin cámara o con un vídeo, solo existen en el equipo de desarrollo.
 const EN_PRUEBAS = location.hostname === 'localhost';
 const params = new URLSearchParams(EN_PRUEBAS ? location.search : '');
-const DEMO = params.has('demo'), VIDEO_PRUEBA = params.get('video');
+const DEMO = params.has('demo'), VIDEO_PRUEBA = params.get('video'), ESCENARIO_PRUEBA = params.get('escenario');
 
 let ctx, worker, delegado = '', ocupado = false, bucleVivo = false, arranque = 0;
 let cancion, fuente, partida = null, fase = 'menu', inicioAudio = 0;
@@ -40,6 +42,13 @@ const detectoresPie = [crearDetectorPie(), crearDetectorPie()];
 let pausa = false, ocupadoDesde = 0, preparando = false;
 const nuevaCapa = () => { const l = document.createElement('canvas'); l.width = W / 2; l.height = H / 2; const x = l.getContext('2d'); x.scale(0.5, 0.5); return x; };
 const relleno = nuevaCapa(), contorno = nuevaCapa();
+// Qué parte se ve, en medidas del juego. El juego ocupa 1280 × 720 en el centro
+// y el escenario llena lo que sobra a los lados, arriba o abajo.
+let vista = calcularVista({ ancho: W, alto: H });
+const fondoVisible = () => vista.arriba + vista.visibleH;
+// Hasta dónde llega la imagen de la cámara. Se apoya en el borde de abajo para
+// que el cuerpo no quede cortado en el aire en pantallas más altas que 16:9.
+const suelo = () => (DEMO ? H : fondoVisible());
 let retraso = Math.min(0.3, Math.max(0, Number(leerAjustes().retraso) || 0.09));
 // Lo que cambia cómo se juzga: desfase global, ventanas de precisión y anticipación.
 let desfase = 0, ventanas = VENTANAS, margenAcierto = MARGEN;
@@ -156,7 +165,7 @@ async function elegirDelegado() {
 function encaje() {
   const e = Math.max(W / video.videoWidth, H / video.videoHeight);
   const w = video.videoWidth * e, h = video.videoHeight * e;
-  return { x: (W - w) / 2, y: (H - h) / 2, w, h };
+  return { x: (W - w) / 2, y: h > vista.visibleH ? vista.arriba + (vista.visibleH - h) / 2 : suelo() - h, w, h };
 }
 const aLienzo = (p) => { const r = encaje(); return { x: W - (r.x + p.x * r.w), y: r.y + p.y * r.h, v: p.visibility ?? 1 }; };
 
@@ -182,7 +191,7 @@ function colocarDianas(c) {
   if (conPatadas() && c.tobillos && c.rodillas) {
     // Línea del pie: media espinilla de cada pierna, con las medidas tomadas al colocarse.
     lineasPie = [0, 1].map((i) => lineaPie(c.tobillos[i], c.rodillas[i]));
-    const y = Math.min(H - 90, c.cadera + 0.2 * (c.cadera - c.y));
+    const y = Math.min(suelo() - 90, c.cadera + 0.2 * (c.cadera - c.y));
     dianas.push({ x: c.x - 48, y }, { x: c.x + 48, y });
   }
   anchoFijo = c.w; altoFijo = c.y; lineaBarra = c.nariz + 0.55 * c.w;
@@ -190,10 +199,10 @@ function colocarDianas(c) {
 function recibir(p, t) {
   puntosVistos = p;
   if (p[11].v < 0.5 || p[12].v < 0.5) { cuerpo = null; manos = [null, null]; return; }
-  const pies = [25, 26, 27, 28].every((i) => p[i].v > 0.5 && p[i].y < H);
+  const pies = [25, 26, 27, 28].every((i) => p[i].v > 0.5 && p[i].y < suelo());
   cuerpo = { x: (p[11].x + p[12].x) / 2, y: (p[11].y + p[12].y) / 2, w: Math.hypot(p[11].x - p[12].x, p[11].y - p[12].y), nariz: p[0].y,
-    pelvis: p[23].v > 0.5 && p[24].v > 0.5 && Math.max(p[23].y, p[24].y) < H ? (p[23].y + p[24].y) / 2 : null,
-    cadera: [23, 24, 25, 26].every((i) => p[i].v > 0.5 && p[i].y < H) ? (p[23].y + p[24].y) / 2 : null,
+    pelvis: p[23].v > 0.5 && p[24].v > 0.5 && Math.max(p[23].y, p[24].y) < suelo() ? (p[23].y + p[24].y) / 2 : null,
+    cadera: [23, 24, 25, 26].every((i) => p[i].v > 0.5 && p[i].y < suelo()) ? (p[23].y + p[24].y) / 2 : null,
     tobillos: pies ? [p[27].y, p[28].y] : null,
     rodillas: pies ? [p[25].y, p[26].y] : null };
   const previasManos = manos;
@@ -390,15 +399,19 @@ function camara(imagen, alfa = 1) {
   const r = encaje();
   g.save(); g.globalAlpha = alfa; g.translate(W, 0); g.scale(-1, 1); g.drawImage(imagen, r.x, r.y, r.w, r.h); g.restore();
 }
+// El escenario se amplía sin suavizar, para que se vea el píxel.
+function ponerEscena() {
+  g.imageSmoothingEnabled = false; g.drawImage(escena.capa, escena.x, escena.y, escena.w, escena.h); g.imageSmoothingEnabled = true;
+}
 // El escenario se pinta en todo menos en el hueco del cuerpo, donde va el fotograma que se analizó.
 function fondo(t) {
   const m = fase === 'jugando' ? mult() : 1;
   // El escenario se repinta la mitad de las veces, para dejar gráfica libre al detector.
-  if (!escena || (turno = !turno)) escena = pintarEscenario({ pulso: fase === 'jugando' ? (t - cancion.inicio) * cancion.bpm / 60 : performance.now() / 900, oido: fase === 'jugando' ? oir(cancion.sonido, t) : null, mult: m });
+  if (!escena || (turno = !turno)) escena = pintarEscenario({ vista, pulso: fase === 'jugando' ? (t - cancion.inicio) * cancion.bpm / 60 : performance.now() / 900, oido: fase === 'jugando' ? oir(cancion.sonido, t) : null, mult: m });
   const conCuerpo = puntosVistos && (DEMO ? haySilueta : imagenSilueta);
-  if (!conCuerpo) { g.globalAlpha = DEMO ? 1 : 0.7; g.drawImage(escena, 0, 0, W, H); g.globalAlpha = 1; return; }
+  if (!conCuerpo) { ponerEscena(); return; }
   if (DEMO) g.drawImage(relleno.canvas, 0, 0, W, H); else camara(recorte);
-  g.globalCompositeOperation = 'source-out'; g.drawImage(escena, 0, 0, W, H); g.globalCompositeOperation = 'source-over';
+  g.globalCompositeOperation = 'source-out'; ponerEscena(); g.globalCompositeOperation = 'source-over';
   if (!DEMO && cuadro) { g.globalCompositeOperation = 'destination-over'; camara(cuadro); g.globalCompositeOperation = 'source-over'; }
   if (DEMO) { g.globalAlpha = 0.55; g.drawImage(relleno.canvas, 0, 0, W, H); g.globalAlpha = 1; g.drawImage(contorno.canvas, 0, 0, W, H); return; }
   g.globalCompositeOperation = 'lighter';
@@ -410,9 +423,9 @@ function dibujarDiana(d, i, t) {
   const color = colorCarril(i), r = i >= 4 ? 52 : RADIO;
   if (fase === 'jugando') {
     // Carril de luz por el que sube el objeto.
-    const luz = g.createLinearGradient(0, d.y + r, 0, H);
+    const luz = g.createLinearGradient(0, d.y + r, 0, fondoVisible());
     luz.addColorStop(0, color + '4d'); luz.addColorStop(1, color + '0d');
-    g.fillStyle = luz; g.fillRect(d.x - 4, d.y + r, 8, H - d.y - r);
+    g.fillStyle = luz; g.fillRect(d.x - 4, d.y + r, 8, fondoVisible() - d.y - r);
   }
   const apagada = fase === 'colocar' && i !== 1 && i !== 2;
   g.globalAlpha = apagada ? 0.3 : 1;
@@ -451,21 +464,21 @@ function dibujarObjeto(b, falta) {
     const p = punto(k);
     g.globalAlpha = Math.max(0, 1 - despues * 3); poner(g, piezaBola(), p.x, p.y, p.r * (1 + despues * 2) / 100); g.globalAlpha = 1;
   }
-  avisos.push([b.lado === 'puerta' ? 'Ponte de perfil' : 'Apártate', W / 2, H - 56, 52, COLOR.barra]);
+  avisos.push([b.lado === 'puerta' ? 'Ponte de perfil' : 'Apártate', W / 2, fondoVisible() - 56, 52, COLOR.barra]);
 }
 function marcador(t) {
   // Los puntos corren hasta su valor en vez de saltar.
   puntosVistosMarcador += (partida.puntos - puntosVistosMarcador) * 0.2;
   if (Math.abs(partida.puntos - puntosVistosMarcador) < 1) puntosVistosMarcador = partida.puntos;
-  texto(Math.round(puntosVistosMarcador).toLocaleString('es-ES'), 34, 78, 58, COLOR.claro, 'left');
-  const m = mult(), color = m === 4 ? COLOR.alto : m > 1 ? COLOR.lado : COLOR.claro, x = W - 78, y = 82;
+  texto(Math.round(puntosVistosMarcador).toLocaleString('es-ES'), vista.izq + 34, vista.arriba + 78, 58, COLOR.claro, 'left');
+  const m = mult(), color = m === 4 ? COLOR.alto : m > 1 ? COLOR.lado : COLOR.claro, x = vista.izq + vista.visibleW - 78, y = vista.arriba + 82;
   g.globalAlpha = m > 1 ? 0.6 : 0.2; poner(g, halo(color), x, y, 0.8); g.globalAlpha = 1;
   g.beginPath(); g.arc(x, y, 46, 0, 7); g.fillStyle = COLOR.oscuro + 'e6'; g.fill(); g.lineWidth = 9; g.strokeStyle = '#374151'; g.stroke();
   // El aro se llena hasta el siguiente multiplicador.
   g.beginPath(); g.arc(x, y, 46, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (m === 4 ? 1 : (partida.combo % 10) / 10)); g.lineCap = 'round'; g.strokeStyle = color; g.stroke(); g.lineCap = 'butt';
   texto(`x${m}`, x, y + 15, 42, color);
   if (partida.combo > 1) texto(`${partida.combo} seguidas`, x - 66, y + 11, 30, color, 'right');
-  g.fillStyle = '#37415199'; g.fillRect(0, 0, W, 8); g.fillStyle = color; g.fillRect(0, 0, W * Math.max(0, t) / cancion.dur, 8);
+  g.fillStyle = '#37415199'; g.fillRect(vista.izq, vista.arriba, vista.visibleW, 8); g.fillStyle = color; g.fillRect(vista.izq, vista.arriba, vista.visibleW * Math.max(0, t) / cancion.dur, 8);
 }
 function dibujarManos(ahora) {
   const color = fase === 'jugando' && mult() === 4 ? COLOR.alto : COLOR.lado;
@@ -513,8 +526,9 @@ function dibujarEfectos(ahora) {
 }
 function dibujar() {
   const ahora = performance.now(), t = fase === 'jugando' ? tiempo() : 0;
-  g.clearRect(0, 0, W, H);
-  fondo(t); // antes de la sacudida, para que no asome el vídeo por los lados
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, lienzo.width, lienzo.height);
+  g.setTransform(vista.escala, 0, 0, vista.escala, vista.dx, vista.dy); // a partir de aquí, en medidas del juego
+  fondo(t); // antes de la sacudida, para que no asome el borde por los lados
   g.save(); g.translate(Math.sin(ahora / 12) * 14 * (CALMA ? 0 : Math.max(0, 1 - (ahora - sacudida) / 300)), 0);
   dianas?.forEach((d, i) => dibujarDiana(d, i, t));
   if (fase === 'jugando') {
@@ -523,7 +537,7 @@ function dibujar() {
       const falta = m.t - t;
       if (m.estado !== 'viva' || falta > aproximacion || falta < -0.15) continue;
       const d = dianas[m.carril];
-      g.save(); g.translate(d.x, d.y + falta / aproximacion * (H + 70 - d.y)); g.rotate(CALMA ? 0 : ahora / 500); poner(g, piezaMina(), 0, 0); g.restore();
+      g.save(); g.translate(d.x, d.y + falta / aproximacion * (fondoVisible() + 70 - d.y)); g.rotate(CALMA ? 0 : ahora / 500); poner(g, piezaMina(), 0, 0); g.restore();
     }
     for (const b of partida.barras) {
       const falta = b.t - t;
@@ -531,28 +545,55 @@ function dibujar() {
       if (b.tipo === 'objeto') { dibujarObjeto(b, falta); continue; }
       if (b.tipo === 'salto') {
         // Rayo que se acerca por el suelo, en perspectiva.
-        const k = (1 - Math.max(0, falta) / aproximacion) ** 2, ancho = W * (0.12 + 0.88 * k), y0 = H * 0.6 + (H * 0.4 - 30) * k;
+        const k = (1 - Math.max(0, falta) / aproximacion) ** 2, ancho = vista.visibleW * (0.12 + 0.88 * k), y0 = H * 0.6 + (fondoVisible() - 30 - H * 0.6) * k;
         rayo(g, (W - ancho) / 2, y0, ancho, 8 + 22 * k, '#99e5e9');
         avisos.push(['Salta', W / 2, y0 - 30, 30 + 34 * k, '#99e5e9']);
         continue;
       }
-      const y = lineaBarra - Math.max(0, falta) / aproximacion * (lineaBarra + 40);
-      rayo(g, 0, y - 13, W, 26, COLOR.barra);
+      const y = lineaBarra - Math.max(0, falta) / aproximacion * (lineaBarra + 40 - vista.arriba);
+      rayo(g, vista.izq, y - 13, vista.visibleW, 26, COLOR.barra);
       avisos.push(['Agáchate', W / 2, y - 54, 52, COLOR.barra]);
     }
     marcador(t);
     if (t < 0) { const k = CALMA ? 0 : 1 - (-t % 1); poner(g, halo(COLOR.lado), W / 2, H / 2 - 50, 1.8); texto(String(Math.ceil(-t)), W / 2, H / 2, 170 * (1.25 - 0.25 * Math.min(1, k * 4))); }
   } else if (fase === 'colocar') {
     const lejos = cuerpo && cuerpo.w > 330;
-    texto(!cuerpo ? 'Ponte de pie, que se te vean los hombros' : faltanPies() ? 'Aléjate hasta que se te vean los pies' : faltanCaderas() ? 'Aléjate hasta que se te vean las caderas' : lejos ? 'Aléjate un poco' : cuerpo.w < 100 ? 'Acércate un poco' : 'Toca las dos dianas de arriba para empezar', W / 2, H - 48, 40);
+    texto(!cuerpo ? 'Ponte de pie, que se te vean los hombros' : faltanPies() ? 'Aléjate hasta que se te vean los pies' : faltanCaderas() ? 'Aléjate hasta que se te vean las caderas' : lejos ? 'Aléjate un poco' : cuerpo.w < 100 ? 'Acércate un poco' : 'Toca las dos dianas de arriba para empezar', W / 2, fondoVisible() - 48, 40);
     // Aviso de rendimiento: por debajo de 8 detecciones por segundo el modo se juega pastoso.
     const fps = fotogramas.length > 1 ? (fotogramas.length - 1) * 1000 / (fotogramas.at(-1) - fotogramas[0]) : 0;
-    if (fps > 0 && fps < 8) texto(`Tu equipo va lento: el detector funciona a ${fps.toFixed(0)} por segundo. Prueba el nivel Suave.`, W / 2, H - 100, 26, COLOR.alto);
-    if (sujetando) { g.fillStyle = COLOR.alto; g.fillRect(W / 2 - 200, H - 28, 400 * Math.min(1, (ahora - sujetando) / 700), 10); }
+    if (fps > 0 && fps < 8) texto(`Tu equipo va lento: el detector funciona a ${fps.toFixed(0)} por segundo. Prueba el nivel Suave.`, W / 2, fondoVisible() - 100, 26, COLOR.alto);
+    if (sujetando) { g.fillStyle = COLOR.alto; g.fillRect(W / 2 - 200, fondoVisible() - 28, 400 * Math.min(1, (ahora - sujetando) / 700), 10); }
   }
   dibujarManos(ahora); dibujarEfectos(ahora);
   avisos.splice(0).forEach((a) => texto(...a));
   g.restore();
+}
+
+// ---------- Pantalla ----------
+// Ajusta el lienzo al tamaño real. Reasignar el ancho o el alto lo borra, así
+// que solo se hace si cambian y se repinta antes de que se vea en blanco.
+function ajustarLienzo() {
+  const { clientWidth: ancho, clientHeight: alto } = $('escena');
+  if (!ancho || !alto) return;
+  const nueva = calcularVista({ ancho, alto, dpr: devicePixelRatio }), sueloPrevio = suelo();
+  if (nueva.w === lienzo.width && nueva.h === lienzo.height && nueva.escala === vista.escala) return;
+  vista = nueva; bajarMedidas(suelo() - sueloPrevio);
+  lienzo.width = vista.w; lienzo.height = vista.h; escena = null;
+  if (fase === 'colocar' || fase === 'jugando') dibujar();
+}
+// Si a mitad de partida cambia la forma de la pantalla, el cuerpo se mueve con
+// el borde de abajo y lo que se midió al colocarse tiene que moverse igual.
+function bajarMedidas(d) {
+  if (!d || !dianas) return;
+  dianas.forEach((x) => { x.y += d; });
+  lineasPie = lineasPie.map((y) => y + d); lineaBarra += d; altoFijo += d;
+  alturas.forEach((a) => { a.nariz += d; a.pelvis += d; });
+  if (fase === 'jugando') partida.barras.forEach((b) => b.bolas?.forEach((o) => { o.y += d; }));
+}
+// Si el navegador no deja, se sigue jugando en la ventana.
+function pantallaCompleta() {
+  const cambio = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  cambio?.catch((e) => console.warn('[Luchar] Sin pantalla completa:', e));
 }
 
 // ---------- Flujo ----------
@@ -596,7 +637,7 @@ function empezar() {
   fase = 'jugando';
 }
 const nivel = () => document.querySelector('[name=nivel]:checked').value;
-function ver(id) { ['menu', 'escena', 'final'].forEach((x) => { $(x).hidden = x !== id; }); if (id !== 'escena') scrollTo(0, 0); }
+function ver(id) { ['menu', 'escena', 'final'].forEach((x) => { $(x).hidden = x !== id; }); document.body.classList.toggle('playing', id === 'escena'); if (id === 'escena') ajustarLienzo(); else scrollTo(0, 0); }
 function parar() { try { fuente?.stop(); } catch { /* aún no había empezado */ } fuente = null; }
 function apagarCamara() { video.srcObject?.getTracks().forEach((p) => p.stop()); video.srcObject = null; }
 
@@ -909,6 +950,7 @@ const textoAnticipacion = (v) => `${v.toFixed(1).replace('.', ',')} s`;
 function pintarAjustes(a) {
   $('desfase').value = a.desfase; $('desfaseVal').textContent = textoDesfase(a.desfase);
   $('juez').value = a.juez; $('juezVal').textContent = a.juez.toUpperCase();
+  $('escenario').value = a.escenario;
   $('anticipacion').value = a.anticipacion; $('anticipacionVal').textContent = textoAnticipacion(a.anticipacion);
 }
 function abrirAjustes() {
@@ -974,6 +1016,9 @@ async function jugar() {
   const botones = [$('jugar'), $('otra')], intento = ++arranque, sigue = () => intento === arranque;
   botones.forEach((b) => { b.disabled = true; });
   preparando = true;
+  // Cada canción sale con otro escenario, salvo que haya uno fijo en Ajustes.
+  const { escenario: elegido, barajaEscenarios } = leerAjustes(), toca = siguienteEscenario({ ...barajaEscenarios, elegido: ESCENARIO_PRUEBA || elegido });
+  const decorado = cargarEscenario(toca.id);
   try {
     ctx = ensureAudioCtx(); if (ctx.state === 'suspended') await ctx.resume();
     avisar('Preparando la canción…');
@@ -987,8 +1032,11 @@ async function jugar() {
     await conLimite(prepararCamara(sigue), 60000, 'La cámara tarda demasiado en responder. Vuelve a intentarlo.');
     if (!sigue()) return;
     await conLimite(prepararDetector(sigue), 45000, 'El detector de movimiento tarda demasiado en arrancar. Recarga la página y vuelve a intentarlo.');
+    await decorado;
     if (!sigue()) return;
-    avisar(''); cuerpo = null; puntosVistos = null; olvidarSilueta(); estelas = [[], []]; puntosVistosMarcador = 0; huella = null; alturas = []; dianas = null; manos = [null, null]; efectos = []; chispas = []; letreros = []; juicio = null; costes = []; fotogramas = []; pausa = false;
+    // La baraja solo avanza si la partida llega a abrirse.
+    if (!ESCENARIO_PRUEBA && elegido === SORPRESA) guardarAjuste('barajaEscenarios', { quedan: toca.quedan, ultimo: toca.ultimo });
+    escena = null; avisar(''); cuerpo = null; puntosVistos = null; olvidarSilueta(); estelas = [[], []]; puntosVistosMarcador = 0; huella = null; alturas = []; dianas = null; manos = [null, null]; efectos = []; chispas = []; letreros = []; juicio = null; costes = []; fotogramas = []; pausa = false;
     fase = 'colocar'; ver('escena');
     if (!bucleVivo) { bucleVivo = true; requestAnimationFrame(bucle); }
   } catch (e) {
@@ -1033,6 +1081,7 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (fase !== 'jugando' && fase !== 'colocar') return;
+  if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); pantallaCompleta(); return; }
   if (pausa) { trapTabKey(e, $('pausaOverlay')); if (e.code === 'Escape') { e.preventDefault(); pausar(false); } return; }
   if (fase === 'colocar') { if (e.code === 'Escape') alMenu(); return; }
   if (e.code === 'Escape' || e.code === 'Space') { e.preventDefault(); pausar(true); }
@@ -1071,6 +1120,12 @@ $('cerrarAjustes').addEventListener('click', cerrarAjustes);
 $('desfase').addEventListener('input', () => { const v = Number($('desfase').value); guardarAjuste('desfase', v); $('desfaseVal').textContent = textoDesfase(v); aplicarAjustes(); });
 $('juez').addEventListener('change', () => { guardarAjuste('juez', $('juez').value); $('juezVal').textContent = $('juez').value.toUpperCase(); aplicarAjustes(); });
 $('anticipacion').addEventListener('input', () => { const v = Number($('anticipacion').value); guardarAjuste('anticipacion', v); $('anticipacionVal').textContent = textoAnticipacion(v); aplicarAjustes(); });
+$('escenario').replaceChildren(...[{ id: SORPRESA, nombre: 'Sorpresa, cambia en cada canción' }, ...ESCENARIOS].map((x) => { const op = document.createElement('option'); op.value = x.id; op.textContent = x.nombre; return op; }));
+$('escenario').addEventListener('change', () => guardarAjuste('escenario', $('escenario').value));
+// Sin el foco, para que Espacio siga siendo la pausa.
+$('pantallaCompleta').addEventListener('click', () => { $('pantallaCompleta').blur(); pantallaCompleta(); });
+new ResizeObserver(ajustarLienzo).observe($('escena'));
+addEventListener('resize', ajustarLienzo); // también avisa si cambia el zoom
 // Auto-detectar: el modo ya compensa la latencia de salida del audio, así que
 // solo se mide la del propio navegador.
 $('autoDesfase').addEventListener('click', () => {

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import pkg from '../stepmania-web/js/luchar-ajustes.js';
+import escenarios from '../stepmania-web/js/luchar-escenarios.js';
 const { leerAjustes, guardarAjuste, CLAVE } = pkg;
 
 const store = {};
@@ -14,7 +15,8 @@ describe('ajustes de Luchar', () => {
   it('empieza con los valores por defecto', () => {
     expect(leerAjustes()).toEqual({ retraso: 0.09, delegado: '', nombre: '', nivel: 'normal',
       opciones: { patadas: true, esquivar: true, agacharse: true, saltar: true, trampas: true }, cancionId: null,
-      desfase: 0, juez: 'j5', anticipacion: 1.8, espejo: false, orden: 'titulo-asc', filtroNivel: '' });
+      desfase: 0, juez: 'j5', anticipacion: 1.8, espejo: false, orden: 'titulo-asc', filtroNivel: '',
+      escenario: 'sorpresa', barajaEscenarios: { quedan: [], ultimo: '' } });
   });
   it('acepta los ajustes nuevos dentro de su rango', () => {
     store[CLAVE] = JSON.stringify({ desfase: -120, juez: 'j7', anticipacion: 2.5, espejo: true, orden: 'bpm-desc', filtroNivel: 'intenso' });
@@ -35,6 +37,26 @@ describe('ajustes de Luchar', () => {
     expect(a.espejo).toBe(false);
     expect(a.orden).toBe('titulo-asc');
     expect(a.filtroNivel).toBe('');
+  });
+  it('recuerda el escenario elegido y los que quedan por salir', () => {
+    for (const id of [escenarios.SORPRESA, ...escenarios.ESCENARIOS.map((e) => e.id)]) {
+      guardarAjuste('escenario', id);
+      expect(leerAjustes().escenario).toBe(id);
+    }
+    guardarAjuste('barajaEscenarios', { quedan: ['feria', 'dojo'], ultimo: 'puerto' });
+    expect(leerAjustes().barajaEscenarios).toEqual({ quedan: ['feria', 'dojo'], ultimo: 'puerto' });
+  });
+  it('descarta un escenario o una baraja que no valen', () => {
+    for (const malo of ['azotea', 3, null, {}]) {
+      store[CLAVE] = JSON.stringify({ escenario: malo });
+      expect(leerAjustes().escenario).toBe('sorpresa');
+    }
+    for (const mala of ['x', null, [], { quedan: 'feria', ultimo: 7 }, { quedan: ['azotea', 3, null], ultimo: 'azotea' }]) {
+      store[CLAVE] = JSON.stringify({ barajaEscenarios: mala });
+      expect(leerAjustes().barajaEscenarios).toEqual({ quedan: [], ultimo: '' });
+    }
+    store[CLAVE] = JSON.stringify({ barajaEscenarios: { quedan: ['feria', 'x', 'feria', 'dojo'], ultimo: 'dojo' } });
+    expect(leerAjustes().barajaEscenarios).toEqual({ quedan: ['feria', 'dojo'], ultimo: 'dojo' });
   });
   it('conserva lo guardado al cambiar un ajuste', () => {
     guardarAjuste('retraso', 0.12);
