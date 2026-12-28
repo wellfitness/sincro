@@ -17,6 +17,8 @@ const POR_DEFECTO = {
   sonidoGolpes: 40,
   // Calidad de la cámara elegida y la que mejor le ha ido al equipo en automático.
   calidad: 'auto', calidadAuto: 'media',
+  // Quién sale en pantalla: un luchador que copia tus movimientos o la imagen de la cámara.
+  figura: 'luchador',
 };
 const JUECES = ['j4', 'j5', 'j6', 'j7'];
 const NIVELES = ['suave', 'normal', 'intenso'];
@@ -24,6 +26,8 @@ const NIVELES = ['suave', 'normal', 'intenso'];
 const ESCENARIOS = ['puerto', 'dojo', 'gimnasio', 'mercado', 'feria', 'volcan'];
 // Las mismas de luchar-calidad.js.
 const CALIDADES = ['alta', 'media', 'rapida'];
+// Las mismas de luchar-luchador.js.
+const FIGURAS = ['luchador', 'luchadora', 'camara'];
 const esObjeto = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 function leerAjustes() {
@@ -50,6 +54,7 @@ function leerAjustes() {
     sonidoGolpes: num(d.sonidoGolpes, POR_DEFECTO.sonidoGolpes, 0, 100),
     calidad: CALIDADES.includes(d.calidad) ? d.calidad : POR_DEFECTO.calidad,
     calidadAuto: CALIDADES.includes(d.calidadAuto) ? d.calidadAuto : POR_DEFECTO.calidadAuto,
+    figura: FIGURAS.includes(d.figura) ? d.figura : POR_DEFECTO.figura,
     barajaEscenarios: {
       quedan: Array.isArray(baraja.quedan) ? [...new Set(baraja.quedan)].filter((id) => ESCENARIOS.includes(id)) : [],
       ultimo: ESCENARIOS.includes(baraja.ultimo) ? baraja.ultimo : '',

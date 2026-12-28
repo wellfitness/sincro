@@ -22,6 +22,7 @@ const { crearVigia, crearGestoPausa } = window.LucharVigia;
 const { ESCENARIOS, SORPRESA, siguienteEscenario } = window.LucharEscenarios;
 const { calcularVista, FIGURA, ENTERA, encuadreDe, colocarCamara } = window.LucharVista;
 const { leerAjustes, guardarAjuste } = window.LucharAjustes;
+const Luchador = window.LucharLuchador;
 const { Aviso, textoDeError, estadoCamara } = window.LucharAvisos;
 const VERSION = new URL(document.currentScript.src, location.href).searchParams.get('v') || '';
 const URL_WORKER = new URL(`luchar-detector.worker.js?v=${VERSION}`, document.currentScript.src).href;
@@ -61,7 +62,12 @@ let pausa = false, motivoPausa = '', sigueEn = 0, ocupadoDesde = 0, preparando =
 // la canción no cambia, para que se vea lo que saltas y lo que te agachas.
 let encuadre = ENTERA, pendiente = null;
 let activa = calidad(), conMascara = null, probadas = [], calidadLista = false;
-const sinMascara = () => DEMO || !activa.mascara;
+// Quién sale en pantalla. Con un luchador el recorte de la cámara no hace falta y
+// el detector va más ligero. Los golpes se miden igual, con los puntos de quien juega.
+let figura = Luchador.SIN_FIGURA, talla = null, postura = null;
+const conLuchador = () => Luchador.cargado(figura);
+const pideMascara = (c) => c.mascara && !conLuchador();
+const sinMascara = () => DEMO || !pideMascara(activa);
 const nuevaCapa = () => { const l = document.createElement('canvas'); l.width = W / 2; l.height = H / 2; const x = l.getContext('2d'); x.scale(0.5, 0.5); return x; };
 const relleno = nuevaCapa(), contorno = nuevaCapa();
 // Qué parte se ve, en medidas del juego. El juego ocupa 1280 × 720 en el centro
@@ -105,7 +111,7 @@ async function prepararCamara(sigue) {
   // Si se ha cancelado mientras el vídeo arrancaba, se apaga la cámara.
   if (!sigue()) apagarCamara();
 }
-function crearDetector(preferido, mascara = activa.mascara) {
+function crearDetector(preferido, mascara = pideMascara(activa)) {
   return new Promise((ok, mal) => {
     const w = new Worker(URL_WORKER);
     const fallar = (m) => {
@@ -145,7 +151,7 @@ async function prepararDetector(sigue) {
   if (DEMO) return;
   const { calidad: elegida, calidadAuto } = leerAjustes();
   activa = calidad(elegida === 'auto' ? calidadAuto : elegida); probadas = []; calidadLista = elegida !== 'auto';
-  if (worker && conMascara === activa.mascara) return;
+  if (worker && conMascara === pideMascara(activa)) return;
   const nuevo = await crearDetector(leerAjustes().delegado || 'GPU');
   // Si se ha cancelado mientras arrancaba, se tira el detector recién creado.
   if (sigue && !sigue()) { nuevo.w.terminate(); return; }
@@ -187,16 +193,18 @@ async function medirEquipo() {
 async function ajustarCalidad(ms) {
   probadas.push(activa.id);
   const id = siguienteCalidad(activa.id, ms, probadas), intento = arranque;
-  if (id === activa.id) { calidadLista = true; guardarAjuste('calidadAuto', id); return; }
+  // Sin recorte todo va más rápido, así que lo que se mide con un luchador no sirve para la imagen de la cámara.
+  const recordar = () => { if (!conLuchador()) guardarAjuste('calidadAuto', id); };
+  if (id === activa.id) { calidadLista = true; recordar(); return; }
   const nueva = calidad(id);
-  if (nueva.mascara !== conMascara) {
+  if (pideMascara(nueva) !== conMascara) {
     let nuevo;
-    try { nuevo = await crearDetector(delegado, nueva.mascara); } catch { calidadLista = true; return; /* se sigue con la que ya funciona */ }
+    try { nuevo = await crearDetector(delegado, pideMascara(nueva)); } catch { calidadLista = true; return; /* se sigue con la que ya funciona */ }
     // Si ya ha empezado la canción no se cambia, para no cortar la partida.
     if (fase !== 'colocar' || intento !== arranque) { nuevo.w.terminate(); return; }
     usar(nuevo); olvidarSilueta();
   }
-  activa = nueva; guardarAjuste('calidadAuto', id);
+  activa = nueva; recordar();
 }
 async function elegirDelegado(ms) {
   medidas[delegado] = ms;
@@ -474,6 +482,8 @@ function prepararSilueta(pintarForma) {
   relleno.globalCompositeOperation = contorno.globalCompositeOperation = 'source-over';
   relleno.clearRect(0, 0, W, H); contorno.clearRect(0, 0, W, H);
   pintarForma(relleno);
+  // Con un luchador esta forma no se ve, solo dice si un objeto te toca.
+  if (conLuchador()) { haySilueta = true; return; }
   for (const [grosor, alfa] of [[GROSOR + 8, 0.06], [GROSOR + 4, 0.1], [GROSOR, 1]]) {
     contorno.globalAlpha = alfa;
     for (let k = 0; k < 12; k++) contorno.drawImage(relleno.canvas, Math.cos(k * Math.PI / 6) * grosor, Math.sin(k * Math.PI / 6) * grosor, W, H);
@@ -490,7 +500,7 @@ function siluetaDeCamara(imagen, nuevoRecorte, nuevoCuadro) {
   while (ecos.length > 2) ecos.pop().close();
   recorte?.close(); cuadro?.close(); imagenSilueta = imagen; recorte = nuevoRecorte; cuadro = nuevoCuadro;
 }
-function olvidarSilueta() { [imagenSilueta, recorte, cuadro, ...ecos].forEach((i) => i?.close()); imagenSilueta = recorte = cuadro = null; ecos = []; haySilueta = false; }
+function olvidarSilueta() { [imagenSilueta, recorte, cuadro, ...ecos].forEach((i) => i?.close()); imagenSilueta = recorte = cuadro = null; ecos = []; haySilueta = false; postura = null; pasos = 0; }
 // Figura de una persona hecha con los puntos del cuerpo. La usan la calidad
 // rápida y la demo, que no tienen recorte, y la guía para colocarse. Las medidas
 // van en anchos de hombros, `u`, que en un cuerpo de pie son un quinto de su altura.
@@ -524,7 +534,52 @@ function trazarFigura(x, p, u) {
   x.beginPath(); x.ellipse(p[0].x, p[0].y - 0.05 * u, 0.25 * u, 0.33 * u, 0, 0, 7); x.fill();
 }
 // De perfil los hombros se juntan, así que en la partida manda el ancho medido al colocarse.
-const siluetaDePuntos = (p) => prepararSilueta((x) => trazarFigura(x, p, Math.min(300, Math.max(60, fase === 'jugando' ? anchoFijo : Math.hypot(p[11].x - p[12].x, p[11].y - p[12].y)))));
+function siluetaDePuntos(p) {
+  siluetaDeForma(p);
+  if (conLuchador()) moverLuchador(p);
+}
+const siluetaDeForma = (p) => prepararSilueta((x) => trazarFigura(x, p, Math.min(300, Math.max(60, fase === 'jugando' ? anchoFijo : Math.hypot(p[11].x - p[12].x, p[11].y - p[12].y)))));
+// El luchador se pinta una vez por postura, en capas que se turnan para que las dos
+// anteriores hagan la estela cuando vas encadenando.
+const capasLuchador = [nuevaCapa(), nuevaCapa(), nuevaCapa()], tintaLuchador = nuevaCapa();
+let pasos = 0;
+const capaLuchador = (atras) => capasLuchador[(pasos - 1 - atras) % 3];
+const FILO = '#10081a', PIXEL = 2; // lo que mide un píxel de la capa en medidas del juego
+function moverLuchador(p) {
+  if (fase === 'colocar') talla = Luchador.medirTalla(p, talla);
+  if (!talla) talla = 1;
+  postura = Luchador.suavizar(postura, p, talla);
+  const x = capasLuchador[pasos++ % 3], z = tintaLuchador;
+  z.globalCompositeOperation = x.globalCompositeOperation = 'source-over';
+  z.clearRect(0, 0, W, H); x.clearRect(0, 0, W, H);
+  Luchador.pintar(z, figura, postura, talla);
+  // Un filo oscuro alrededor y, con el multiplicador al máximo, otro dorado por fuera.
+  const orla = (grosor, color) => {
+    for (let k = 0; k < 8; k++) x.drawImage(z.canvas, Math.sign(Math.round(Math.cos(k * Math.PI / 4) * 2)) * grosor, Math.sign(Math.round(Math.sin(k * Math.PI / 4) * 2)) * grosor, W, H);
+    x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, W, H); x.globalCompositeOperation = 'source-over';
+  };
+  if (fase === 'jugando' && mult() === 4) {
+    orla(2 * PIXEL, COLOR.alto);
+    x.drawImage(tintar(z.canvas, FILO), 0, 0, W, H);
+  } else orla(PIXEL, FILO);
+  // La luz del escenario también le da a él.
+  if (escena?.tinte) { z.globalCompositeOperation = 'source-atop'; z.globalAlpha = 0.14; z.fillStyle = escena.tinte; z.fillRect(0, 0, W, H); z.globalAlpha = 1; }
+  x.drawImage(z.canvas, 0, 0, W, H);
+}
+const tinta = nuevaCapa();
+function tintar(original, color) {
+  tinta.globalCompositeOperation = 'source-over'; tinta.clearRect(0, 0, W, H);
+  for (const [a, b] of [[PIXEL, 0], [-PIXEL, 0], [0, PIXEL], [0, -PIXEL]]) tinta.drawImage(original, a, b, W, H);
+  tinta.globalCompositeOperation = 'source-in'; tinta.fillStyle = color; tinta.fillRect(0, 0, W, H);
+  return tinta.canvas;
+}
+function dibujarLuchador(m) {
+  if (!pasos) return;
+  g.imageSmoothingEnabled = false;
+  if (!CALMA && m >= 2) for (let i = Math.min(2, pasos - 1); i > 0; i--) { g.globalAlpha = (0.4 - 0.14 * i) * (m - 1) / 3; g.drawImage(capaLuchador(i).canvas, 0, 0, W, H); }
+  g.globalAlpha = 1; g.drawImage(capaLuchador(0).canvas, 0, 0, W, H);
+  g.imageSmoothingEnabled = true;
+}
 // Contorno de una persona de pie con los brazos arriba, del tamaño y en el sitio
 // en los que luego te vas a ver.
 let guia = null;
@@ -560,6 +615,7 @@ function fondo(t) {
   if (!escena || (turno = !turno)) escena = pintarEscenario({ vista, pulso: fase === 'jugando' ? (t - cancion.inicio) * cancion.bpm / 60 : performance.now() / 900, oido: fase === 'jugando' ? oir(cancion.sonido, t) : null, mult: m });
   const conCuerpo = puntosVistos && (sinMascara() ? haySilueta : imagenSilueta);
   if (!conCuerpo) { sombra = null; ponerEscena(); carriles(t); return; }
+  if (conLuchador()) { ponerEscena(); carriles(t); sombraCuerpo(); dibujarLuchador(m); return; }
   if (sinMascara()) g.drawImage(relleno.canvas, 0, 0, W, H); else camara(recorte);
   g.globalCompositeOperation = 'source-out'; ponerEscena();
   // Lo que se pinta así solo cae sobre el escenario, así que queda detrás del cuerpo.
@@ -578,7 +634,7 @@ function sombraCuerpo() {
   const p = puntosVistos, pies = [27, 28, 29, 30, 31, 32].filter((k) => p[k].v > 0.5 && p[k].y < suelo());
   if (!pies.length || !cuerpo) { sombra = null; return; }
   const x = pies.reduce((a, k) => a + p[k].x, 0) / pies.length, y = Math.max(...pies.map((k) => p[k].y)) + 6;
-  const ancho = Math.max(1.1 * cuerpo.w, Math.abs(p[27].x - p[28].x) + 0.5 * cuerpo.w);
+  const ancho = Math.max(1.1 * cuerpo.w, Math.abs(p[27].x - p[28].x) + 0.5 * cuerpo.w) * (conLuchador() ? 1.5 : 1);
   if (!sombra) sombra = { y };
   sombra.y += (y - sombra.y) * (y > sombra.y ? 0.5 : 0.03);
   const k = Math.max(0.5, 1 - (sombra.y - y) / 300), rx = ancho * 0.62 * k;
@@ -717,7 +773,7 @@ function dibujarManos(ahora) {
       g.globalAlpha = 0.55 * v; g.lineWidth = 4 + 26 * v; g.beginPath(); g.moveTo(e[k - 1].x, e[k - 1].y); g.lineTo(e[k].x, e[k].y); g.stroke();
     }
     g.lineCap = 'butt';
-    if (m) { g.globalAlpha = 0.9; poner(g, halo(color), m.x, m.y, 0.5); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.beginPath(); g.arc(m.x, m.y, 15, 0, 7); g.fillStyle = COLOR.claro; g.fill(); g.lineWidth = 4; g.strokeStyle = COLOR.oscuro; g.stroke(); }
+    if (m) { g.globalAlpha = 0.9; poner(g, halo(color), m.x, m.y, 0.5); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; if (conLuchador()) return; /* ya se ven sus puños */ g.beginPath(); g.arc(m.x, m.y, 15, 0, 7); g.fillStyle = COLOR.claro; g.fill(); g.lineWidth = 4; g.strokeStyle = COLOR.oscuro; g.stroke(); }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   });
 }
@@ -1447,6 +1503,7 @@ async function jugar() {
   // Cada canción sale con otro escenario, salvo que haya uno fijo en Ajustes.
   const { escenario: elegido, barajaEscenarios } = leerAjustes(), toca = siguienteEscenario({ ...barajaEscenarios, elegido: ESCENARIO_PRUEBA || elegido });
   const decorado = cargarEscenario(toca.id);
+  const { figura: quien } = leerAjustes(), luchador = Luchador.cargarLuchador(quien, rutaImagen(`luchar-${quien}`));
   try {
     ctx = ensureAudioCtx(); if (ctx.state === 'suspended') await ctx.resume();
     avisar('Preparando la canción…');
@@ -1461,6 +1518,8 @@ async function jugar() {
       if (!sesion || !sigue()) throw e;
       console.error(e); saltarCancion(); return;
     }
+    await luchador; if (!sigue()) return;
+    figura = quien; talla = null;
     avisar('Encendiendo la cámara…');
     if (!sigue()) return;
     await conLimite(prepararCamara(sigue), 60000, 'La cámara tarda demasiado en responder. Vuelve a intentarlo.');
@@ -1586,6 +1645,20 @@ $('cerrarAjustes').addEventListener('click', cerrarAjustes);
 $('desfase').addEventListener('input', () => { const v = Number($('desfase').value); guardarAjuste('desfase', v); $('desfaseVal').textContent = textoDesfase(v); aplicarAjustes(); });
 $('juez').addEventListener('change', () => { guardarAjuste('juez', $('juez').value); $('juezVal').textContent = $('juez').value.toUpperCase(); aplicarAjustes(); });
 $('anticipacion').addEventListener('input', () => { const v = Number($('anticipacion').value); guardarAjuste('anticipacion', v); $('anticipacionVal').textContent = textoAnticipacion(v); aplicarAjustes(); });
+// Los luchadores se ven en guardia, con el mismo dibujo que en el juego.
+$('figuras').replaceChildren(...Luchador.FIGURAS.map((x) => {
+  const tarjeta = document.createElement('label'), radio = document.createElement('input'), nombre = document.createElement('b'), texto = document.createElement('span');
+  tarjeta.className = 'opcion figura'; nombre.textContent = x.nombre; texto.textContent = Luchador.esLuchador(x.id) ? 'Copia tus movimientos.' : 'Te ves a ti sobre el escenario.';
+  radio.type = 'radio'; radio.name = 'figura'; radio.value = x.id; radio.className = 'visually-hidden'; radio.checked = x.id === ajustesIniciales.figura;
+  radio.addEventListener('change', () => guardarAjuste('figura', x.id));
+  const foto = document.createElement(Luchador.esLuchador(x.id) ? 'canvas' : 'div'); foto.className = 'retrato'; foto.setAttribute('aria-hidden', 'true');
+  if (foto.getContext) {
+    foto.width = 400; foto.height = 300;
+    Luchador.cargarLuchador(x.id, rutaImagen(`luchar-${x.id}`)).then(() => { const c = foto.getContext('2d'); c.translate(200, 162); c.scale(1.15, 1.15); Luchador.pintar(c, x.id, Luchador.GUARDIA, 1); });
+  } else foto.textContent = '📷';
+  tarjeta.append(radio, foto, nombre, texto);
+  return tarjeta;
+}));
 // Los escenarios se eligen por su dibujo, y el del cartel cambia con ellos.
 $('escenarios').replaceChildren(...[{ id: SORPRESA, nombre: 'Sorpresa' }, ...ESCENARIOS].map((x) => {
   const tarjeta = document.createElement('label'), radio = document.createElement('input'), foto = document.createElement('div'), nombre = document.createElement('b');
@@ -1642,5 +1715,5 @@ Promise.allSettled([document.fonts.load('40px Righteous'), cargarPiezas()]).then
     else ponerPixel(x, { golpe: () => piezaGolpe(1), patada: () => piezaGolpe(4), mina: piezaMina, barril: piezaBarril }[p](), 0, 0, 94);
   });
 });
-if (EN_PRUEBAS) window.__ritmo = () => ({ fase, t: ctx && fase === 'jugando' ? tiempo() : null, partida, cuerpo, manos, dianas, retraso, huella, esCuerpo, msDibujo, medidas, costes, delegado, calidad: activa.id, pausa, motivoPausa, sigueEn, fps: fotogramas.length > 1 ? (fotogramas.length - 1) * 1000 / (fotogramas.at(-1) - fotogramas[0]) : 0 });
+if (EN_PRUEBAS) window.__ritmo = () => ({ figura, talla, conMascara, fase, t: ctx && fase === 'jugando' ? tiempo() : null, partida, cuerpo, manos, dianas, retraso, huella, esCuerpo, msDibujo, medidas, costes, delegado, calidad: activa.id, pausa, motivoPausa, sigueEn, fps: fotogramas.length > 1 ? (fotogramas.length - 1) * 1000 / (fotogramas.at(-1) - fotogramas[0]) : 0 });
 })();

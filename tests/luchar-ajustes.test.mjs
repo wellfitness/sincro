@@ -17,7 +17,7 @@ describe('ajustes de Luchar', () => {
       opciones: { patadas: true, esquivar: true, agacharse: true, saltar: true, trampas: true }, cancionId: null,
       desfase: 0, juez: 'j5', anticipacion: 1.8, espejo: false, orden: 'titulo-asc', filtroNivel: '',
       escenario: 'sorpresa', barajaEscenarios: { quedan: [], ultimo: '' }, sonidoGolpes: 40,
-      calidad: 'auto', calidadAuto: 'media' });
+      calidad: 'auto', calidadAuto: 'media', figura: 'luchador' });
   });
   it('acepta los ajustes nuevos dentro de su rango', () => {
     store[CLAVE] = JSON.stringify({ desfase: -120, juez: 'j7', anticipacion: 2.5, espejo: true, orden: 'bpm-desc', filtroNivel: 'intenso' });
