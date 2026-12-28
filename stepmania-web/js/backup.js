@@ -32,10 +32,10 @@ async function exportBackupZip() {
       const audioBytes = new Uint8Array(await s.audioBlob.arrayBuffer());
       files.push({ name: audioName, data: audioBytes });
       files.push({ name: sscName,  data: enc.encode(s.sscText) });
-      // Runs de los dos juegos que cuelgan de esta biblioteca: baile y Luchar.
-      // La DB es compartida con GH; si exportamos sin filtrar metemos runs de
-      // guitarra en el backup de stepmania.
-      const runs = (await dbRunsForSong(s.id)).filter(r => ['sm', 'luchar'].includes(r.gameType || 'sm'));
+      // Solo los runs de baile. La DB es compartida con GH; si exportamos sin
+      // filtrar metemos runs de guitarra en el backup de stepmania. Los de
+      // Luchar tampoco van: tienen su propia base y su propia copia.
+      const runs = filterRunsByGame(await dbRunsForSong(s.id), 'sm');
       // Strip campos regenerables al importar (id viene del autoincrement nuevo,
       // chartId y playerLower se recalculan en función del nuevo songId).
       meta.songs.push({
@@ -118,10 +118,14 @@ function _objetoDeRun(valor) {
 }
 
 // Normaliza un run que viene de una copia de seguridad y lo recoloca en la canción
-// recién insertada. Solo se admiten los juegos de la biblioteca de baile: 'sm' y
-// 'luchar'. Cualquier otro valor (o un ZIP manipulado) se guarda como 'sm'. El
-// run se reconstruye con lista blanca: no se arrastra nada más del fichero.
+// recién insertada. Esta es la copia de baile: cualquier otro juego (o un ZIP
+// manipulado) se guarda como 'sm'. Los runs de Luchar de copias antiguas se
+// descartan (devuelve null): Luchar tiene su propia base y su propia copia, y
+// guardarlos como baile los metería en el ranking de una dificultad que no
+// existe. El run se reconstruye con lista blanca: no se arrastra nada más del
+// fichero.
 function runImportado(runData, newId) {
+  if (runData && runData.gameType === 'luchar') return null;
   const { sanitizePlayerName, chartIdOf, normalizeImportedGrade, normalizeImportedText } = _helpersPuntuacion();
   const playerName = sanitizePlayerName(runData.playerName);
   const chartKey = normalizeImportedText(runData.chartKey, 32);
@@ -138,7 +142,7 @@ function runImportado(runData, newId) {
     judgments: _objetoDeRun(runData.judgments),
     mods: _objetoDeRun(runData.mods),
     playedAt: Number.isFinite(+runData.playedAt) ? +runData.playedAt : Date.now(),
-    gameType: runData.gameType === 'luchar' ? 'luchar' : 'sm'
+    gameType: 'sm'
   };
 }
 
@@ -306,6 +310,7 @@ async function _importBackupZip(file, status) {
   }
   let imported = 0;
   let runsSkipped = 0;
+  let runsLuchar = 0;
   let songsSkipped = 0;
   for (const songMeta of meta.songs) {
     // Una canción corrupta no puede tumbar la importación entera: el error se
@@ -357,7 +362,9 @@ async function _importBackupZip(file, status) {
             // Los numéricos se coaccionan y el juego se valida dentro de
             // runImportado: llegan de un fichero que elige la usuaria y se
             // pintan sin escapar en la Biblioteca y los rankings.
-            await dbRunAdd(runImportado(runData, newId));
+            const normalizado = runImportado(runData, newId);
+            if (!normalizado) { runsLuchar++; continue; }
+            await dbRunAdd(normalizado);
           } catch (runErr) {
             runsSkipped++;
             console.warn('Puntuación no restaurada de "' + (songMeta.title || '?') + '":', runErr);
@@ -376,6 +383,7 @@ async function _importBackupZip(file, status) {
   const avisos = [];
   if (songsSkipped) avisos.push(`${songsSkipped} canción${songsSkipped === 1 ? '' : 'es'} no restaurada${songsSkipped === 1 ? '' : 's'}`);
   if (runsSkipped) avisos.push(`${runsSkipped} puntuación${runsSkipped === 1 ? '' : 'es'} sin restaurar`);
+  if (runsLuchar) avisos.push(`${runsLuchar} puntuación${runsLuchar === 1 ? '' : 'es'} de Luchar sin restaurar (van en la copia de Luchar)`);
   const avisoTxt = avisos.length ? ` · ${avisos.join(' · ')}` : '';
   status.innerHTML = `<span style="color:${avisos.length ? 'var(--color-warning)' : 'var(--color-success)'}">✓ ${imported} canciones restauradas${avisoTxt}</span>`;
   // Refresh UI if we're on library

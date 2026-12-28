@@ -117,14 +117,19 @@ const parecido = (a, b) => {
   return aa && bb ? ab / Math.sqrt(aa * bb) : 0;
 };
 
-function crearCancion({ id, nombre, buffer, bpm, inicio, dur }) {
+function crearCancion({ id, nombre, buffer, bpm, inicio, dur, coreos }) {
   const d = Math.min(buffer.duration, dur || 150);
-  return { id, nombre, buffer, bpm, inicio, dur: d, sonido: escuchar(buffer, d) };
+  return { id, nombre, buffer, bpm, inicio, dur: d, coreos: coreos || null, sonido: escuchar(buffer, d) };
 }
 
-function detectarPulso(buffer) {
+// `dur` (opcional) son los segundos que se van a jugar. Analizar el archivo
+// entero en una canción larga no aporta nada y multiplica la espera, así que
+// el pulso se busca solo en esa parte.
+function detectarPulso(buffer, dur) {
   const P = window.AudioPipeline;
-  const graves = P.bassEmphasize(P.toMono(buffer), buffer.sampleRate);
+  const mono = P.toMono(buffer);
+  const tope = Number.isFinite(+dur) && +dur > 0 ? Math.min(mono.length, Math.round(+dur * buffer.sampleRate)) : mono.length;
+  const graves = P.bassEmphasize(mono.subarray(0, tope), buffer.sampleRate);
   const { env, framesPerSec } = P.computeEnergyEnvelope(graves, buffer.sampleRate);
   const odf = P.computeODF(env);
   const { bpm, inicio } = elegirPulso(odf, framesPerSec, P.detectBPM(odf, framesPerSec));
@@ -136,13 +141,19 @@ function detectarPulso(buffer) {
 function cancionDeBiblioteca(song, buffer) {
   const bpmOk = Number.isFinite(+song.bpm) && +song.bpm >= 40 && +song.bpm <= 300;
   const offsetOk = Number.isFinite(+song.offsetSec);
-  const detectado = bpmOk && offsetOk ? null : detectarPulso(buffer);
+  // La duración la decide quien creó la canción (el generador analiza solo
+  // una parte del audio y el juego reproduce esa misma parte). Sin duración
+  // guardada se queda el tope de 150 s de `crearCancion`.
+  const dur = Number.isFinite(+song.duration) && +song.duration > 0 ? +song.duration : undefined;
+  const detectado = bpmOk && offsetOk ? null : detectarPulso(buffer, dur);
   return crearCancion({
     id: song.id,
     nombre: song.title || 'Sin título',
     buffer,
     bpm: bpmOk ? +song.bpm : detectado.bpm,
-    inicio: offsetOk ? +song.offsetSec : detectado.inicio
+    inicio: offsetOk ? +song.offsetSec : detectado.inicio,
+    dur,
+    coreos: song.coreos
   });
 }
 
@@ -233,7 +244,90 @@ function crearCoreografia(cancion, nivel, opciones, dia) {
   return { notas: jugables, barras, minas };
 }
 
-const api = { PASO_SONIDO, NIVELES, HUECO_MANO, HUECO_PATADA, afinarPulso, elegirPulso, escuchar, crearCancion, cancionDeBiblioteca, detectarPulso, crearCoreografia };
+// ---------- Coreografía guardada ---------------------------------------------
+// La coreografía que genera `crearCoreografia` lleva estado de partida
+// (`estado`, `ok`). Para guardarla en la librería se empaqueta sin ese estado y
+// con los tiempos en milisegundos; al cargarla se reconstruye viva. Los datos
+// que llegan de un fichero importado se validan enteros: una coreografía con
+// un carril o un tiempo que no cuadran no se carga.
+const TIPOS_BARRA = ['agacharse', 'salto', 'objeto'];
+const LADOS = ['puerta', 'izquierda', 'derecha'];
+const MAX_NOTAS = 20000, MAX_BARRAS = 2000, MAX_MINAS = 5000, MAX_TIEMPO = 3600;
+const milisegundos = (t) => Math.round(t * 1000) / 1000;
+
+function empaquetarCoreografia(coreo) {
+  const { notas = [], barras = [], minas = [] } = coreo || {};
+  return {
+    notas: notas.map((n) => ({ t: milisegundos(n.t), carril: n.carril })),
+    barras: barras.map((b) => (b.tipo === 'objeto'
+      ? { t: milisegundos(b.t), tipo: b.tipo, lado: b.lado }
+      : { t: milisegundos(b.t), tipo: b.tipo })),
+    minas: minas.map((m) => ({ t: milisegundos(m.t), carril: m.carril })),
+  };
+}
+
+function desempaquetarCoreografia(datos) {
+  if (!datos || typeof datos !== 'object' || Array.isArray(datos)) return null;
+  const { notas, barras, minas } = datos;
+  if (!Array.isArray(notas) || !Array.isArray(barras) || !Array.isArray(minas)) return null;
+  if (notas.length > MAX_NOTAS || barras.length > MAX_BARRAS || minas.length > MAX_MINAS) return null;
+  const tiempo = (v) => Number.isFinite(+v) && +v >= 0 && +v <= MAX_TIEMPO;
+  const carril = (v) => Number.isInteger(v) && v >= 0 && v <= 5;
+  const esObjeto = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+  for (const n of notas) if (!esObjeto(n) || !tiempo(n.t) || !carril(n.carril)) return null;
+  for (const b of barras) {
+    if (!esObjeto(b) || !tiempo(b.t) || !TIPOS_BARRA.includes(b.tipo)) return null;
+    if (b.tipo === 'objeto' && !LADOS.includes(b.lado)) return null;
+  }
+  for (const m of minas) if (!esObjeto(m) || !tiempo(m.t) || !carril(m.carril)) return null;
+  return {
+    notas: notas.map((n) => ({ t: +n.t, carril: n.carril, estado: 'viva' })),
+    barras: barras.map((b) => (b.tipo === 'objeto'
+      ? { t: +b.t, tipo: b.tipo, lado: b.lado, estado: 'viva', ok: false }
+      : { t: +b.t, tipo: b.tipo, estado: 'viva', ok: false })),
+    minas: minas.map((m) => ({ t: +m.t, carril: m.carril, estado: 'viva' })),
+  };
+}
+
+// Espejo: intercambia las dos manos y las dos patadas (carriles 0↔3, 1↔2 y
+// 4↔5) y el lado de los objetos que hay que esquivar. Devuelve una coreografía
+// nueva, sin tocar la que recibe, para poder jugar en espejo sin cambiar la
+// guardada.
+const CARRIL_ESPEJO = [3, 2, 1, 0, 5, 4];
+const LADO_ESPEJO = { izquierda: 'derecha', derecha: 'izquierda', puerta: 'puerta' };
+function espejoCoreografia(coreo) {
+  const { notas = [], barras = [], minas = [] } = coreo || {};
+  return {
+    notas: notas.map((n) => ({ ...n, carril: CARRIL_ESPEJO[n.carril] ?? n.carril })),
+    barras: barras.map((b) => (b.lado ? { ...b, lado: LADO_ESPEJO[b.lado] ?? b.lado } : { ...b })),
+    minas: minas.map((m) => ({ ...m, carril: CARRIL_ESPEJO[m.carril] ?? m.carril })),
+  };
+}
+
+// La coreografía guardada en la librería manda; si la canción no la trae para
+// ese nivel (o la que trae no es válida), se genera al vuelo como siempre.
+// Con `opciones.espejo` la coreografía resultante sale invertida.
+function coreografiaDe(cancion, nivel, opciones, dia) {
+  const { espejo = false } = opciones || {};
+  const guardada = desempaquetarCoreografia(cancion.coreos && cancion.coreos[nivel]);
+  const coreo = guardada ? filtrarCoreografia(guardada, opciones) : crearCoreografia(cancion, nivel, opciones, dia);
+  return espejo ? espejoCoreografia(coreo) : coreo;
+}
+
+// La coreografía guardada trae todos los movimientos. Lo que la usuaria
+// desactive en el menú se quita aquí, sin volver a generar nada.
+function filtrarCoreografia(coreo, opciones) {
+  const { patadas = true, esquivar = true, agacharse = true, saltar = true, trampas = true } = opciones || {};
+  const { notas = [], barras = [], minas = [] } = coreo || {};
+  return {
+    notas: patadas ? notas.slice() : notas.filter((n) => n.carril < 4),
+    barras: barras.filter((b) => (b.tipo === 'objeto' ? esquivar : b.tipo === 'agacharse' ? agacharse : saltar)),
+    minas: trampas ? minas.slice() : [],
+  };
+}
+
+const api = { PASO_SONIDO, NIVELES, HUECO_MANO, HUECO_PATADA, afinarPulso, elegirPulso, escuchar, crearCancion, cancionDeBiblioteca, detectarPulso, crearCoreografia, coreografiaDe,
+  TIPOS_BARRA, LADOS, empaquetarCoreografia, desempaquetarCoreografia, filtrarCoreografia, espejoCoreografia };
 if (typeof window !== 'undefined') window.LucharMusica = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

@@ -9,8 +9,8 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
-<script src="stepmania-web/js/pwa-bootstrap.js?v=97"></script>
-<link rel="stylesheet" href="stepmania-web/css/styles.css?v=97">
+<script src="stepmania-web/js/pwa-bootstrap.js?v=98"></script>
+<link rel="stylesheet" href="stepmania-web/css/styles.css?v=98">
 <style>
   /* Estilos específicos de esta página: tabs grandes, song-card expandible.
      El detail/summary es CSS-only (mismo patrón que el modal acordeón). */
@@ -127,7 +127,7 @@
 
     <div id="rankingsList"></div>
 
-    <div class="io-zone">
+    <div class="io-zone" id="ioZona">
       <h3>💾 Copia de seguridad de puntuaciones</h3>
       <p>Exporta tus puntuaciones como archivo <code>.json</code> ligero (no incluye las canciones — solo los rankings). Útil para guardar tu progreso por si borras los datos del navegador o cambias de dispositivo. <strong>Al importar, las canciones referenciadas deben existir ya en tu biblioteca</strong> (los <em>songId</em> deben coincidir).</p>
       <div class="io-row">
@@ -139,16 +139,25 @@
         <span id="ioStatus"></span>
       </div>
     </div>
+
+    <div class="io-zone" id="ioZonaLuchar" hidden>
+      <h3>💾 Copia de seguridad de Luchar</h3>
+      <p>Las puntuaciones de Luchar van dentro de la copia de seguridad de <strong>Mis canciones</strong> de Luchar, junto con las canciones y sus coreografías. Desde aquí no se exportan por separado.</p>
+      <div class="io-row">
+        <button class="action-btn" onclick="window.location.href='luchar-canciones.html'">Ir a Mis canciones de Luchar →</button>
+      </div>
+    </div>
   </div>
 </div>
 
-<script src="stepmania-web/js/scores.js?v=97"></script>
-<script src="stepmania-web/js/gh-colors.js?v=97"></script>
-<script src="stepmania-web/js/core.js?v=97"></script>
-<script src="stepmania-web/js/gh-db.js?v=97"></script>
+<script src="stepmania-web/js/scores.js?v=98"></script>
+<script src="stepmania-web/js/gh-colors.js?v=98"></script>
+<script src="stepmania-web/js/core.js?v=98"></script>
+<script src="stepmania-web/js/gh-db.js?v=98"></script>
+<script src="stepmania-web/js/luchar-db.js?v=98"></script>
 <script>
 // =============================================================================
-//  RANKINGS — vista agregada de puntuaciones para SM + GH.
+//  RANKINGS — vista agregada de puntuaciones para Bailar, Tocar y Luchar.
 //
 //  Diseño: un tab por juego. Para cada canción de la biblioteca se carga su
 //  lista de runs, se calcula `bestRunPerPlayer` (top 10 jugadores con su
@@ -167,6 +176,10 @@ function switchTab(tab) {
   document.getElementById('tabSM').classList.toggle('active', tab === 'sm');
   document.getElementById('tabGH').classList.toggle('active', tab === 'gh');
   document.getElementById('tabLU').classList.toggle('active', tab === 'luchar');
+  // El JSON de puntuaciones solo cubre la base compartida (baile y guitarra).
+  // Las de Luchar van dentro de su propia copia de seguridad.
+  document.getElementById('ioZona').hidden = tab === 'luchar';
+  document.getElementById('ioZonaLuchar').hidden = tab !== 'luchar';
   loadRankings(tab);
 }
 
@@ -174,11 +187,24 @@ async function loadRankings(gameType) {
   const list = document.getElementById('rankingsList');
   list.innerHTML = '<p style="color:var(--gris-400);text-align:center;padding:30px">Cargando…</p>';
 
-  // Cargamos canciones (de la biblioteca del juego correspondiente) Y runs en
-  // paralelo. Filtramos los runs por gameType porque la DB se comparte.
-  // Luchar usa la biblioteca de baile: solo la guitarra tiene la suya.
-  const songs = gameType === 'gh' ? await window.GHLibrary.all() : await dbAll();
-  const runsAll = filterRunsByGame(await dbRunsAll(), gameType);
+  // Cada juego lee de su propia base. Guitarra y Luchar tienen la suya; baile
+  // usa la compartida, donde los runs se filtran por gameType porque conviven
+  // baile y guitarra.
+  if (gameType === 'luchar' && !window.LucharDB) {
+    list.innerHTML = '<p class="rankings-empty-state">No se ha podido cargar la base de datos de Luchar. Recarga la página.</p>';
+    return;
+  }
+  let songs, runsAll;
+  if (gameType === 'gh') {
+    songs = await window.GHLibrary.all();
+    runsAll = filterRunsByGame(await dbRunsAll(), 'gh');
+  } else if (gameType === 'luchar') {
+    songs = await window.LucharDB.canciones();
+    runsAll = await window.LucharDB.partidas();
+  } else {
+    songs = await dbAll();
+    runsAll = filterRunsByGame(await dbRunsAll(), 'sm');
+  }
   // A dónde lleva cada juego cuando la biblioteca está vacía o sin puntuaciones.
   const INFO = { sm: ['stepmania-play.html', 'Bailar'], gh: ['gh-play.html', 'Tocar'], luchar: ['luchar.html', 'Luchar'] };
   const [otherUrl, label] = INFO[gameType] || INFO.sm;
@@ -323,9 +349,10 @@ document.getElementById('importInput').addEventListener('change', async e => {
   const status = document.getElementById('ioStatus');
   status.textContent = 'Importando…';
   try {
-    const { imported, skipped, total } = await importRunsJson(file);
+    const { imported, skipped, skippedLuchar, total } = await importRunsJson(file);
     let msg = `✓ ${imported} importadas`;
     if (skipped) msg += `, ${skipped} omitidas (canción no encontrada en biblioteca)`;
+    if (skippedLuchar) msg += `, ${skippedLuchar} de Luchar omitidas (van en la copia de Luchar)`;
     status.innerHTML = `<span style="color:#00ff64">${msg}</span>`;
     loadRankings(_currentTab);
   } catch (err) {

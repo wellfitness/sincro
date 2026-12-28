@@ -12,7 +12,7 @@
 /* styles.css deja html y body sin desplazamiento: el menú de Luchar sí se desplaza. */
 html, body { height: auto; overflow: visible; }
 body { margin: 0; min-height: 100dvh; padding-top: 50px; background: #000; color: #f9fafb; font: 18px/1.6 ABeeZee, system-ui, sans-serif; overflow-x: clip; }
-#menu h1, #menu h2, #menu button, #final h1, #final h2, #final button, .puntos { font-family: Righteous, sans-serif; font-weight: 400; }
+#menu h1, #menu h2, #menu button, #final h1, #final h2, #final button { font-family: Righteous, sans-serif; font-weight: 400; }
 #menu h1, #menu h2, #final h1, #final h2 { line-height: 1.2; margin: 0 0 16px; }
 #menu h1 { font-size: clamp(40px, 8vw, 76px); line-height: 1.05; text-shadow: 0 0 36px #00bec899; }
 #menu h2, #final h2 { font-size: 28px; }
@@ -26,8 +26,6 @@ body { margin: 0; min-height: 100dvh; padding-top: 50px; background: #000; color
 .leyenda canvas { width: 72px; height: 72px; }
 .leyenda b { display: block; font: 400 20px/1.3 Righteous, sans-serif; }
 .leyenda span { color: #e5e7eb; }
-#letra { font: 400 clamp(120px, 30vw, 180px)/1 Righteous, sans-serif; margin: 0; color: var(--turquesa-400); text-shadow: 0 0 48px currentColor; }
-#letra[data-nota=S], #letra[data-nota=A] { color: var(--dorado-400); }
 #final summary { min-height: 48px; padding: 12px 0; cursor: pointer; color: var(--gris-400); }
 /* El lienzo ocupa el espacio que queda bajo la barra superior de Sincro (50 px). */
 #escena { position: fixed; inset: 50px 0 0 0; overflow: clip; }
@@ -50,7 +48,6 @@ body { margin: 0; min-height: 100dvh; padding-top: 50px; background: #000; color
 #menu :focus-visible, #final :focus-visible, #escena :focus-visible { outline: 3px solid var(--dorado-400); outline-offset: 2px; }
 .nota { color: var(--gris-400); font-size: 16px; }
 .aviso { min-height: 1.6em; color: var(--dorado-400); }
-.puntos { font-size: 64px; line-height: 1.1; color: var(--turquesa-400); margin: 0 0 16px; }
 #final dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 24px; margin: 0 0 32px; }
 #final dd { margin: 0; text-align: right; }
 [hidden] { display: none !important; }
@@ -60,3 +57,51 @@ body { margin: 0; min-height: 100dvh; padding-top: 50px; background: #000; color
 .canciones li:hover { border-color: var(--turquesa-400); }
 .canciones li[aria-selected="true"] { border-color: var(--turquesa-400); background: #007278; }
 .canciones .meta { color: var(--gris-400); }
+
+/* ---------- Crear coreografías ------------------------------------------- */
+.zona { position: relative; display: grid; gap: 6px; padding: 20px; margin: 0 0 16px; border: 2px dashed var(--gris-700); border-radius: 8px; background: #1f2937e6; cursor: pointer; }
+.zona:hover, .zona.encima { border-color: var(--turquesa-400); }
+.zona:focus-within { border-color: var(--turquesa-400); outline: 3px solid var(--dorado-400); outline-offset: 2px; }
+.zona-titulo { font: 400 22px/1.3 Righteous, sans-serif; }
+/* styles.css oculta todos los input[type=file] con display:none (regla global, sin
+   ancestro). Aquí el input se queda en el orden de tabulación —1 px y recortado,
+   invisible pero enfocable— para que la zona se abra con teclado. La regla que
+   había antes en este sitio (#menu input[type=file] con width y color) era CSS
+   muerto: no declaraba display y nunca se pintaba. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#menu input[type=file].visually-hidden { display: inline-block; }
+.cola { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.cola li { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; align-items: center; padding: 10px 16px; border: 1px solid var(--gris-700); border-radius: 8px; background: #1f2937e6; overflow-wrap: anywhere; }
+.cola li[data-estado=hecha] { border-color: var(--turquesa-400); }
+.cola li[data-estado=error] { border-color: var(--rosa-400); }
+.cola .detalle { grid-column: 1 / -1; color: var(--gris-400); font-size: 16px; }
+.cola li[data-estado=error] .detalle { color: var(--rosa-400); }
+#menu button.sec { background: var(--gris-800); color: var(--gris-50); border: 1px solid var(--gris-700); }
+#crear { width: 100%; min-height: 72px; font-size: 30px; box-shadow: 0 0 40px #00bec866; }
+#cancelar, #irAJugar { margin-top: 12px; }
+
+/* ---------- Selector de canciones ------------------------------------------- */
+#menu > section[aria-label="Elegir canción"] { grid-column: 1 / -1; }
+.filtros { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 0 0 16px; }
+.filtros p { margin: 0; display: grid; gap: 4px; }
+#menu select, .modal select, .modal input[type=number] {
+  width: 100%; min-height: 48px; padding: 10px 14px; font: 18px/1.4 ABeeZee, system-ui, sans-serif;
+  color: #f9fafb; background: #1f2937; border: 1px solid var(--gris-700); border-radius: 8px;
+}
+.selector { display: grid; gap: 16px; align-items: start; margin: 0 0 12px; }
+@media (min-width: 900px) { .selector { grid-template-columns: minmax(0, 1fr) 320px; } }
+.panel-cancion { display: grid; gap: 12px; }
+#menu .radar-panel { position: static; min-height: 0; }
+.detalle-cancion { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 16px; }
+.detalle-cancion dt { color: var(--gris-400); }
+.detalle-cancion dd { margin: 0; }
+.canciones li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: baseline; }
+.canciones .titulo { font-weight: 700; }
+.canciones .datos { color: var(--gris-400); font-size: 16px; white-space: nowrap; }
+.canciones .meta { grid-column: 1 / -1; color: var(--gris-400); font-size: 16px; }
+#menu button:disabled { cursor: not-allowed; }
+.modal .param-help { color: var(--gris-400); }
+.modal .aviso { margin: 12px 0 0; }
+/* La pantalla final usa las mismas piezas que la de Bailar. */
+#final .results-grade, #final .results-summary .cell .val { font-family: Righteous, sans-serif; }
+#final .results-header { margin-bottom: 18px; }

@@ -11,9 +11,9 @@
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="apple-touch-icon" href="icons/icon.svg">
 <link href="https://fonts.googleapis.com/css2?family=ABeeZee&family=Righteous&display=swap" rel="stylesheet">
-<script src="stepmania-web/js/pwa-bootstrap.js?v=97"></script>
-<link rel="stylesheet" href="stepmania-web/css/styles.css?v=97">
-<link rel="stylesheet" href="stepmania-web/css/luchar.css?v=97">
+<script src="stepmania-web/js/pwa-bootstrap.js?v=98"></script>
+<link rel="stylesheet" href="stepmania-web/css/styles.css?v=98">
+<link rel="stylesheet" href="stepmania-web/css/luchar.css?v=98">
 </head>
 <body>
 
@@ -35,9 +35,35 @@
 
   <section aria-label="Elegir canción">
     <h2>Canción</h2>
-    <p><label for="filtro">Buscar en tu biblioteca</label><br><input type="search" id="filtro" placeholder="Título o artista"></p>
-    <ul id="canciones" class="canciones" role="listbox" aria-label="Canciones de tu biblioteca"></ul>
-    <p class="nota" id="sinCanciones" hidden>No tienes canciones en la biblioteca de baile. Añádelas desde «Mis canciones» y vuelve aquí.</p>
+    <div class="filtros">
+      <p><label for="filtroTitulo">Título</label><input type="search" id="filtroTitulo" placeholder="Título"></p>
+      <p><label for="filtroArtista">Artista</label><input type="search" id="filtroArtista" placeholder="Artista"></p>
+      <p><label for="orden">Orden</label><select id="orden"></select></p>
+      <p><label for="filtroNivel">Con coreografía en</label><select id="filtroNivel">
+        <option value="">Cualquier nivel</option>
+        <option value="suave">Suave</option>
+        <option value="normal">Normal</option>
+        <option value="intenso">Intenso</option>
+      </select></p>
+    </div>
+    <div class="selector">
+      <ul id="canciones" class="canciones" role="listbox" aria-label="Canciones de tu biblioteca"></ul>
+      <aside class="panel-cancion" aria-label="Detalle de la canción elegida">
+        <div class="radar-panel">
+          <div class="radar-title">Radar de la coreografía</div>
+          <div class="radar-svg-wrap radar-empty" id="radarWrap"><div class="radar-placeholder">Elige una canción para ver su radar.</div></div>
+          <div class="radar-foot"><span id="radarFootSong">—</span> · <span id="radarFootDiff">—</span></div>
+        </div>
+        <dl id="detalleCancion" class="detalle-cancion"></dl>
+        <button type="button" id="editarTempo" class="action-btn secondary" disabled>✏ Editar tempo y desfase</button>
+      </aside>
+    </div>
+    <p class="nota" id="sinCanciones" hidden>Todavía no tienes canciones en la librería de Luchar. Crea una coreografía desde «Crear coreografías» o importa una copia de seguridad desde «Mis canciones».</p>
+    <p class="nota" id="sinResultados" hidden>No hay canciones que coincidan con los filtros.</p>
+    <div class="opciones">
+      <button type="button" id="alAzar" class="sec">🎲 Al azar</button>
+      <button type="button" id="ajustesBtn" class="sec">⚙ Ajustes</button>
+    </div>
   </section>
 
   <section aria-label="Preparar la partida">
@@ -57,10 +83,10 @@
         <label><input type="checkbox" id="agacharse" checked> Agacharse</label>
         <label><input type="checkbox" id="saltar" checked> Saltar</label>
         <label><input type="checkbox" id="trampas" checked> Trampas</label>
+        <label><input type="checkbox" id="espejo"> Espejo</label>
       </div>
-      <p class="nota">Para las patadas tienen que verse tus pies, y para los saltos, tus caderas.</p>
+      <p class="nota">Para las patadas tienen que verse tus pies, y para los saltos, tus caderas. El espejo intercambia las dos manos y las dianas.</p>
     </fieldset>
-    <p><label for="nombre">Tu nombre</label><br><input type="text" id="nombre" maxlength="12" autocomplete="off"></p>
     <button id="jugar">Jugar</button>
     <p class="aviso" role="status"></p>
   </section>
@@ -76,32 +102,98 @@
       <li><canvas width="96" height="96" data-pieza="mina" aria-hidden="true"></canvas><div><b>Trampas</b><span>No las toques.</span></div></li>
     </ul>
   </section>
-  <p class="nota">La imagen de la cámara se analiza en tu ordenador. No se graba ni se envía. Espacio para pausar y Escape para salir.</p>
+  <p class="nota">La imagen de la cámara se analiza en tu ordenador. No se graba ni se envía. Espacio o Escape para pausar.</p>
 </main>
+
+<div class="modal-overlay" id="ajustesModal" role="dialog" aria-modal="true" aria-labelledby="ajustesTitulo">
+  <div class="modal">
+    <h2 id="ajustesTitulo">Ajustes de Luchar</h2>
+    <div class="param">
+      <div class="param-header"><label class="param-label" for="desfase">Desfase global</label><span class="param-value" id="desfaseVal">0 ms</span></div>
+      <input type="range" id="desfase" min="-200" max="200" step="5" value="0">
+      <p class="param-help">Se suma al retraso que el modo aprende solo. Súbelo si los golpes se cuentan antes de tiempo y bájalo si se cuentan tarde.</p>
+      <button type="button" id="autoDesfase" class="action-btn secondary">Auto-detectar</button>
+    </div>
+    <div class="param">
+      <div class="param-header"><label class="param-label" for="juez">Ventanas de precisión</label><span class="param-value" id="juezVal">J5</span></div>
+      <select id="juez">
+        <option value="j4">J4 (suave)</option>
+        <option value="j5">J5 (la de Luchar)</option>
+        <option value="j6">J6 (estricto)</option>
+        <option value="j7">J7 (muy estricto)</option>
+      </select>
+      <p class="param-help">J4 es la más generosa y J7 la más estricta.</p>
+    </div>
+    <div class="param">
+      <div class="param-header"><label class="param-label" for="anticipacion">Anticipación</label><span class="param-value" id="anticipacionVal">1,8 s</span></div>
+      <input type="range" id="anticipacion" min="1" max="3" step="0.1" value="1.8">
+      <p class="param-help">Segundos que tarda un objeto en aparecer antes de llegar a su sitio.</p>
+    </div>
+    <p class="aviso" id="ajustesAviso" role="status"></p>
+    <div class="close-row"><button type="button" id="cerrarAjustes" class="action-btn">Cerrar</button></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="tempoModal" role="dialog" aria-modal="true" aria-labelledby="tempoTitulo">
+  <div class="modal">
+    <h2 id="tempoTitulo">Tempo y desfase de la canción</h2>
+    <div class="param">
+      <div class="param-header"><label class="param-label" for="tempoBpm">Pulsos por minuto</label></div>
+      <input type="number" id="tempoBpm" min="40" max="300" step="0.1" inputmode="decimal">
+    </div>
+    <div class="param">
+      <div class="param-header"><label class="param-label" for="tempoDesfase">Desfase de la canción (s)</label></div>
+      <input type="number" id="tempoDesfase" min="-30" max="30" step="0.001" inputmode="decimal">
+      <p class="param-help">Segundos que tarda en sonar el primer pulso desde el principio del audio.</p>
+    </div>
+    <p class="param-help">Al guardar se vuelven a crear las tres coreografías con este tempo y este desfase.</p>
+    <p class="aviso" id="tempoAviso" role="status"></p>
+    <div class="close-row">
+      <button type="button" id="tempoCancelar" class="action-btn secondary">Cancelar</button>
+      <button type="button" id="tempoGuardar" class="action-btn">Guardar</button>
+    </div>
+  </div>
+</div>
 
 <div id="escena" hidden>
   <video id="video" playsinline muted></video>
   <canvas id="lienzo" width="1280" height="720"></canvas>
 </div>
 
+<div class="pause-overlay" id="pausaOverlay" role="dialog" aria-modal="true" aria-labelledby="pausaTitulo">
+  <div class="pause-panel">
+    <h2 id="pausaTitulo">Pausa</h2>
+    <p class="pause-hint">La canción está congelada. Elige una opción:</p>
+    <div class="pause-actions">
+      <button type="button" id="pausaReanudar" class="action-btn pause-resume">▶ Reanudar</button>
+      <button type="button" id="pausaReiniciar" class="action-btn secondary">↻ Reiniciar canción</button>
+      <button type="button" id="pausaSalir" class="action-btn secondary pause-quit">✕ Salir al menú</button>
+    </div>
+  </div>
+</div>
+
 <section id="final" hidden>
-  <p id="letra" role="img"></p>
-  <h2 id="titular"></h2>
-  <p class="puntos" id="puntos"></p>
+  <h2 id="titular">Fin de la canción</h2>
+  <p class="nota" id="cancionFinal"></p>
+  <div id="resultados"></div>
   <dl id="datos"></dl>
+  <details><summary>Datos técnicos</summary><dl id="tecnicos"></dl></details>
   <div class="opciones"><button id="otra">Otra más</button><button id="volver" class="sec">Cambiar canción o nivel</button></div>
   <p class="aviso" role="status"></p>
-  <details><summary>Datos técnicos</summary><dl id="tecnicos"></dl></details>
 </section>
 
-<script src="stepmania-web/js/scores.js?v=97"></script>
-<script src="stepmania-web/js/core.js?v=97"></script>
-<script src="stepmania-web/js/audio-pipeline.js?v=97"></script>
-<script src="stepmania-web/js/luchar-avisos.js?v=97"></script>
-<script src="stepmania-web/js/luchar-reglas.js?v=97"></script>
-<script src="stepmania-web/js/luchar-musica.js?v=97"></script>
-<script src="stepmania-web/js/luchar-escenario.js?v=97"></script>
-<script src="stepmania-web/js/luchar-ajustes.js?v=97"></script>
-<script src="stepmania-web/js/luchar.js?v=97"></script>
+<script src="stepmania-web/js/scores.js?v=98"></script>
+<script src="stepmania-web/js/core.js?v=98"></script>
+<script src="stepmania-web/js/audio-pipeline.js?v=98"></script>
+<script src="stepmania-web/js/radar.js?v=98"></script>
+<script src="stepmania-web/js/luchar-avisos.js?v=98"></script>
+<script src="stepmania-web/js/luchar-reglas.js?v=98"></script>
+<script src="stepmania-web/js/luchar-musica.js?v=98"></script>
+<script src="stepmania-web/js/luchar-escenario.js?v=98"></script>
+<script src="stepmania-web/js/luchar-ajustes.js?v=98"></script>
+<script src="stepmania-web/js/luchar-db.js?v=98"></script>
+<script src="stepmania-web/js/luchar-radar.js?v=98"></script>
+<script src="stepmania-web/js/luchar-selector.js?v=98"></script>
+<script src="stepmania-web/js/luchar.js?v=98"></script>
 </body>
 </html>

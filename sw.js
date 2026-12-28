@@ -31,11 +31,18 @@
 // Bump 2026-12-25 (Luchar, fase B): cambian ficheros que ya están en el precache
 // con la versión 96 (luchar.js, backup.js, library.js, rankings.html y
 // styles.css), así que hay que subirla para que no se sirvan viejos.
-const CACHE_VERSION = 'sincro-v97';
+// Bump 2026-12-25 (Luchar, modo completo): entran en el precache
+// luchar-autostepper.html, luchar-canciones.html y los módulos
+// luchar-generador.js, luchar-autostepper.js, luchar-backup.js,
+// luchar-biblioteca.js, luchar-radar.js y luchar-selector.js. Cambian
+// luchar.html, luchar.js, luchar.css, luchar-ajustes.js, luchar-musica.js,
+// luchar-reglas.js, play.html, app.html, pwa-bootstrap.js, styles.css,
+// rankings.html, scores.js, backup.js y library.js.
+const CACHE_VERSION = 'sincro-v98';
 const PRECACHE      = `${CACHE_VERSION}-shell`;
 const RUNTIME       = `${CACHE_VERSION}-runtime`;
 
-// Versión que llevan las direcciones de JS y CSS (`?v=95`), en el precache y en
+// Versión que llevan las direcciones de JS y CSS (`?v=98`), en el precache y en
 // las etiquetas de los HTML. El HTML llega de la red y el JS de la caché, así
 // que sin ella una usuaria con el SW anterior recibe HTML nuevo con JS viejo
 // hasta pulsar "Actualizar ahora". Al subir CACHE_VERSION hay que cambiar
@@ -56,6 +63,8 @@ const PRECACHE_URLS = [
   '/calibration.html',
   '/rankings.html',
   '/luchar.html',
+  '/luchar-autostepper.html',
+  '/luchar-canciones.html',
   '/manifest.webmanifest',
   '/icons/icon.svg',
   '/icons/icon-maskable.svg',
@@ -94,6 +103,13 @@ const PRECACHE_URLS = [
   '/stepmania-web/js/luchar-musica.js',
   '/stepmania-web/js/luchar-escenario.js',
   '/stepmania-web/js/luchar-ajustes.js',
+  '/stepmania-web/js/luchar-db.js',
+  '/stepmania-web/js/luchar-radar.js',
+  '/stepmania-web/js/luchar-selector.js',
+  '/stepmania-web/js/luchar-generador.js',
+  '/stepmania-web/js/luchar-autostepper.js',
+  '/stepmania-web/js/luchar-backup.js',
+  '/stepmania-web/js/luchar-biblioteca.js',
   '/stepmania-web/js/luchar-detector.worker.js'
 ].map((url) => url.startsWith('/stepmania-web/') ? `${url}?v=${ASSET_VERSION}` : url);
 

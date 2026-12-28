@@ -257,9 +257,13 @@ body.playing #play-screen { top: 0 !important; }
    luminancia. `background-attachment: fixed` ata la imagen al viewport para
    que no scrollee con el contenido. En multi-background, el primer item es
    la capa SUPERIOR (el overlay precede a la url() en background-image). */
+/* El dashboard crece con las secciones (Bailar, Tocar, Luchar…): desplaza en
+   vertical en vez de recortar el contenido. El fondo sigue atado al viewport
+   por `background-attachment: fixed`. */
 #menu-screen {
   padding-top: 16px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background-image:
     linear-gradient(rgba(0,0,0,0.80), rgba(0,0,0,0.80)),
     url('../../fondo_dashboard.webp');

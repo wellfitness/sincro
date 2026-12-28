@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/luchar-musica.js';
-const {escuchar, elegirPulso, crearCancion, cancionDeBiblioteca, crearCoreografia } = pkg;
+const {escuchar, elegirPulso, crearCancion, cancionDeBiblioteca, crearCoreografia, detectarPulso,
+  empaquetarCoreografia, desempaquetarCoreografia, filtrarCoreografia, coreografiaDe, espejoCoreografia } = pkg;
 
 const SR = 8000;
 /** Canción de prueba: un chasquido en cada tiempo indicado, sobre silencio. */
@@ -57,6 +58,66 @@ describe('la coreografía se puede jugar', () => {
   });
 });
 
+describe('coreografía guardada', () => {
+  const coreo = {
+    notas: [{ t: 1.23456, carril: 0, estado: 'viva' }, { t: 2, carril: 5, estado: 'golpeada' }],
+    barras: [{ t: 3, tipo: 'agacharse', estado: 'viva', ok: true }, { t: 4, tipo: 'objeto', lado: 'puerta', estado: 'viva', ok: false }],
+    minas: [{ t: 5, carril: 2, estado: 'viva' }],
+  };
+  it('se empaqueta sin estado de partida y con los tiempos en milisegundos', () => {
+    const e = empaquetarCoreografia(coreo);
+    expect(e.notas).toEqual([{ t: 1.235, carril: 0 }, { t: 2, carril: 5 }]);
+    expect(e.barras).toEqual([{ t: 3, tipo: 'agacharse' }, { t: 4, tipo: 'objeto', lado: 'puerta' }]);
+    expect(e.minas).toEqual([{ t: 5, carril: 2 }]);
+  });
+  it('vuelve a estar viva al desempaquetar', () => {
+    const d = desempaquetarCoreografia(empaquetarCoreografia(coreo));
+    expect(d.notas.map((n) => n.t)).toEqual([1.235, 2]);
+    expect(d.notas.every((n) => n.estado === 'viva')).toBe(true);
+    expect(d.barras.every((b) => b.estado === 'viva' && b.ok === false)).toBe(true);
+    expect(d.barras[1].lado).toBe('puerta');
+    expect(d.barras[0].lado).toBeUndefined();
+    expect(d.minas.every((m) => m.estado === 'viva')).toBe(true);
+  });
+  it('rechaza lo que no es una coreografía', () => {
+    const malos = [
+      null, 'x', [], {},
+      { notas: [], barras: [] },
+      { notas: [{ t: 1, carril: 9 }], barras: [], minas: [] },
+      { notas: [{ t: 'a', carril: 0 }], barras: [], minas: [] },
+      { notas: [{ t: -1, carril: 0 }], barras: [], minas: [] },
+      { notas: [{ t: 1, carril: 1.5 }], barras: [], minas: [] },
+      { notas: [], barras: [{ t: 1, tipo: 'vuelo' }], minas: [] },
+      { notas: [], barras: [{ t: 1, tipo: 'objeto' }], minas: [] },
+      { notas: [], barras: [{ t: 1, tipo: 'objeto', lado: 'arriba' }], minas: [] },
+      { notas: [], barras: [], minas: [{ t: 1, carril: 6 }] },
+    ];
+    for (const malo of malos) expect(desempaquetarCoreografia(malo)).toBeNull();
+  });
+  it('rechaza coreografías enormes', () => {
+    const muchas = Array.from({ length: 20001 }, () => ({ t: 1, carril: 0 }));
+    expect(desempaquetarCoreografia({ notas: muchas, barras: [], minas: [] })).toBeNull();
+    expect(desempaquetarCoreografia({ notas: muchas.slice(0, 20000), barras: [], minas: [] })).not.toBeNull();
+  });
+  it('se filtra por los movimientos elegidos', () => {
+    const d = desempaquetarCoreografia(empaquetarCoreografia(coreo));
+    expect(filtrarCoreografia(d, TODO)).toEqual(d);
+    expect(filtrarCoreografia(d, { ...TODO, patadas: false }).notas.map((n) => n.carril)).toEqual([0]);
+    expect(filtrarCoreografia(d, { ...TODO, agacharse: false, esquivar: false }).barras).toEqual([]);
+    expect(filtrarCoreografia(d, { ...TODO, saltar: false }).barras.length).toBe(2);
+    expect(filtrarCoreografia(d, { ...TODO, trampas: false }).minas).toEqual([]);
+    expect(filtrarCoreografia(d, undefined)).toEqual(d);
+  });
+  it('la coreografía generada sobrevive a guardarla y volverla a cargar', () => {
+    const c = crear(cancionCon(cada(0.5, 40)));
+    const d = desempaquetarCoreografia(JSON.parse(JSON.stringify(empaquetarCoreografia(c))));
+    expect(d.notas.length).toBe(c.notas.length);
+    expect(d.barras.length).toBe(c.barras.length);
+    expect(d.minas.length).toBe(c.minas.length);
+    expect(d.notas.map((n) => n.carril)).toEqual(c.notas.map((n) => n.carril));
+  });
+});
+
 describe('cancionDeBiblioteca', () => {
   const buffer = { sampleRate: SR, duration: 80, length: 80 * SR, numberOfChannels: 1, getChannelData: () => new Float32Array(80 * SR) };
   it('usa el BPM y el desfase de la biblioteca', () => {
@@ -65,6 +126,27 @@ describe('cancionDeBiblioteca', () => {
     expect(c.bpm).toBe(132);
     expect(c.inicio).toBe(0.35);
     expect(c.dur).toBe(80);
+  });
+  it('respeta la duración guardada en la biblioteca', () => {
+    const c = cancionDeBiblioteca({ id: 7, title: 'Prueba', bpm: 132, offsetSec: 0.35, duration: 30 }, buffer);
+    expect(c.dur).toBe(30);
+  });
+  it('sin duración guardada analiza como mucho 150 s', () => {
+    const largo = { sampleRate: SR, duration: 400, length: 400 * SR, numberOfChannels: 1, getChannelData: () => new Float32Array(400 * SR) };
+    expect(cancionDeBiblioteca({ id: 7, title: 'Prueba', bpm: 132, offsetSec: 0 }, largo).dur).toBe(150);
+  });
+  it('al buscar el pulso solo mira la parte que se va a jugar', () => {
+    let muestras = 0;
+    globalThis.window = { AudioPipeline: {
+      toMono: () => new Float32Array(80 * SR),
+      bassEmphasize: (x) => { muestras = x.length; return x; },
+      computeEnergyEnvelope: () => ({ env: new Float32Array(8000), framesPerSec: 100 }),
+      computeODF: () => new Float32Array(8000),
+      detectBPM: () => 120
+    } };
+    detectarPulso(buffer, 20);
+    expect(muestras).toBe(20 * SR);
+    globalThis.window = undefined;
   });
   it('detecta el pulso cuando la biblioteca no trae BPM', () => {
     const P = globalThis.window?.AudioPipeline;
@@ -79,5 +161,69 @@ describe('cancionDeBiblioteca', () => {
     const c = cancionDeBiblioteca({ id: 7, title: 'Prueba', bpm: 0, offsetSec: 0 }, buffer);
     expect(c.bpm).toBeGreaterThan(0);
     globalThis.window = P ? { AudioPipeline: P } : undefined;
+  });
+});
+
+describe('coreografiaDe', () => {
+  const cancion = cancionCon(cada(0.5, 40));
+  const guardada = empaquetarCoreografia({
+    notas: [{ t: 1, carril: 4 }, { t: 2, carril: 0 }],
+    barras: [{ t: 3, tipo: 'salto' }],
+    minas: [{ t: 4, carril: 1 }],
+  });
+  it('usa la coreografía guardada y le quita lo que se desactiva', () => {
+    const c = coreografiaDe({ ...cancion, coreos: { normal: guardada } }, 'normal', { ...TODO, patadas: false }, '2026-12-25');
+    expect(c.notas).toEqual([{ t: 2, carril: 0, estado: 'viva' }]);
+    expect(c.barras.map((b) => b.tipo)).toEqual(['salto']);
+    expect(c.minas.length).toBe(1);
+  });
+  it('si ese nivel no tiene coreografía guardada, la genera', () => {
+    const c = coreografiaDe({ ...cancion, coreos: { suave: guardada } }, 'normal', TODO, '2026-12-25');
+    expect(c.notas.length).toBeGreaterThan(0);
+    expect(c).toEqual(crearCoreografia(cancion, 'normal', TODO, '2026-12-25'));
+  });
+  it('si la guardada no es válida, la genera', () => {
+    const rota = { notas: [{ t: 1, carril: 9 }], barras: [], minas: [] };
+    const c = coreografiaDe({ ...cancion, coreos: { normal: rota } }, 'normal', TODO, '2026-12-25');
+    expect(c.notas.length).toBeGreaterThan(0);
+  });
+  it('con el espejo activo invierte la coreografía guardada y la generada', () => {
+    const guardadaEspejo = coreografiaDe({ ...cancion, coreos: { normal: guardada } }, 'normal', { ...TODO, espejo: true }, '2026-12-25');
+    expect(guardadaEspejo.notas.map((n) => n.carril)).toEqual([5, 3]);
+    expect(guardadaEspejo.minas.map((m) => m.carril)).toEqual([2]);
+    expect(guardadaEspejo.barras.map((b) => b.tipo)).toEqual(['salto']);
+    const generada = coreografiaDe(cancion, 'normal', { ...TODO, espejo: true }, '2026-12-25');
+    expect(generada).toEqual(espejoCoreografia(crearCoreografia(cancion, 'normal', TODO, '2026-12-25')));
+  });
+  it('sin espejo la coreografía sale como siempre', () => {
+    const c = coreografiaDe({ ...cancion, coreos: { normal: guardada } }, 'normal', { ...TODO, espejo: false }, '2026-12-25');
+    expect(c.notas.map((n) => n.carril)).toEqual([4, 0]);
+  });
+});
+
+describe('espejoCoreografia', () => {
+  const coreo = {
+    notas: [{ t: 1, carril: 0, estado: 'viva' }, { t: 2, carril: 1, estado: 'viva' }, { t: 3, carril: 4, estado: 'viva' }, { t: 4, carril: 5, estado: 'viva' }],
+    barras: [{ t: 5, tipo: 'objeto', lado: 'izquierda', estado: 'viva', ok: false }, { t: 6, tipo: 'objeto', lado: 'derecha', estado: 'viva', ok: false },
+      { t: 7, tipo: 'objeto', lado: 'puerta', estado: 'viva', ok: false }, { t: 8, tipo: 'salto', estado: 'viva', ok: false }],
+    minas: [{ t: 9, carril: 2, estado: 'viva' }, { t: 10, carril: 3, estado: 'viva' }],
+  };
+  it('intercambia manos y dianas, patadas y lados de los objetos', () => {
+    const e = espejoCoreografia(coreo);
+    expect(e.notas.map((n) => n.carril)).toEqual([3, 2, 5, 4]);
+    expect(e.notas.map((n) => n.t)).toEqual([1, 2, 3, 4]);
+    expect(e.notas.every((n) => n.estado === 'viva')).toBe(true);
+    expect(e.minas.map((m) => m.carril)).toEqual([1, 0]);
+    expect(e.barras.map((b) => b.lado)).toEqual(['derecha', 'izquierda', 'puerta', undefined]);
+    expect(e.barras.every((b) => b.estado === 'viva' && b.ok === false)).toBe(true);
+  });
+  it('no toca la original y aplicarlo dos veces la devuelve', () => {
+    const copia = JSON.parse(JSON.stringify(coreo));
+    expect(espejoCoreografia(espejoCoreografia(coreo))).toEqual(coreo);
+    expect(coreo).toEqual(copia);
+  });
+  it('aguanta una coreografía que no existe', () => {
+    expect(espejoCoreografia(null)).toEqual({ notas: [], barras: [], minas: [] });
+    expect(espejoCoreografia({})).toEqual({ notas: [], barras: [], minas: [] });
   });
 });

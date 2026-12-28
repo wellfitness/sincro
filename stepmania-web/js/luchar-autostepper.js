@@ -1,0 +1,204 @@
+(function () {
+// ============================================================================
+//  LUCHAR — crear coreografías.
+//
+//  De un archivo de audio a una canción de la librería de Luchar: se lee el
+//  ritmo, se generan los tres niveles y se guarda todo (audio incluido) en la
+//  base de datos propia del modo. La coreografía guardada trae todos los
+//  movimientos; al jugar se quitan los que la usuaria desactive.
+//
+//  Todo va dentro de una función para no pisar nombres globales de Sincro.
+// ============================================================================
+const { DURACION_POR_DEFECTO, duracionAnalizada, semillaDeArchivo, esDuplicada, esAudio, resumenCoreografia } = window.LucharGenerador;
+const { detectarPulso, crearCancion, crearCoreografia, empaquetarCoreografia } = window.LucharMusica;
+const { NIVELES } = window.LucharDB;
+const { Aviso } = window.LucharAvisos;
+const TODO = { patadas: true, esquivar: true, agacharse: true, saltar: true, trampas: true };
+const NOMBRE_NIVEL = { suave: 'Suave', normal: 'Normal', intenso: 'Intenso' };
+
+const $ = (id) => document.getElementById(id);
+// Cada archivo de la cola: { file, nombre, tamano, estado, titulo, artista,
+// duplicada, leida, detalle, bpm, seg, total, recortada, resumen, audioFlags }.
+let cola = [], biblioteca = [], creando = false, cancelar = false;
+
+const avisar = (t) => { $('estado').textContent = t; };
+const duracionElegida = () => (document.querySelector('[name=duracion]:checked') || {}).value || DURACION_POR_DEFECTO;
+const sinExtension = (nombre) => nombre.replace(/\.[^.]+$/, '').trim() || 'Sin título';
+const megas = (bytes) => `${(bytes / 1048576).toFixed(1)} MB`;
+
+// Vista de la parte del audio que se va a jugar, sin copiar muestras: el
+// detector de saltos de volumen solo usa la frecuencia, el número de canales
+// y getChannelData. Así el aviso no señala saltos que el juego nunca reproduce.
+function recorte(buffer, seg) {
+  const n = Math.min(buffer.length, Math.round(seg * buffer.sampleRate));
+  return { sampleRate: buffer.sampleRate, numberOfChannels: buffer.numberOfChannels, getChannelData: (c) => buffer.getChannelData(c).subarray(0, n) };
+}
+
+function motivo(e) {
+  if (e instanceof Aviso) return e.message;
+  if (e && e.name === 'QuotaExceededError') return 'No hay sitio suficiente en el navegador para guardar esta canción.';
+  return 'No he podido crear la coreografía de este archivo. Prueba con otro o vuelve a intentarlo.';
+}
+
+function textoDetalle(f) {
+  if (f.estado === 'error') return f.detalle;
+  if (f.estado === 'creando') return 'Creando la coreografía…';
+  if (f.estado === 'hecha') {
+    const golpes = NIVELES.map((n) => `${NOMBRE_NIVEL[n]} ${f.resumen[n].notas} golpes`).join(', ');
+    const parte = f.recortada ? `${formatTime(f.seg)} de ${formatTime(f.total)}` : formatTime(f.seg);
+    const salto = f.audioFlags && f.audioFlags.hasLevelJump ? ' · ⚠️ salto de volumen' : '';
+    return `Guardada: ${f.titulo}${f.artista ? ' — ' + f.artista : ''} · ${Math.round(f.bpm)} pulsos por minuto · ${parte} · ${golpes}${salto}`;
+  }
+  const quien = f.titulo ? ` · ${f.titulo}${f.artista ? ' — ' + f.artista : ''}` : '';
+  const repetida = f.duplicada ? ' · ⚠️ Ya tienes esta canción en tu librería' : '';
+  return `Pendiente · ${megas(f.tamano)}${quien}${repetida}`;
+}
+
+function fila(f) {
+  const li = document.createElement('li');
+  li.dataset.estado = f.estado;
+  const nombre = document.createElement('span');
+  nombre.textContent = f.nombre;
+  const quitar = document.createElement('button');
+  quitar.type = 'button';
+  quitar.className = 'sec';
+  quitar.textContent = 'Quitar';
+  quitar.disabled = creando;
+  quitar.setAttribute('aria-label', `Quitar ${f.nombre}`);
+  quitar.addEventListener('click', () => { cola = cola.filter((x) => x !== f); pintar(); });
+  const detalle = document.createElement('span');
+  detalle.className = 'detalle';
+  detalle.textContent = textoDetalle(f);
+  li.append(nombre, quitar, detalle);
+  return li;
+}
+
+function pintar() {
+  $('cola').replaceChildren(...cola.map(fila));
+  $('sinArchivos').hidden = cola.length > 0;
+  $('archivos').disabled = creando;
+  $('crear').disabled = creando || !cola.some((f) => f.estado === 'pendiente');
+  $('cancelar').hidden = !creando;
+  $('irAJugar').hidden = !cola.some((f) => f.estado === 'hecha');
+}
+
+// Los metadatos se leen al añadir el archivo, sin decodificar el audio: así
+// el título y el artista se ven antes de crear nada y se puede avisar de las
+// repetidas con tiempo de quitar el archivo de la cola.
+async function leerMetadatos() {
+  for (const f of cola) {
+    if (f.estado !== 'pendiente' || f.leida) continue;
+    f.leida = true;
+    try {
+      const meta = await AudioMetadata.extractMetadata(f.file);
+      f.titulo = (meta.title || '').trim() || sinExtension(f.nombre);
+      f.artista = (meta.artist || '').trim();
+    } catch (e) {
+      console.warn('No se han podido leer los metadatos:', e);
+      f.titulo = sinExtension(f.nombre);
+    }
+    f.duplicada = esDuplicada(biblioteca, f.titulo, f.artista);
+    pintar();
+  }
+}
+
+function anadir(lista) {
+  if (creando) return;
+  for (const file of lista) {
+    const f = { file, nombre: file.name, tamano: file.size, estado: 'pendiente', titulo: '', artista: '', duplicada: false, leida: false, detalle: '' };
+    if (!esAudio(file.name, file.type)) { f.estado = 'error'; f.detalle = 'No parece un archivo de audio, así que no se ha añadido.'; }
+    cola.push(f);
+  }
+  avisar('');
+  pintar();
+  leerMetadatos();
+}
+
+async function crearUna(f) {
+  const meta = await AudioMetadata.extractMetadata(f.file);
+  const titulo = (meta.title || '').trim() || sinExtension(f.nombre);
+  const artista = (meta.artist || '').trim();
+  let buffer;
+  try { buffer = await AudioPipeline.decodeFile(f.file); }
+  catch (e) { console.warn('decodeAudioData:', e); throw new Aviso('Tu navegador no puede reproducir este archivo de audio.'); }
+  const { seg, recortada } = duracionAnalizada(buffer.duration, duracionElegida());
+  if (!(seg > 0)) throw new Aviso('No he podido leer la duración de este archivo.');
+  const pulso = detectarPulso(buffer, seg);
+  const cancion = crearCancion({ id: semillaDeArchivo(f.nombre, f.tamano), nombre: titulo, buffer, bpm: pulso.bpm, inicio: pulso.inicio, dur: seg });
+  const coreos = {}, resumen = {};
+  for (const nivel of NIVELES) {
+    coreos[nivel] = empaquetarCoreografia(crearCoreografia(cancion, nivel, TODO, 'guardada'));
+    resumen[nivel] = resumenCoreografia(coreos[nivel]);
+  }
+  if (!NIVELES.some((n) => resumen[n].notas > 0)) throw new Aviso('Esta canción es demasiado corta o no se le nota el ritmo, así que no hay golpes que poner.');
+  let audioFlags = null;
+  try { audioFlags = AudioPipeline.detectLevelJump(recorte(buffer, seg)); }
+  catch (e) { console.warn('detectLevelJump (no bloqueante):', e); }
+  await LucharDB.guardarCancion({
+    title: titulo, artist: artista, bpm: pulso.bpm, offsetSec: pulso.inicio, duration: seg,
+    audioName: f.nombre, audioFlags,
+    // Se guarda el archivo tal cual, sin volver a codificarlo. El juego solo
+    // reproduce los primeros `seg` segundos.
+    audioBlob: f.file.slice(0, f.tamano, f.file.type || 'audio/mpeg'),
+    coreos,
+  });
+  Object.assign(f, { titulo, artista, bpm: pulso.bpm, seg, total: buffer.duration, recortada, resumen, audioFlags });
+}
+
+async function crear() {
+  if (creando) return;
+  const pendientes = cola.filter((f) => f.estado === 'pendiente');
+  if (!pendientes.length) { avisar(cola.length ? 'No hay canciones pendientes de crear.' : 'Añade al menos una canción.'); return; }
+  creando = true; cancelar = false;
+  avisar('Creando coreografías…');
+  pintar();
+  let hechas = 0, fallos = 0;
+  for (const f of pendientes) {
+    if (cancelar) break;
+    f.estado = 'creando';
+    pintar();
+    try {
+      await crearUna(f);
+      f.estado = 'hecha';
+      hechas++;
+      biblioteca.push({ title: f.titulo, artist: f.artista });
+    } catch (e) {
+      console.error(e);
+      f.estado = 'error';
+      f.detalle = `No se ha podido crear: ${motivo(e)}`;
+      fallos++;
+    }
+    // El AudioBuffer decodificado vive en el hilo de audio y el recolector de
+    // basura de JavaScript no lo libera: se cierra el contexto para que el
+    // navegador lo suelte antes de la siguiente canción.
+    try { await AudioPipeline.resetAudioContext(); } catch (e) { console.warn('resetAudioContext:', e); }
+    pintar();
+    await yieldUI();
+  }
+  creando = false;
+  for (const f of cola) if (f.estado === 'pendiente') f.duplicada = esDuplicada(biblioteca, f.titulo, f.artista);
+  pintar();
+  const guardadas = hechas ? `${hechas} ${hechas === 1 ? 'canción guardada' : 'canciones guardadas'} en tu librería de Luchar` : 'No se ha guardado ninguna canción';
+  const sinCrear = fallos ? `; ${fallos} sin crear` : '';
+  avisar(`${cancelar ? 'Creación cancelada. ' : ''}${guardadas}${sinCrear}.`);
+}
+
+$('archivos').addEventListener('change', (e) => { anadir([...e.target.files]); e.target.value = ''; });
+const zona = $('zona');
+zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.add('encima'); });
+zona.addEventListener('dragleave', () => zona.classList.remove('encima'));
+zona.addEventListener('drop', (e) => { e.preventDefault(); zona.classList.remove('encima'); anadir([...(e.dataTransfer ? e.dataTransfer.files : [])]); });
+$('crear').addEventListener('click', crear);
+$('cancelar').addEventListener('click', () => { cancelar = true; avisar('Cancelando… se terminarán las canciones que ya están en marcha.'); });
+// La barra superior no puede usar atributos onclick: la CSP de la página no los permite.
+document.querySelector('#topbar .logo').addEventListener('click', () => { window.location.href = 'play.html'; });
+$('homeBtn').addEventListener('click', () => { window.location.href = 'play.html'; });
+$('irAJugar').addEventListener('click', () => { window.location.href = 'luchar.html'; });
+// El aviso de doble clic solo se oculta cuando la página se sirve por http(s).
+if (location.protocol === 'http:' || location.protocol === 'https:') $('avisoProtocolo').hidden = true;
+pintar();
+LucharDB.canciones()
+  .then((l) => { biblioteca = l; return leerMetadatos(); })
+  .catch((e) => { console.error(e); avisar('No puedo leer tu librería de Luchar. Las canciones repetidas no se avisarán.'); });
+if (location.hostname === 'localhost') window.__generador = () => ({ cola: cola.map((f) => ({ nombre: f.nombre, estado: f.estado, titulo: f.titulo, artista: f.artista, duplicada: f.duplicada, detalle: textoDetalle(f) })), biblioteca: biblioteca.map((c) => ({ title: c.title, artist: c.artist, bpm: c.bpm, duration: c.duration })) });
+})();

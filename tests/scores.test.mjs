@@ -11,7 +11,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import pkg from '../stepmania-web/js/scores.js';
-const { chartIdOf, sanitizePlayerName, normalizeSearchText, normalizeImportedText, normalizeImportedGrade, sanitizeImportedSettings, rankRuns, bestRunPerPlayer, displayArtist, dbRunsClearForSongByGame } = pkg;
+const { chartIdOf, sanitizePlayerName, normalizeSearchText, normalizeImportedText, normalizeImportedGrade, sanitizeImportedSettings, rankRuns, bestRunPerPlayer, displayArtist, esRunDeLuchar, runsDeLaBaseCompartida, dbRunsClearForSongByGame } = pkg;
 
 describe('chartIdOf', () => {
   it('produce string compuesto songId:chartKey', () => {
@@ -81,6 +81,43 @@ describe('normalizeSearchText', () => {
   it('null y undefined dan cadena vacía', () => {
     expect(normalizeSearchText(null)).toBe('');
     expect(normalizeSearchText(undefined)).toBe('');
+  });
+});
+
+// Luchar tiene su propia base de datos y su propia copia de seguridad, así que
+// la base compartida (baile y guitarra) ni exporta ni importa sus runs. Sin
+// este filtro, un JSON antiguo los metía como filas huérfanas que ninguna
+// pantalla muestra.
+describe('esRunDeLuchar', () => {
+  it('reconoce un run de Luchar', () => {
+    expect(esRunDeLuchar({ gameType: 'luchar' })).toBe(true);
+  });
+  it('los runs de baile y guitarra, y los antiguos sin gameType, no lo son', () => {
+    expect(esRunDeLuchar({ gameType: 'sm' })).toBe(false);
+    expect(esRunDeLuchar({ gameType: 'gh' })).toBe(false);
+    expect(esRunDeLuchar({})).toBe(false);
+  });
+  it('no revienta con entradas que no son un run', () => {
+    expect(esRunDeLuchar(null)).toBe(false);
+    expect(esRunDeLuchar(undefined)).toBe(false);
+    expect(esRunDeLuchar('luchar')).toBe(false);
+  });
+});
+
+describe('runsDeLaBaseCompartida', () => {
+  const sm = { id: 1, gameType: 'sm' }, gh = { id: 2, gameType: 'gh' }, viejo = { id: 3 }, luchar = { id: 4, gameType: 'luchar' };
+
+  it('deja fuera los runs de Luchar y conserva el orden', () => {
+    expect(runsDeLaBaseCompartida([sm, luchar, gh, viejo]).map(r => r.id)).toEqual([1, 2, 3]);
+  });
+  it('no muta el array original', () => {
+    const entrada = [sm, luchar];
+    runsDeLaBaseCompartida(entrada);
+    expect(entrada).toHaveLength(2);
+  });
+  it('tolera que no le pases nada', () => {
+    expect(runsDeLaBaseCompartida(undefined)).toEqual([]);
+    expect(runsDeLaBaseCompartida(null)).toEqual([]);
   });
 });
 

@@ -110,21 +110,26 @@ describe('validateBackupMeta', () => {
 });
 
 // Un run que llega en una copia de seguridad se recoloca en la canción recién
-// insertada y conserva su juego. Luchar comparte la biblioteca de baile, así
-// que la copia de baile lleva sus runs y hay que restaurarlos como 'luchar'.
+// insertada. Luchar tiene su propia base de datos y su propia copia, así que
+// la copia de baile ya no lleva sus runs: los que vengan de una copia antigua
+// se descartan en vez de guardarse como baile, donde aparecerían en el ranking
+// de una dificultad que no existe.
 describe('runImportado', () => {
-  const base = { chartKey: 'luchar-normal', playerName: '  Elena  ', score: '1200.4', accuracy: '87.5', maxCombo: '31', grade: 'A', gameType: 'luchar', playedAt: 1700000000000 };
-  it('recoloca el run en la canción nueva y conserva su juego', () => {
+  const base = { chartKey: 'Hard', playerName: '  Elena  ', score: '1200.4', accuracy: '87.5', maxCombo: '31', grade: 'A', gameType: 'sm', playedAt: 1700000000000 };
+  it('recoloca el run en la canción nueva', () => {
     const r = runImportado(base, 9);
     expect(r.songId).toBe(9);
-    expect(r.chartId).toBe('9:luchar-normal');
+    expect(r.chartId).toBe('9:Hard');
     expect(r.playerName).toBe('Elena');
     expect(r.playerLower).toBe('elena');
     expect(r.score).toBe(1200);
     expect(r.maxCombo).toBe(31);
-    expect(r.gameType).toBe('luchar');
+    expect(r.gameType).toBe('sm');
   });
-  it('trata como baile cualquier juego que no sea Luchar', () => {
+  it('descarta los runs de Luchar de las copias antiguas', () => {
+    expect(runImportado({ ...base, gameType: 'luchar' }, 9)).toBeNull();
+  });
+  it('trata como baile cualquier otro juego', () => {
     expect(runImportado({ ...base, gameType: 'gh' }, 9).gameType).toBe('sm');
     expect(runImportado({ ...base, gameType: undefined }, 9).gameType).toBe('sm');
     expect(runImportado({ ...base, gameType: 7 }, 9).gameType).toBe('sm');

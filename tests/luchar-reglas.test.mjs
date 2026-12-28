@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/luchar-reglas.js';
-const { juzgar, distancia, crearGolpeadorManos, lineaPie, crearDetectorPie, elegirNota, calcularNota } = pkg;
+const { VENTANAS, MARGEN, ESCALA_JUEZ, ventanasDe, margenDe, juzgar, distancia, crearGolpeadorManos, lineaPie, crearDetectorPie, elegirNota, calcularNota } = pkg;
 
 describe('juzgar', () => {
   it('devuelve el juicio más generoso que cubre el error', () => {
@@ -64,6 +64,38 @@ describe('elegirNota', () => {
     expect(elegirNota(notas, 0, 1.15)).toBe(notas[1]);
     expect(elegirNota(notas, 0, 1.6)).toBeNull();
     expect(elegirNota(notas, 1, 1.0)).toBeNull();
+  });
+});
+
+describe('ventanas de precisión por juez', () => {
+  const ventanas = (juez) => ventanasDe(juez).map(([nombre, ventana, valor]) => [nombre, +ventana.toFixed(6), valor]);
+  it('J5 es la escala de Luchar y cada juez la multiplica', () => {
+    expect(Object.keys(ESCALA_JUEZ)).toEqual(['j4', 'j5', 'j6', 'j7']);
+    expect(ESCALA_JUEZ.j5).toBe(1);
+    expect(ventanas('j5')).toEqual(VENTANAS.map(([n, v, p]) => [n, +v.toFixed(6), p]));
+    expect(ventanas('j4')).toEqual(VENTANAS.map(([n, v, p]) => [n, +(v * 1.5).toFixed(6), p]));
+    expect(ventanas('j6')).toEqual(VENTANAS.map(([n, v, p]) => [n, +(v * 0.84).toFixed(6), p]));
+    expect(ventanas('j7')).toEqual(VENTANAS.map(([n, v, p]) => [n, +(v * 0.66).toFixed(6), p]));
+  });
+  it('un juez que no existe se queda en J5', () => {
+    for (const malo of ['j9', '', undefined, null, 7]) {
+      expect(ventanas(malo)).toEqual(ventanas('j5'));
+      expect(margenDe(malo)).toBe(MARGEN);
+    }
+  });
+  it('el margen de acierto sigue a las ventanas', () => {
+    expect(margenDe('j5')).toBe(MARGEN);
+    expect(margenDe('j4')).toBeCloseTo(MARGEN * 1.5, 6);
+    expect(margenDe('j7')).toBeCloseTo(MARGEN * 0.66, 6);
+  });
+  it('juzgar y elegirNota usan las ventanas que se les pasan', () => {
+    expect(juzgar(0.1)).toEqual({ nombre: 'Bien', valor: 70 });
+    expect(juzgar(0.1, ventanasDe('j4'))).toEqual({ nombre: 'Perfecto', valor: 100 });
+    expect(juzgar(0.2, ventanasDe('j7'))).toBeNull();
+    const notas = [{ t: 1.0, carril: 0, estado: 'viva' }, { t: 1.2, carril: 0, estado: 'viva' }];
+    expect(elegirNota(notas, 0, 1.42, margenDe('j5'))).toBe(notas[1]);
+    expect(elegirNota(notas, 0, 1.42, margenDe('j7'))).toBeNull();
+    expect(elegirNota(notas, 0, 1.42)).toBe(notas[1]);
   });
 });
 

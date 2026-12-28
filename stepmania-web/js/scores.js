@@ -131,6 +131,20 @@ function filterRunsByGame(runs, gameType) {
   return (runs || []).filter(r => (r.gameType || 'sm') === gameType);
 }
 
+// Luchar tiene su propia base de datos (`SincroLucharDB`) y su propia copia de
+// seguridad, así que la base compartida solo guarda partidas de baile y de
+// guitarra. Estos dos helpers mantienen sus runs fuera del JSON de
+// puntuaciones: sin ellos, un JSON antiguo o una exportación sin filtrar
+// metían filas huérfanas que ninguna pantalla muestra (los runs de Luchar
+// anteriores a tener base propia).
+function esRunDeLuchar(run) {
+  return !!run && typeof run === 'object' && run.gameType === 'luchar';
+}
+
+function runsDeLaBaseCompartida(runs) {
+  return (runs || []).filter(r => !esRunDeLuchar(r));
+}
+
 function sanitizePlayerName(s) {
   const cleaned = String(s == null ? '' : s)
     .replace(/[\x00-\x1f\x7f]/g, '')   // control chars (incluye DEL)
@@ -270,7 +284,7 @@ function setLastPlayerName(name) {
 // tenga la misma biblioteca (mismos songIds). Si los songIds no coinciden el
 // import los descarta — IDs cambian al re-importar canciones.
 async function exportRunsJson() {
-  const runs = await dbRunsAll();
+  const runs = runsDeLaBaseCompartida(await dbRunsAll());
   const payload = {
     type: 'sincro-runs',
     version: 1,
@@ -288,10 +302,12 @@ async function exportRunsJson() {
   return { count: runs.length, sizeKB: (blob.size / 1024).toFixed(1) };
 }
 
-// Resultado: { imported, skipped, total }
-//   imported = filas insertadas
-//   skipped  = filas con songId no encontrado en `songs` ni `gh-songs`
-//   total    = filas en el archivo
+// Resultado: { imported, skipped, skippedLuchar, failed, total }
+//   imported      = filas insertadas
+//   skipped       = filas con songId no encontrado en `songs` ni `gh-songs`
+//   skippedLuchar = filas de Luchar omitidas (van en la copia de Luchar)
+//   failed        = filas que no se pudieron insertar
+//   total         = filas en el archivo
 async function importRunsJson(file) {
   const text = await file.text();
   let payload;
@@ -318,13 +334,16 @@ async function importRunsJson(file) {
       req.onerror = () => rej(req.error);
     })
   ]);
-  let imported = 0, skipped = 0, failed = 0;
+  let imported = 0, skipped = 0, skippedLuchar = 0, failed = 0;
   for (const run of payload.runs) {
     // Una entrada que no es un objeto (null, un número, un string) no se puede
     // leer. Antes estas dos líneas estaban FUERA del try y un `null` dentro
     // del array abortaba la importación entera sin importar ni una run
     // válida. Ahora se cuentan como fallidas y se sigue.
     if (!run || typeof run !== 'object') { failed++; continue; }
+    // Luchar no vive en esta base: sus puntuaciones se guardan y se restauran
+    // con la copia de seguridad de «Mis canciones» de Luchar.
+    if (esRunDeLuchar(run)) { skippedLuchar++; continue; }
     const gameType = run.gameType || 'sm';
     const validIds = gameType === 'gh' ? ghIds : smIds;
     if (!validIds.has(run.songId)) { skipped++; continue; }
@@ -356,7 +375,7 @@ async function importRunsJson(file) {
       console.warn('Puntuación no importada:', e);
     }
   }
-  return { imported, skipped, failed, total: payload.runs.length };
+  return { imported, skipped, skippedLuchar, failed, total: payload.runs.length };
 }
 
 // ----- Doble export CJS para tests (Vitest) ---------------------------------
@@ -378,6 +397,8 @@ if (typeof module !== 'undefined' && module.exports) {
     rankRuns,
     bestRunPerPlayer,
     filterRunsByGame,
+    esRunDeLuchar,
+    runsDeLaBaseCompartida,
     dbRunsClearForSongByGame
   };
 }

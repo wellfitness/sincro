@@ -5,8 +5,13 @@
 //  Todo va dentro de una función para no pisar nombres globales de Sincro
 //  (core.js, scores.js) ni de los demás scripts de Luchar.
 // ============================================================================
-const { limitar, juzgar, crearGolpeadorManos, crearDetectorPie, lineaPie, elegirNota, calcularNota } = window.LucharReglas;
-const { cancionDeBiblioteca, crearCoreografia } = window.LucharMusica;
+const { VENTANAS, MARGEN, ventanasDe, margenDe, limitar, juzgar, crearGolpeadorManos, crearDetectorPie, lineaPie, elegirNota, calcularNota } = window.LucharReglas;
+const { cancionDeBiblioteca, coreografiaDe, crearCancion, crearCoreografia, empaquetarCoreografia, desempaquetarCoreografia } = window.LucharMusica;
+const { NIVELES, nivelesConCoreografia } = window.LucharDB;
+const { ETIQUETAS: ETIQUETAS_RADAR, calcularRadar, valoresDe } = window.LucharRadar;
+const { ORDENES, ORDEN_POR_DEFECTO, cancionesVisibles, elegirAlAzar } = window.LucharSelector;
+const NOMBRE_NIVEL = { suave: 'Suave', normal: 'Normal', intenso: 'Intenso' };
+const TODOS_LOS_MOVIMIENTOS = { patadas: true, esquivar: true, agacharse: true, saltar: true, trampas: true };
 const { W, H, COLOR, halo, golpe: piezaGolpe, diana: piezaDiana, mina: piezaMina, bola: piezaBola, poner, rayo, colorCarril, oir, pintarEscenario } = window.LucharEscenario;
 const { leerAjustes, guardarAjuste } = window.LucharAjustes;
 const { Aviso, textoDeError } = window.LucharAvisos;
@@ -15,7 +20,9 @@ const URL_WORKER = new URL(`luchar-detector.worker.js?v=${VERSION}`, document.cu
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $('lienzo'), g = lienzo.getContext('2d'), video = $('video');
-const APROX = 1.8, RADIO = 74;
+const RADIO = 74;
+// Segundos que tarda un objeto en aparecer antes de llegar a su sitio: es un ajuste del modo.
+let aproximacion = 1.8;
 // Los modos de prueba, sin cámara o con un vídeo, solo existen en el equipo de desarrollo.
 const EN_PRUEBAS = location.hostname === 'localhost';
 const params = new URLSearchParams(EN_PRUEBAS ? location.search : '');
@@ -34,12 +41,21 @@ let pausa = false, ocupadoDesde = 0, preparando = false;
 const nuevaCapa = () => { const l = document.createElement('canvas'); l.width = W / 2; l.height = H / 2; const x = l.getContext('2d'); x.scale(0.5, 0.5); return x; };
 const relleno = nuevaCapa(), contorno = nuevaCapa();
 let retraso = Math.min(0.3, Math.max(0, Number(leerAjustes().retraso) || 0.09));
+// Lo que cambia cómo se juzga: desfase global, ventanas de precisión y anticipación.
+let desfase = 0, ventanas = VENTANAS, margenAcierto = MARGEN;
+function aplicarAjustes() {
+  const a = leerAjustes();
+  desfase = (Number(a.desfase) || 0) / 1000;
+  ventanas = ventanasDe(a.juez);
+  margenAcierto = margenDe(a.juez);
+  aproximacion = Number(a.anticipacion) || 1.8;
+}
 
 const tiempo = () => ctx.currentTime - inicioAudio - (ctx.outputLatency || 0);
 const mult = () => Math.min(4, 1 + Math.floor(partida.combo / 10));
 const conPatadas = () => $('patadas').checked, conSaltos = () => $('saltar').checked, conObjetos = () => $('esquivar').checked;
 const conAgacharse = () => $('agacharse').checked, conTrampas = () => $('trampas').checked;
-const opciones = () => ({ patadas: conPatadas(), esquivar: conObjetos(), agacharse: conAgacharse(), saltar: conSaltos(), trampas: conTrampas() });
+const opciones = () => ({ patadas: conPatadas(), esquivar: conObjetos(), agacharse: conAgacharse(), saltar: conSaltos(), trampas: conTrampas(), espejo: $('espejo').checked });
 const CALMA = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const avisar = (t) => { document.querySelectorAll('.aviso').forEach((p) => { p.textContent = t; }); };
 const rehabilitar = () => { [$('jugar'), $('otra')].forEach((b) => { b.disabled = false; }); };
@@ -103,8 +119,11 @@ async function prepararDetector(sigue) {
 }
 function recibirPostura(data) {
   ocupado = false;
-  // En pausa no se juzga nada y las imágenes que llegan se cierran.
-  if (pausa) { data.silueta?.close(); data.recorte?.close(); data.imagen?.close(); return; }
+  // En pausa, o ya fuera de la partida (menú o pantalla final), no se juzga nada
+  // ni se guarda la imagen: las que llegan se cierran. Sin la segunda condición,
+  // un fotograma en vuelo al salir al menú se guardaba en memoria hasta la
+  // siguiente partida.
+  if (pausa || (fase !== 'colocar' && fase !== 'jugando')) { data.silueta?.close(); data.recorte?.close(); data.imagen?.close(); return; }
   costes.push(data.coste); if (costes.length > 120) costes.shift();
   fotogramas.push(performance.now()); if (fotogramas.length > 60) fotogramas.shift();
   // El fotograma vuelve con su recorte, para que el cuerpo que se ve coincida con el borde.
@@ -192,7 +211,7 @@ function recibir(p, t) {
   });
   const enElAire = estaSaltando(t);
   for (const b of partida.barras) {
-    if (b.tipo !== 'objeto' && b.estado === 'viva' && Math.abs(t - retraso - b.t) < 0.3 && (b.tipo === 'salto' ? enElAire : cuerpo.nariz > lineaBarra)) b.ok = true;
+    if (b.tipo !== 'objeto' && b.estado === 'viva' && Math.abs(t - retraso - desfase - b.t) < 0.3 && (b.tipo === 'salto' ? enElAire : cuerpo.nariz > lineaBarra)) b.ok = true;
   }
 }
 // Salto: nariz y caderas suben a la vez respecto a su altura habitual de los últimos 2 segundos.
@@ -228,7 +247,7 @@ function parteTocada({ x, y, r }) {
 }
 function mirarObjetos(t) {
   for (const b of partida.barras) {
-    if (b.tipo !== 'objeto' || b.estado !== 'viva' || !b.bolas || Math.abs(t - retraso - b.t) > 0.15) continue;
+    if (b.tipo !== 'objeto' || b.estado !== 'viva' || !b.bolas || Math.abs(t - retraso - desfase - b.t) > 0.15) continue;
     if (!DEMO && (!huella || huella.datos.reduce((a, v) => a + v, 0) < huella.datos.length * 0.03)) continue;
     b.tocado = Math.min(b.tocado ?? 1, Math.max(...b.bolas.map(parteTocada)));
     // Se perdona un roce.
@@ -238,10 +257,10 @@ function mirarObjetos(t) {
 
 // ---------- Puntuación ----------
 function golpear(carril, t) {
-  const real = t - retraso;
-  const nota = elegirNota(partida.notas, carril, real);
+  const real = t - retraso - desfase;
+  const nota = elegirNota(partida.notas, carril, real, margenAcierto);
   if (!nota) return;
-  const error = real - nota.t, veredicto = juzgar(error);
+  const error = real - nota.t, veredicto = juzgar(error, ventanas);
   if (!veredicto) return;
   const { nombre, valor } = veredicto;
   nota.estado = 'dada';
@@ -269,7 +288,7 @@ function sonar(tipo) {
 }
 function mirarMinas(t) {
   for (const m of partida.minas) {
-    if (m.estado !== 'viva' || Math.abs(t - retraso - m.t) > 0.12) continue;
+    if (m.estado !== 'viva' || Math.abs(t - retraso - desfase - m.t) > 0.12) continue;
     const d = dianas[m.carril];
     if (!manos.some((x) => x && Math.hypot(x.x - d.x, x.y - d.y) < RADIO * 0.9)) continue;
     m.estado = 'pisada'; partida.minasTocadas++; partida.combo = 0; partida.puntos = Math.max(0, partida.puntos - 250);
@@ -283,9 +302,9 @@ function sumar(valor) {
 }
 function mostrar(texto) { juicio = { texto, t: performance.now() }; }
 function repasar(t) {
-  const margen = 0.26 + retraso + 0.12;
+  const margen = margenAcierto + retraso + 0.12;
   for (const n of partida.notas) if (n.estado === 'viva' && t > n.t + margen) { n.estado = 'fallada'; partida.cuenta.Fallo++; partida.combo = 0; letrero('Fallo', dianas[n.carril], COLOR.barra); }
-  for (const b of partida.barras) if (b.tipo === 'objeto' && !b.bolas && b.t - t < APROX) apuntar(b);
+  for (const b of partida.barras) if (b.tipo === 'objeto' && !b.bolas && b.t - t < aproximacion) apuntar(b);
   for (const b of partida.barras) if (b.estado === 'viva' && t > b.t + (b.tipo === 'objeto' ? 0.15 : 0.3) + retraso + 0.12) {
     b.estado = 'hecha';
     if (b.ok) { partida.superadas[b.tipo]++; sumar(150); mostrar(b.tipo === 'salto' ? 'Buen salto' : 'Esquivada'); } else {
@@ -409,7 +428,7 @@ function dibujarDiana(d, i, t) {
 }
 // El objeto sale del fondo y crece hasta su diana, a la que llega en el tiempo de la nota.
 function dibujarGolpe(d, carril, falta) {
-  const k = Math.min(1, 1 - falta / APROX) ** 2, color = colorCarril(carril);
+  const k = Math.min(1, 1 - falta / aproximacion) ** 2, color = colorCarril(carril);
   // Marca fija de dónde va a caer.
   g.globalAlpha = 0.35; g.lineWidth = 3; g.strokeStyle = color; g.beginPath(); g.arc(d.x, d.y, 34, 0, 7); g.stroke();
   const p = (q) => ({ x: W / 2 + (d.x - W / 2) * q, y: H * 0.4 + (d.y - H * 0.4) * q, s: 0.08 + 0.92 * q });
@@ -419,7 +438,7 @@ function dibujarGolpe(d, carril, falta) {
 }
 function dibujarObjeto(b, falta) {
   if (!b.bolas) return;
-  const k = Math.min(1, 1 - falta / APROX) ** 2, despues = Math.max(0, -falta), ahora = performance.now();
+  const k = Math.min(1, 1 - falta / aproximacion) ** 2, despues = Math.max(0, -falta), ahora = performance.now();
   for (const d of b.bolas) {
     // Marca fija de dónde va a dar, para saber de qué sitio quitarse.
     g.save(); g.translate(d.x, d.y); g.rotate(CALMA ? 0 : ahora / 900);
@@ -499,25 +518,25 @@ function dibujar() {
   g.save(); g.translate(Math.sin(ahora / 12) * 14 * (CALMA ? 0 : Math.max(0, 1 - (ahora - sacudida) / 300)), 0);
   dianas?.forEach((d, i) => dibujarDiana(d, i, t));
   if (fase === 'jugando') {
-    for (const n of partida.notas) if (n.estado === 'viva' && n.t - t <= APROX && n.t - t >= -0.35) dibujarGolpe(dianas[n.carril], n.carril, n.t - t);
+    for (const n of partida.notas) if (n.estado === 'viva' && n.t - t <= aproximacion && n.t - t >= -0.35) dibujarGolpe(dianas[n.carril], n.carril, n.t - t);
     for (const m of partida.minas) {
       const falta = m.t - t;
-      if (m.estado !== 'viva' || falta > APROX || falta < -0.15) continue;
+      if (m.estado !== 'viva' || falta > aproximacion || falta < -0.15) continue;
       const d = dianas[m.carril];
-      g.save(); g.translate(d.x, d.y + falta / APROX * (H + 70 - d.y)); g.rotate(CALMA ? 0 : ahora / 500); poner(g, piezaMina(), 0, 0); g.restore();
+      g.save(); g.translate(d.x, d.y + falta / aproximacion * (H + 70 - d.y)); g.rotate(CALMA ? 0 : ahora / 500); poner(g, piezaMina(), 0, 0); g.restore();
     }
     for (const b of partida.barras) {
       const falta = b.t - t;
-      if (b.estado !== 'viva' || falta > APROX) continue;
+      if (b.estado !== 'viva' || falta > aproximacion) continue;
       if (b.tipo === 'objeto') { dibujarObjeto(b, falta); continue; }
       if (b.tipo === 'salto') {
         // Rayo que se acerca por el suelo, en perspectiva.
-        const k = (1 - Math.max(0, falta) / APROX) ** 2, ancho = W * (0.12 + 0.88 * k), y0 = H * 0.6 + (H * 0.4 - 30) * k;
+        const k = (1 - Math.max(0, falta) / aproximacion) ** 2, ancho = W * (0.12 + 0.88 * k), y0 = H * 0.6 + (H * 0.4 - 30) * k;
         rayo(g, (W - ancho) / 2, y0, ancho, 8 + 22 * k, '#99e5e9');
         avisos.push(['Salta', W / 2, y0 - 30, 30 + 34 * k, '#99e5e9']);
         continue;
       }
-      const y = lineaBarra - Math.max(0, falta) / APROX * (lineaBarra + 40);
+      const y = lineaBarra - Math.max(0, falta) / aproximacion * (lineaBarra + 40);
       rayo(g, 0, y - 13, W, 26, COLOR.barra);
       avisos.push(['Agáchate', W / 2, y - 54, 52, COLOR.barra]);
     }
@@ -534,7 +553,6 @@ function dibujar() {
   dibujarManos(ahora); dibujarEfectos(ahora);
   avisos.splice(0).forEach((a) => texto(...a));
   g.restore();
-  if (fase === 'jugando' && pausa) { g.fillStyle = COLOR.oscuro + 'cc'; g.fillRect(0, 0, W, H); texto('En pausa. Espacio para seguir', W / 2, H / 2, 52); }
 }
 
 // ---------- Flujo ----------
@@ -556,17 +574,20 @@ function bucle() {
     else if (!sujetando) sujetando = performance.now();
     else if (performance.now() - sujetando > 700) empezar();
   } else if (!pausa) {
-    repasar(tiempo());
+    repasar(tiempo() - desfase);
     if (tiempo() > cancion.dur) { terminar(); return; }
   }
   const t0 = performance.now(); dibujar(); msDibujo = msDibujo * 0.95 + (performance.now() - t0) * 0.05;
   requestAnimationFrame(bucle);
 }
 function empezar() {
+  aplicarAjustes();
   sujetando = 0; golpeadorManos.reiniciar(); detectoresPie.forEach((d) => d.reiniciar());
   pausa = false; tPrevio = -Infinity;
   const d = new Date(), dia = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-  partida = { ...crearCoreografia(cancion, nivel(), opciones(), dia), puntos: 0, combo: 0, mejorCombo: 0, superadas: { agacharse: 0, salto: 0, objeto: 0 }, minasTocadas: 0, cuenta: { Perfecto: 0, Bien: 0, Vale: 0, Fallo: 0 } };
+  // El nivel y los modificadores se guardan con la partida: son los que se
+  // han usado para generarla y para juzgarla.
+  partida = { ...coreografiaDe(cancion, nivel(), opciones(), dia), nivel: nivel(), mods: opciones(), puntos: 0, combo: 0, mejorCombo: 0, superadas: { agacharse: 0, salto: 0, objeto: 0 }, minasTocadas: 0, cuenta: { Perfecto: 0, Bien: 0, Vale: 0, Fallo: 0 } };
   fuente = ctx.createBufferSource(); fuente.buffer = cancion.buffer;
   const vol = ctx.createGain(); fuente.connect(vol).connect(ctx.destination);
   inicioAudio = ctx.currentTime + 3;
@@ -590,11 +611,35 @@ function terminar() {
   const pct = (cuenta.Perfecto * 100 + cuenta.Bien * 70 + cuenta.Vale * 40) / (partida.notas.length || 1);
   partida.precision = Math.round(pct * 100) / 100;
   partida.letra = calcularNota(cuenta, partida.notas.length);
-  const letra = partida.letra;
-  $('letra').textContent = letra; $('letra').dataset.nota = letra; $('letra').setAttribute('aria-label', `Nota ${letra}`);
+  const letra = partida.letra, total = partida.notas.length || 1;
+  // Resumen como el de Bailar: letra grande, puntos, precisión y combo
+  // máximo arriba, y una fila por juicio con su barra sobre el total.
+  const filaJuicio = (clave, nombre, clase) => {
+    const n = cuenta[clave], p = (n / total) * 100;
+    return `<div class="judgment-row ${clase}"><span class="jname">${nombre}</span><span class="jbar"><i style="width:${p.toFixed(1)}%"></i></span><span class="jcount">${n}</span></div>`;
+  };
+  const guardable = !DEMO && !VIDEO_PRUEBA;
+  const nombre = escapeHtml(leerAjustes().nombre || getLastPlayerName());
   $('titular').textContent = 'Fin de la canción';
-  $('puntos').textContent = partida.puntos.toLocaleString('es-ES');
-  const filas = [['Perfecto', cuenta.Perfecto], ['Bien', cuenta.Bien], ['Vale', cuenta.Vale], ['Falladas', cuenta.Fallo],
+  $('cancionFinal').textContent = `${cancion.nombre} · ${NOMBRE_NIVEL[partida.nivel]}${partida.mods.espejo ? ' · en espejo' : ''}`;
+  $('resultados').innerHTML = `
+    <div class="results-header">
+      <div class="results-grade g-${letra.toLowerCase()}" role="img" aria-label="Nota ${letra}">${letra}</div>
+      <div class="results-summary">
+        <div class="cell"><div class="lbl">Puntos</div><div class="val" style="color:#ffbe0b">${partida.puntos.toLocaleString('es-ES')}</div></div>
+        <div class="cell"><div class="lbl">Precisión</div><div class="val">${partida.precision.toFixed(2)}%</div></div>
+        <div class="cell"><div class="lbl">Combo máximo</div><div class="val" style="color:#00ff64">${partida.mejorCombo}</div></div>
+      </div>
+    </div>
+    <div class="results-judgments">
+      ${filaJuicio('Perfecto', 'Perfecto', 'j-perfect')}${filaJuicio('Bien', 'Bien', 'j-great')}${filaJuicio('Vale', 'Vale', 'j-good')}${filaJuicio('Fallo', 'Falladas', 'j-miss')}
+    </div>
+    ${guardable ? `<div id="resultsScoreSave" class="score-save-form">
+      <label for="playerNameInput">Tu nombre</label>
+      <input id="playerNameInput" type="text" maxlength="12" value="${nombre}" placeholder="Tu nombre" autocomplete="off">
+      <button type="button" id="saveRunBtn" class="action-btn primary">Guardar puntuación</button>
+    </div>` : '<p class="nota">En modo de pruebas la puntuación no se guarda.</p>'}`;
+  const filas = [
     ...[['Agachadas', 'agacharse'], ['Saltos', 'salto'], ['Objetos esquivados', 'objeto']].map(([a, tipo]) => [a, `${partida.superadas[tipo]} de ${partida.barras.filter((b) => b.tipo === tipo).length}`]),
     ['Trampas tocadas', `${partida.minasTocadas} de ${partida.minas.length}`], ['Mejor racha', partida.mejorCombo]];
   const tecnicas = [['Retraso compensado', `${Math.round(retraso * 1000)} ms`]];
@@ -604,61 +649,318 @@ function terminar() {
   ver('final'); $('otra').focus();
   // En los modos de prueba (sin cámara o con vídeo) la partida no se guarda: no
   // es una marca real y no debe entrar en Puntuaciones ni en la copia de
-  // seguridad. El guardado tampoco puede tapar el resultado: si falla, se avisa
-  // y la pantalla final se queda tal cual.
-  if (!DEMO && !VIDEO_PRUEBA) {
-    guardarPartida().catch((e) => { console.error('guardarPartida:', e); avisar('No se ha podido guardar la puntuación'); });
+  // seguridad. En una partida normal el guardado es explícito, con el nombre
+  // que se escribe aquí, igual que en Bailar.
+  if (guardable) {
+    const boton = $('saveRunBtn'), entrada = $('playerNameInput');
+    boton.addEventListener('click', () => { guardarPuntuacion().catch((e) => console.error('guardarPuntuacion:', e)); });
+    entrada.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); boton.click(); } });
+    if (!getLastPlayerName()) entrada.focus();
   }
 }
-// Guarda la partida terminada en el store `runs` con gameType 'luchar', para
-// que aparezca en Puntuaciones y viaje en la copia de seguridad de baile.
-async function guardarPartida() {
-  const chartKey = 'luchar-' + nivel();
-  const playerName = sanitizePlayerName(leerAjustes().nombre || getLastPlayerName());
+// Guarda la partida terminada en la base de datos propia de Luchar, para que
+// aparezca en Puntuaciones y viaje en la copia de seguridad de Luchar. El
+// nombre se escribe en la pantalla final y el guardado es explícito.
+async function guardarPartida(nombre) {
+  const playerName = sanitizePlayerName(nombre);
   setLastPlayerName(playerName);
-  const cuenta = partida.cuenta;
-  await dbRunAdd({
-    songId: cancion.id, chartKey, chartId: chartIdOf(cancion.id, chartKey),
-    playerName, playerLower: playerName.toLowerCase(),
+  guardarAjuste('nombre', playerName);
+  return LucharDB.guardarPartida({
+    chartKey: LucharDB.chartKeyDeNivel(partida.nivel),
+    playerName,
     score: partida.puntos, grade: partida.letra, accuracy: partida.precision,
     maxCombo: partida.mejorCombo,
-    judgments: { ...cuenta },
-    mods: { ...opciones() },
+    judgments: { ...partida.cuenta },
+    mods: { ...partida.mods },
     playedAt: Date.now(),
-    gameType: 'luchar'
-  });
+  }, cancion.id);
 }
 
-function alMenu() { arranque++; fase = 'menu'; pausa = false; parar(); apagarCamara(); olvidarSilueta(); if (ctx?.state === 'suspended') ctx.resume(); avisar(''); ver('menu'); $('jugar').focus(); }
+// Sustituye el formulario por el panel de ranking. Si el guardado falla, el
+// formulario se queda para poder reintentarlo.
+async function guardarPuntuacion() {
+  const formulario = $('resultsScoreSave');
+  if (!formulario || formulario.dataset.guardando === 'si') return;
+  formulario.dataset.guardando = 'si';
+  const nombre = sanitizePlayerName($('playerNameInput').value);
+  const chartKey = LucharDB.chartKeyDeNivel(partida.nivel);
+  let nuevoId;
+  try {
+    nuevoId = await guardarPartida(nombre);
+  } catch (e) {
+    console.error('guardarPartida:', e);
+    delete formulario.dataset.guardando;
+    avisar('No se ha podido guardar la puntuación. Vuelve a intentarlo.');
+    return;
+  }
+  const panel = document.createElement('div');
+  panel.id = 'resultsRankingPanel';
+  panel.className = 'ranking-panel';
+  formulario.replaceWith(panel);
+  await pintarRanking(panel, cancion.id, chartKey, nuevoId, nombre);
+}
 
-// ---------- Canciones de la biblioteca ----------
+// Panel de ranking de la canción y el nivel jugados: el top por jugador y la
+// progresión de quien acaba de guardar, con las mismas piezas que el de Bailar.
+async function pintarRanking(panel, songId, chartKey, justSavedId, playerName) {
+  const mio = playerName.toLowerCase();
+  const todas = (await LucharDB.partidasDeCancion(songId)).filter((r) => r.chartKey === chartKey);
+  const mejores = bestRunPerPlayer(todas);
+  const mias = todas.filter((r) => r.playerLower === mio).sort((a, b) => (b.playedAt || 0) - (a.playedAt || 0));
+  const miFila = mejores.find((r) => r.playerLower === mio);
+  const posicion = miFila ? mejores.indexOf(miFila) + 1 : null;
+  const nivel = NOMBRE_NIVEL[chartKey.replace(/^luchar-/, '')] || '';
+  const delta = mias.length >= 2 ? mias[0].score - mias[1].score : null;
+  const signo = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toLocaleString('es-ES');
+  const claseDelta = (v) => (v > 0 ? 'delta-up' : v < 0 ? 'delta-down' : 'delta-zero');
+  const top = mejores.slice(0, 5).map((r, i) => `
+      <li class="ranking-row${r.playerLower === mio ? ' is-me' : ''}${r.id === justSavedId ? ' is-just-saved' : ''}">
+        <span class="rank-num">#${i + 1}</span>
+        <span class="rank-name">${escapeHtml(r.playerName || 'Anónimo')}</span>
+        <span class="rank-grade g-${escapeHtml((r.grade || '').toLowerCase())}">${escapeHtml(r.grade || '—')}</span>
+        <span class="rank-score">${escapeHtml((r.score || 0).toLocaleString('es-ES'))}</span>
+      </li>`).join('');
+  const progresion = mias.slice(0, 8).map((r, i, l) => {
+    const d = l[i + 1] ? r.score - l[i + 1].score : null;
+    const fecha = r.playedAt ? new Date(r.playedAt).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    return `
+      <li class="ranking-row${r.id === justSavedId ? ' is-just-saved' : ''}">
+        <span class="rank-date">${escapeHtml(fecha)}</span>
+        <span class="rank-grade g-${escapeHtml((r.grade || '').toLowerCase())}">${escapeHtml(r.grade || '—')}</span>
+        <span class="rank-score">${escapeHtml((r.score || 0).toLocaleString('es-ES'))}</span>
+        ${d === null ? '<span class="ranking-delta"></span>' : `<span class="ranking-delta ${claseDelta(d)}">${signo(d)}</span>`}
+      </li>`;
+  }).join('');
+  panel.innerHTML = `
+    ${posicion === 1 && miFila.id === justSavedId ? `<div class="position-pill is-top">¡Nuevo #1 en ${escapeHtml(nivel)}!</div>`
+      : posicion ? `<div class="position-pill">Tu posición: #${posicion} de ${mejores.length} jugador${mejores.length === 1 ? '' : 'es'}</div>` : ''}
+    ${delta === null ? '' : `<div class="ranking-delta-wrap"><span class="ranking-delta ${claseDelta(delta)}">${signo(delta)} vs partida anterior</span></div>`}
+    <div class="ranking-tabs">
+      <input type="radio" name="lucharRankingTab" id="lucharRkTabTop" checked>
+      <label for="lucharRkTabTop" class="ranking-tab">Top de la canción</label>
+      <input type="radio" name="lucharRankingTab" id="lucharRkTabMine"${mias.length < 2 ? ' disabled' : ''}>
+      <label for="lucharRkTabMine" class="ranking-tab${mias.length < 2 ? ' disabled' : ''}">Mi progresión</label>
+      <div class="ranking-pane ranking-pane-top"><ol class="ranking-list">${top || '<li class="ranking-empty">Sin puntuaciones todavía</li>'}</ol></div>
+      <div class="ranking-pane ranking-pane-mine"><ol class="ranking-list">${progresion || '<li class="ranking-empty">Solo has jugado esta partida</li>'}</ol></div>
+    </div>`;
+}
+
+function alMenu() { arranque++; fase = 'menu'; pausa = false; parar(); apagarCamara(); olvidarSilueta(); $('pausaOverlay').classList.remove('show'); if (ctx?.state === 'suspended') ctx.resume(); avisar(''); ver('menu'); $('jugar').focus(); }
+
+// ---------- Canciones de la librería de Luchar ----------
+let visibles = [];
+const cacheRadar = new Map();
+const nivelesDe = (c) => {
+  const lista = nivelesConCoreografia(c.coreos);
+  return lista.length ? lista.map((n) => NOMBRE_NIVEL[n]).join(', ') : 'sin coreografía guardada';
+};
+
 async function cargarCanciones() {
-  listaCanciones = (await dbAll()).sort(compareByTitleArtist);
+  listaCanciones = await LucharDB.canciones();
+  cacheRadar.clear();
   $('sinCanciones').hidden = listaCanciones.length > 0;
   const guardada = leerAjustes().cancionId;
   cancionId = listaCanciones.some((c) => c.id === guardada) ? guardada : null;
-  pintarCanciones(listaCanciones);
+  pintarCanciones();
   $('jugar').disabled = cancionId === null;
+  pintarPanel(cancionId);
 }
-function pintarCanciones(canciones) {
-  const filtro = normalizeSearchText($('filtro').value);
-  $('canciones').replaceChildren(...canciones
-    .filter((c) => normalizeSearchText(`${c.title} ${displayArtist(c.artist)}`).includes(filtro))
-    .map((c) => {
-      const li = document.createElement('li');
-      li.setAttribute('role', 'option'); li.tabIndex = 0; li.dataset.id = c.id;
-      li.setAttribute('aria-selected', String(c.id === cancionId));
-      li.innerHTML = `${escapeHtml(c.title || 'Sin título')}${audioFlagBadge(c.audioFlags)} <span class="meta">· ${escapeHtml(displayArtist(c.artist))}</span>`;
-      li.addEventListener('click', () => elegirCancion(c.id));
-      li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); elegirCancion(c.id); } });
-      return li;
-    }));
+
+const filtroActual = () => ({ titulo: $('filtroTitulo').value, artista: $('filtroArtista').value, nivel: $('filtroNivel').value });
+
+function pintarCanciones() {
+  visibles = cancionesVisibles(listaCanciones, filtroActual(), $('orden').value);
+  $('sinResultados').hidden = !listaCanciones.length || visibles.length > 0;
+  $('alAzar').disabled = !visibles.length;
+  $('canciones').replaceChildren(...visibles.map(filaCancion));
 }
+
+function filaCancion(c) {
+  const li = document.createElement('li');
+  li.setAttribute('role', 'option'); li.tabIndex = 0; li.dataset.id = c.id;
+  li.setAttribute('aria-selected', String(c.id === cancionId));
+  const titulo = document.createElement('span');
+  titulo.className = 'titulo';
+  titulo.textContent = c.title || 'Sin título';
+  // Cadena ya escapada por core.js: solo marca el salto de volumen.
+  const insignia = document.createElement('span');
+  insignia.innerHTML = audioFlagBadge(c.audioFlags);
+  titulo.append(insignia);
+  const datos = document.createElement('span');
+  datos.className = 'datos';
+  datos.textContent = `${Number.isFinite(+c.bpm) ? Math.round(+c.bpm) + ' ppm' : 'sin tempo'} · ${c.duration ? formatTime(c.duration) : 'sin duración'}`;
+  const meta = document.createElement('span');
+  meta.className = 'meta';
+  meta.textContent = `${displayArtist(c.artist)} · ${nivelesDe(c)}`;
+  li.append(titulo, datos, meta);
+  li.addEventListener('click', () => elegirCancion(c.id));
+  li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); elegirCancion(c.id); } });
+  // Al pasar por encima suena un trozo y se ve su radar, como en Bailar.
+  li.addEventListener('mouseenter', () => { programarPrevia(c.id); pintarPanel(c.id); });
+  li.addEventListener('mouseleave', cancelarPrevia);
+  li.addEventListener('focus', () => pintarPanel(c.id));
+  return li;
+}
+
 function elegirCancion(id) {
   cancionId = id;
   guardarAjuste('cancionId', id);
   $('jugar').disabled = false;
   for (const li of $('canciones').children) li.setAttribute('aria-selected', String(Number(li.dataset.id) === id));
+  pintarPanel(id);
+}
+
+// Panel lateral: radar de la coreografía del nivel elegido y datos de la canción.
+function pintarPanel(id) {
+  const c = listaCanciones.find((x) => x.id === id) || null;
+  const wrap = $('radarWrap');
+  $('editarTempo').disabled = !c;
+  if (!c) {
+    wrap.classList.add('radar-empty');
+    wrap.innerHTML = '<div class="radar-placeholder">Elige una canción para ver su radar.</div>';
+    $('radarFootSong').textContent = '—'; $('radarFootDiff').textContent = '—';
+    $('detalleCancion').replaceChildren();
+    return;
+  }
+  const n = nivel(), clave = `${c.id}:${n}`;
+  $('radarFootSong').textContent = c.title || 'Sin título';
+  $('radarFootDiff').textContent = NOMBRE_NIVEL[n];
+  if (!cacheRadar.has(clave)) {
+    const coreo = desempaquetarCoreografia(c.coreos && c.coreos[n]);
+    cacheRadar.set(clave, coreo ? calcularRadar(coreo, c.duration, c.bpm) : null);
+  }
+  const radar = cacheRadar.get(clave);
+  if (!radar) {
+    wrap.classList.add('radar-empty');
+    wrap.innerHTML = `<div class="radar-placeholder">Esta canción no tiene coreografía guardada en ${NOMBRE_NIVEL[n]}.</div>`;
+  } else {
+    wrap.classList.remove('radar-empty');
+    wrap.innerHTML = window.Radar.renderRadarSVG({ values: valoresDe(radar), labels: ETIQUETAS_RADAR, size: 240, accentColor: '#00bec8' });
+  }
+  const filas = [
+    ['Artista', displayArtist(c.artist)],
+    ['Tempo', Number.isFinite(+c.bpm) ? `${Math.round(+c.bpm)} pulsos por minuto` : 'sin tempo'],
+    ['Desfase', Number.isFinite(+c.offsetSec) ? `${Math.round(+c.offsetSec * 1000)} ms` : 'sin desfase'],
+    ['Duración', c.duration ? formatTime(c.duration) : 'sin duración'],
+    ['Niveles', nivelesDe(c)],
+  ];
+  const lista = (l) => l.flatMap(([a, b]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = a; dd.textContent = b; return [dt, dd]; });
+  $('detalleCancion').replaceChildren(...lista(filas));
+}
+
+// ---------- Vista previa del audio ----------
+// Suena un trozo de unos 12 segundos al pasar por encima de una canción, con
+// un retardo de 250 ms para no montar ruido al recorrer la lista.
+const cachePrevia = new Map();
+let fuentePrevia = null, gananciaPrevia = null, temporizadorPrevia = null, peticionPrevia = 0;
+
+async function sonarPrevia(id) {
+  pararPrevia();
+  const peticion = ++peticionPrevia;
+  const song = listaCanciones.find((c) => c.id === id);
+  if (!song || !song.audioBlob) return;
+  const c = ensureAudioCtx();
+  if (c.state === 'suspended') await c.resume();
+  if (peticion !== peticionPrevia) return;
+  let buffer = cachePrevia.get(id);
+  if (!buffer) {
+    try { buffer = await c.decodeAudioData((await song.audioBlob.arrayBuffer()).slice(0)); }
+    catch (e) { return; }
+    if (peticion !== peticionPrevia) return;
+    cachePrevia.set(id, buffer);
+  }
+  const parte = song.duration > 0 ? song.duration : buffer.duration;
+  const inicio = Math.min(Math.max(0, buffer.duration - 1), Math.min(30, parte * 0.3));
+  const largo = Math.min(12, buffer.duration - inicio);
+  if (!(largo > 0.6)) return;
+  const fuente = c.createBufferSource(), ganancia = c.createGain(), t0 = c.currentTime;
+  fuente.buffer = buffer;
+  fuente.connect(ganancia).connect(c.destination);
+  ganancia.gain.setValueAtTime(0, t0);
+  ganancia.gain.linearRampToValueAtTime(0.55, t0 + 0.5);
+  ganancia.gain.setValueAtTime(0.55, t0 + largo - 0.5);
+  ganancia.gain.linearRampToValueAtTime(0, t0 + largo);
+  fuente.start(t0, inicio);
+  fuente.stop(t0 + largo + 0.05);
+  fuentePrevia = fuente; gananciaPrevia = ganancia;
+  fuente.onended = () => { if (fuentePrevia === fuente) { fuentePrevia = null; gananciaPrevia = null; } };
+}
+
+function pararPrevia() {
+  peticionPrevia++;
+  if (temporizadorPrevia) { clearTimeout(temporizadorPrevia); temporizadorPrevia = null; }
+  if (!fuentePrevia || !gananciaPrevia) return;
+  try {
+    const t = ensureAudioCtx().currentTime;
+    gananciaPrevia.gain.cancelScheduledValues(t);
+    gananciaPrevia.gain.setValueAtTime(gananciaPrevia.gain.value, t);
+    gananciaPrevia.gain.linearRampToValueAtTime(0, t + 0.15);
+    fuentePrevia.stop(t + 0.16);
+  } catch (e) { /* ya había terminado */ }
+  fuentePrevia = null; gananciaPrevia = null;
+}
+
+const programarPrevia = (id) => { if (temporizadorPrevia) clearTimeout(temporizadorPrevia); temporizadorPrevia = setTimeout(() => sonarPrevia(id), 250); };
+const cancelarPrevia = () => pararPrevia();
+
+// ---------- Ajustes del modo ----------
+const textoDesfase = (v) => `${v > 0 ? '+' : ''}${v} ms`;
+const textoAnticipacion = (v) => `${v.toFixed(1).replace('.', ',')} s`;
+function pintarAjustes(a) {
+  $('desfase').value = a.desfase; $('desfaseVal').textContent = textoDesfase(a.desfase);
+  $('juez').value = a.juez; $('juezVal').textContent = a.juez.toUpperCase();
+  $('anticipacion').value = a.anticipacion; $('anticipacionVal').textContent = textoAnticipacion(a.anticipacion);
+}
+function abrirAjustes() {
+  pintarAjustes(leerAjustes());
+  $('ajustesAviso').textContent = '';
+  $('ajustesModal').classList.add('show');
+  $('desfase').focus();
+}
+function cerrarAjustes() { $('ajustesModal').classList.remove('show'); $('ajustesBtn').focus(); }
+
+// ---------- Tempo y desfase de una canción ----------
+function abrirTempo() {
+  const c = listaCanciones.find((x) => x.id === cancionId);
+  if (!c) return;
+  $('tempoBpm').value = Number.isFinite(+c.bpm) ? (+c.bpm).toFixed(1) : '';
+  $('tempoDesfase').value = Number.isFinite(+c.offsetSec) ? (+c.offsetSec).toFixed(3) : '0';
+  $('tempoAviso').textContent = '';
+  $('tempoModal').classList.add('show');
+  $('tempoBpm').focus();
+}
+function cerrarTempo() { $('tempoModal').classList.remove('show'); $('editarTempo').focus(); }
+
+// Al guardar se regeneran las tres coreografías desde el audio guardado, para
+// que la lista siga correspondiendo al tempo y al desfase de la canción.
+async function guardarTempo() {
+  const c = listaCanciones.find((x) => x.id === cancionId);
+  if (!c) return;
+  const bpm = Number($('tempoBpm').value), inicio = Number($('tempoDesfase').value);
+  if (!Number.isFinite(bpm) || bpm < 40 || bpm > 300) { $('tempoAviso').textContent = 'El tempo tiene que estar entre 40 y 300 pulsos por minuto.'; return; }
+  if (!Number.isFinite(inicio) || inicio < -30 || inicio > 30) { $('tempoAviso').textContent = 'El desfase tiene que estar entre -30 y 30 segundos.'; return; }
+  const boton = $('tempoGuardar');
+  boton.disabled = true;
+  $('tempoAviso').textContent = 'Volviendo a crear las coreografías…';
+  try {
+    const song = await LucharDB.cancion(c.id);
+    if (!song || !song.audioBlob) throw new Aviso('No encuentro el audio de esta canción en tu librería de Luchar.');
+    const buffer = await ensureAudioCtx().decodeAudioData((await song.audioBlob.arrayBuffer()).slice(0));
+    const nueva = crearCancion({ id: song.id, nombre: song.title, buffer, bpm, inicio, dur: song.duration || undefined });
+    const coreos = {};
+    for (const n of NIVELES) coreos[n] = empaquetarCoreografia(crearCoreografia(nueva, n, TODOS_LOS_MOVIMIENTOS, 'guardada'));
+    if (!NIVELES.some((n) => coreos[n].notas.length > 0)) throw new Aviso('Con este tempo no sale ningún golpe. Prueba con otro.');
+    await LucharDB.actualizarCancion(song.id, { ...song, bpm, offsetSec: inicio, coreos });
+    cancion = null;
+    await cargarCanciones();
+    cerrarTempo();
+    avisar('Tempo y desfase guardados. Las coreografías se han vuelto a crear.');
+  } catch (e) {
+    console.error(e);
+    $('tempoAviso').textContent = textoDeError(e);
+  } finally {
+    boton.disabled = false;
+  }
 }
 
 // Cada partida lleva un número. Si cambia mientras se prepara, es que se ha salido y no hay que abrirla.
@@ -668,17 +970,18 @@ const conLimite = (promesa, ms, mensaje) => Promise.race([
 ]);
 async function jugar() {
   if (cancionId === null) { avisar('Elige una canción de tu biblioteca.'); return; }
+  pararPrevia();
   const botones = [$('jugar'), $('otra')], intento = ++arranque, sigue = () => intento === arranque;
   botones.forEach((b) => { b.disabled = true; });
   preparando = true;
   try {
     ctx = ensureAudioCtx(); if (ctx.state === 'suspended') await ctx.resume();
     avisar('Preparando la canción…');
-    const song = await dbGet(cancionId);
-    if (!song || !song.audioBlob) throw new Aviso('No encuentro el audio de esta canción en tu biblioteca.');
+    const song = await LucharDB.cancion(cancionId);
+    if (!song || !song.audioBlob) throw new Aviso('No encuentro el audio de esta canción en tu librería de Luchar.');
     const buffer = await ensureAudioCtx().decodeAudioData((await song.audioBlob.arrayBuffer()).slice(0));
     if (!sigue()) return;
-    if (cancion?.id !== song.id) cancion = cancionDeBiblioteca(song, buffer);
+    if (cancion?.id !== song.id || cancion.coreos !== song.coreos) cancion = cancionDeBiblioteca(song, buffer);
     avisar('Encendiendo la cámara y el detector…');
     if (!sigue()) return;
     await conLimite(prepararCamara(sigue), 60000, 'La cámara tarda demasiado en responder. Vuelve a intentarlo.');
@@ -699,18 +1002,40 @@ async function jugar() {
     if (fase === 'menu') apagarCamara();
   }
 }
+// Menú de pausa con las tres opciones de Bailar: reanudar, reiniciar la
+// canción y salir al menú. El audio se congela con el contexto.
 const pausar = (si) => {
   if (fase !== 'jugando') return;
   pausa = si;
-  if (si) ctx.suspend(); else ctx.resume();
+  $('pausaOverlay').classList.toggle('show', si);
+  if (si) { ctx.suspend(); $('pausaReanudar').focus(); } else ctx.resume();
 };
+// Reiniciar la canción: se para el audio, se limpia lo pintado y se vuelve a
+// empezar con la misma cámara y el mismo detector.
+function reiniciar() {
+  if (fase !== 'jugando') return;
+  $('pausaOverlay').classList.remove('show');
+  pausa = false;
+  if (ctx.state === 'suspended') ctx.resume();
+  parar();
+  efectos = []; chispas = []; letreros = []; juicio = null; alturas = []; puntosVistosMarcador = 0;
+  empezar();
+}
 $('jugar').onclick = jugar; $('otra').onclick = jugar; $('volver').onclick = alMenu;
 document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(true); });
 document.addEventListener('keydown', (e) => {
   if (fase === 'menu' && preparando && e.code === 'Escape') { arranque++; apagarCamara(); rehabilitar(); avisar('Cancelado'); return; }
+  // Con un cuadro abierto el foco no sale de él y Escape lo cierra.
+  for (const [id, cerrar] of [['ajustesModal', cerrarAjustes], ['tempoModal', cerrarTempo]]) {
+    if (fase !== 'menu' || !$(id).classList.contains('show')) continue;
+    trapTabKey(e, $(id));
+    if (e.code === 'Escape') { e.preventDefault(); cerrar(); }
+    return;
+  }
   if (fase !== 'jugando' && fase !== 'colocar') return;
-  if (e.code === 'Escape') alMenu();
-  if (e.code === 'Space') { e.preventDefault(); pausar(!pausa); }
+  if (pausa) { trapTabKey(e, $('pausaOverlay')); if (e.code === 'Escape') { e.preventDefault(); pausar(false); } return; }
+  if (fase === 'colocar') { if (e.code === 'Escape') alMenu(); return; }
+  if (e.code === 'Escape' || e.code === 'Space') { e.preventDefault(); pausar(true); }
 });
 
 // ---------- Arranque ----------
@@ -722,17 +1047,45 @@ $('homeBtn').addEventListener('click', () => { window.location.href = 'play.html
 // así que la partida no puede empezar.
 if (location.protocol === 'http:' || location.protocol === 'https:') $('avisoProtocolo').hidden = true;
 const ajustesIniciales = leerAjustes();
-$('nombre').value = ajustesIniciales.nombre || getLastPlayerName() || '';
-$('nombre').addEventListener('change', () => guardarAjuste('nombre', $('nombre').value.trim().slice(0, 12)));
+aplicarAjustes();
 for (const clave of ['patadas', 'esquivar', 'agacharse', 'saltar', 'trampas']) {
   $(clave).checked = ajustesIniciales.opciones[clave] !== false;
   $(clave).addEventListener('change', () => guardarAjuste('opciones', { ...leerAjustes().opciones, [clave]: $(clave).checked }));
 }
+$('espejo').checked = ajustesIniciales.espejo === true;
+$('espejo').addEventListener('change', () => guardarAjuste('espejo', $('espejo').checked));
 document.querySelectorAll('[name=nivel]').forEach((r) => {
   r.checked = r.value === ajustesIniciales.nivel;
-  r.addEventListener('change', () => { if (r.checked) guardarAjuste('nivel', r.value); });
+  r.addEventListener('change', () => { if (r.checked) { guardarAjuste('nivel', r.value); if (cancionId !== null) pintarPanel(cancionId); } });
 });
-$('filtro').addEventListener('input', () => pintarCanciones(listaCanciones));
+// El desplegable de orden se llena con los órdenes del selector.
+$('orden').replaceChildren(...ORDENES.map((o) => { const op = document.createElement('option'); op.value = o.valor; op.textContent = o.etiqueta; return op; }));
+$('orden').value = ORDENES.some((o) => o.valor === ajustesIniciales.orden) ? ajustesIniciales.orden : ORDEN_POR_DEFECTO;
+$('filtroNivel').value = ajustesIniciales.filtroNivel;
+for (const id of ['filtroTitulo', 'filtroArtista']) $(id).addEventListener('input', pintarCanciones);
+$('orden').addEventListener('change', () => { guardarAjuste('orden', $('orden').value); pintarCanciones(); });
+$('filtroNivel').addEventListener('change', () => { guardarAjuste('filtroNivel', $('filtroNivel').value); pintarCanciones(); });
+$('alAzar').addEventListener('click', () => { const c = elegirAlAzar(visibles); if (c) elegirCancion(c.id); });
+$('ajustesBtn').addEventListener('click', abrirAjustes);
+$('cerrarAjustes').addEventListener('click', cerrarAjustes);
+$('desfase').addEventListener('input', () => { const v = Number($('desfase').value); guardarAjuste('desfase', v); $('desfaseVal').textContent = textoDesfase(v); aplicarAjustes(); });
+$('juez').addEventListener('change', () => { guardarAjuste('juez', $('juez').value); $('juezVal').textContent = $('juez').value.toUpperCase(); aplicarAjustes(); });
+$('anticipacion').addEventListener('input', () => { const v = Number($('anticipacion').value); guardarAjuste('anticipacion', v); $('anticipacionVal').textContent = textoAnticipacion(v); aplicarAjustes(); });
+// Auto-detectar: el modo ya compensa la latencia de salida del audio, así que
+// solo se mide la del propio navegador.
+$('autoDesfase').addEventListener('click', () => {
+  const v = Math.min(200, Math.max(-200, Math.round((ensureAudioCtx().baseLatency || 0) * 1000)));
+  guardarAjuste('desfase', v);
+  pintarAjustes(leerAjustes());
+  aplicarAjustes();
+  $('ajustesAviso').textContent = `Desfase medido: ${textoDesfase(v)}.`;
+});
+$('editarTempo').addEventListener('click', abrirTempo);
+$('tempoCancelar').addEventListener('click', cerrarTempo);
+$('tempoGuardar').addEventListener('click', () => { guardarTempo().catch((e) => console.error('guardarTempo:', e)); });
+$('pausaReanudar').addEventListener('click', () => pausar(false));
+$('pausaReiniciar').addEventListener('click', reiniciar);
+$('pausaSalir').addEventListener('click', alMenu);
 $('jugar').disabled = true;
 cargarCanciones().catch((e) => { console.error(e); avisar('No puedo leer tu biblioteca de canciones. Recarga la página y vuelve a intentarlo.'); });
 // La leyenda del menú usa las mismas piezas que el juego. Se pinta con la letra ya cargada.
