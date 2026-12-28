@@ -255,6 +255,24 @@ describe('Mis canciones de Luchar', () => {
     expect(m.ids.estado.textContent).toBe('Copia importada: 1 canción importada · 1 partida.');
   });
 
+  it.each([
+    [1, 'Se ha importado 1 canción.'],
+    [2, 'Se han importado 2 canciones.'],
+  ])('si la importación se corta tras %i, dice cuántas han entrado', async (entran, texto) => {
+    const m = montar();
+    await esperar(() => m.ids.sinCanciones.hidden === false);
+    const origen = baseDeDatos();
+    for (const t of ['Una', 'Dos', 'Tres']) origen.sembrar(cancion(t, 'Ana'));
+    const { archivos } = await LucharBackup.empaquetarCopia({ canciones: origen.datos.canciones, partidas: [], ahora: 1 });
+    const guardar = m.db.guardarCancion;
+    let van = 0;
+    m.db.guardarCancion = async (c) => { if (van++ === entran) throw new Error('corte'); return guardar.call(m.db, c); };
+    m.ids.importar.files = [archivoZip(makeZip(archivos))];
+    m.ids.importar.emitir('change');
+    await esperar(() => m.ids.estado.textContent !== '' && !m.ids.estado.textContent.startsWith('Leyendo'), 15000, m);
+    expect(m.ids.estado.textContent).toBe(`La importación se ha cortado. ${texto}`);
+  });
+
   it('un archivo que no es una copia de Luchar se rechaza sin tocar la biblioteca', async () => {
     const m = montar({ sembrar: (db) => { db.sembrar(cancion('Ya estaba', 'Ana')); } });
     await conUna(m);

@@ -100,18 +100,24 @@ const rehabilitar = () => { $('otra').disabled = false; $('jugar').disabled = ca
 // ---------- Cámara y detector ----------
 // La cámara se ha desenchufado o el navegador le ha quitado el permiso.
 const faltaCamara = () => !DEMO && !VIDEO_PRUEBA && !video.srcObject?.active;
+// Cada petición lleva un número: si el permiso se contesta tarde y ya se ha pedido otra vez, la vieja se descarta.
+let peticionCamara = 0;
 async function prepararCamara(sigue) {
   if (DEMO || (VIDEO_PRUEBA ? video.src : !faltaCamara())) return;
   if (VIDEO_PRUEBA) { video.src = URL.createObjectURL(await (await fetch(VIDEO_PRUEBA)).blob()); video.loop = true; }
   else {
+    const peticion = ++peticionCamara;
     const camara = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } } });
-    // Si se ha salido mientras se encendía, se apaga sin llegar a usarla.
-    if (!sigue()) { camara.getTracks().forEach((p) => p.stop()); return; }
+    // Si se ha salido o se ha ocultado la pestaña mientras se encendía, se apaga sin llegar a usarla.
+    if (!sigue() || peticion !== peticionCamara || document.hidden) { camara.getTracks().forEach((p) => p.stop()); return; }
     video.srcObject = camara; camaraEnEspera = false;
+    // Al apagarla mientras el vídeo arranca, play() falla. No es un error: ya se ha atendido.
+    try { await video.play(); } catch (e) { if (video.srcObject === camara) throw e; }
+    // Si se ha cancelado mientras el vídeo arrancaba, se apaga la cámara, salvo que ya sea la de otro intento.
+    if (!sigue() && video.srcObject === camara) apagarCamara();
+    return;
   }
   await video.play();
-  // Si se ha cancelado mientras el vídeo arrancaba, se apaga la cámara.
-  if (!sigue()) apagarCamara();
 }
 const olvidarCuerpo = () => { cuerpo = null; puntosVistos = null; manos = [null, null]; };
 // La falta de cámara ya se ha atendido: se ha avisado o se ha apagado a propósito.
@@ -1583,7 +1589,9 @@ async function jugar() {
     escena = null; avisar(''); cuerpo = null; puntosVistos = null; olvidarSilueta(); estelas = [[], []]; puntosVistosMarcador = 0; huella = null; alturas = []; dianas = null; manos = [null, null]; efectos = []; chispas = []; letreros = []; juicio = null; costes = []; fotogramas = []; pausa = false; encuadre = ENTERA;
     soltarBotones();
     fase = 'colocar'; $('pausaBtn').hidden = true; ver('escena'); fondoDePagina(toca.id);
-    if (document.hidden) dormirCamara();
+    // Si se ha ocultado la pestaña mientras se preparaba, la cámara está apagada: se enciende ahora o al volver.
+    if (document.hidden || faltaCamara()) dormirCamara();
+    if (!document.hidden && faltaCamara()) recuperarCamara();
     if (!bucleVivo) { bucleVivo = true; requestAnimationFrame(bucle); }
   } catch (e) {
     console.error(e);
@@ -1639,7 +1647,7 @@ $('jugar').onclick = jugar; $('otra').onclick = jugar; $('volver').onclick = alM
 $('continuar').onclick = continuar; $('salirPartida').onclick = alMenu;
 // Con la pestaña oculta la cámara se apaga, y se enciende otra vez al volver.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { pausar(); if (fase !== 'menu') dormirCamara(); }
+  if (document.hidden) { pausar(); if (fase !== 'menu' || preparando) dormirCamara(); }
   else if (faltaCamara() && (fase === 'jugando' || fase === 'colocar')) recuperarCamara();
 });
 document.addEventListener('keydown', (e) => {

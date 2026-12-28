@@ -189,12 +189,12 @@ async function importar(file) {
         const sinSitio = e && e.name === 'QuotaExceededError';
         if (!sinSitio && !nuevas) throw e;
         if (!sinSitio) console.error(e);
-        corte = sinSitio ? 'No hay sitio suficiente en el navegador. Se han importado ' : 'La importación se ha cortado. Se han importado ';
+        corte = `${sinSitio ? 'No hay sitio suficiente en el navegador.' : 'La importación se ha cortado.'} ${nuevas === 1 ? 'Se ha importado' : 'Se han importado'} `;
         break;
       }
     }
     await cargar();
-    const partes = [plural(nuevas, 'canción importada', 'canciones importadas')];
+    const partes = [corte ? plural(nuevas, 'canción', 'canciones') : plural(nuevas, 'canción importada', 'canciones importadas')];
     if (partidas) partes.push(plural(partidas, 'partida', 'partidas'));
     if (copia.omitidas.length) partes.push(plural(copia.omitidas.length, 'canción omitida', 'canciones omitidas'));
     avisar(`${corte || 'Copia importada: '}${partes.join(' · ')}.`);
