@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/luchar-selector.js';
-const { ORDENES, ORDEN_POR_DEFECTO, filtrarCanciones, ordenarCanciones, cancionesVisibles, elegirAlAzar } = pkg;
+const { ORDENES, ORDEN_POR_DEFECTO, filtrarCanciones, ordenarCanciones, cancionesVisibles, elegirAlAzar, mejoresMarcas } = pkg;
 
 const c = (id, title, artist, extra = {}) => ({ id, title, artist, bpm: 120, duration: 150, addedAt: id * 1000, coreos: { normal: {} }, ...extra });
 const lista = [
@@ -72,6 +72,21 @@ describe('elegirAlAzar', () => {
     expect(elegirAlAzar([], () => 0)).toBeNull();
     expect(elegirAlAzar(null)).toBeNull();
   });
+});
+
+describe('mejoresMarcas', () => {
+  const run = (songId, nivel, playerName, score, playedAt = 1) => ({ songId, chartKey: `luchar-${nivel}`, playerName, score, grade: 'A', playedAt });
+  it('se queda con la mejor de cada canción y nivel, sin mezclar niveles', () => {
+    const m = mejoresMarcas([run(1, 'normal', 'Ana', 100), run(1, 'normal', 'Leo', 300), run(1, 'suave', 'Ana', 900), run(2, 'normal', 'Ana', 50)]);
+    expect(m.get('1:normal').playerName).toBe('Leo');
+    expect(m.get('1:suave').score).toBe(900);
+    expect(m.get('2:normal').score).toBe(50);
+    expect(m.has('2:suave')).toBe(false);
+  });
+  it('en un empate manda quien lo consiguió antes', () => {
+    expect(mejoresMarcas([run(1, 'normal', 'Leo', 100, 20), run(1, 'normal', 'Ana', 100, 10)]).get('1:normal').playerName).toBe('Ana');
+  });
+  it('sin partidas no hay marcas', () => { expect(mejoresMarcas(undefined).size).toBe(0); });
 });
 
 describe('ORDENES', () => {

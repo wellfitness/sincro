@@ -70,7 +70,17 @@ function resumenCoreografia(coreo) {
   return { notas: lista(coreo && coreo.notas).length, barras: lista(coreo && coreo.barras).length, minas: lista(coreo && coreo.minas).length };
 }
 
-const api = { MAX_SEGUNDOS, DURACIONES, DURACION_POR_DEFECTO, EXTENSIONES, duracionAnalizada, semillaDeArchivo, esDuplicada, esAudio, resumenCoreografia };
+// Tempo escrito a mano. Vacío es detectarlo; fuera de 40 a 240 no vale, como en
+// el generador de Bailar.
+const TEMPO_MIN = 40, TEMPO_MAX = 240;
+function leerTempo(valor) {
+  const s = String(valor == null ? '' : valor).trim().replace(',', '.');
+  if (!s) return { valido: true, bpm: null };
+  const bpm = Number(s), valido = bpm >= TEMPO_MIN && bpm <= TEMPO_MAX;
+  return { valido, bpm: valido ? bpm : null };
+}
+
+const api = { MAX_SEGUNDOS, DURACIONES, DURACION_POR_DEFECTO, EXTENSIONES, duracionAnalizada, semillaDeArchivo, esDuplicada, esAudio, resumenCoreografia, leerTempo };
 if (typeof window !== 'undefined') window.LucharGenerador = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

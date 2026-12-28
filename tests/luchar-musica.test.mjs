@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/luchar-musica.js';
-const {escuchar, elegirPulso, crearCancion, cancionDeBiblioteca, crearCoreografia, detectarPulso,
+const {escuchar, elegirPulso, encajarPulso, crearCancion, cancionDeBiblioteca, crearCoreografia, detectarPulso,
   empaquetarCoreografia, desempaquetarCoreografia, filtrarCoreografia, coreografiaDe, espejoCoreografia } = pkg;
 
 const SR = 8000;
@@ -55,6 +55,34 @@ describe('la coreografía se puede jugar', () => {
   it('sin patadas no hay notas en los carriles 4 y 5', () => {
     const { notas } = crearCoreografia(cancionCon(cada(0.5, 80)), 'normal', { ...TODO, patadas: false }, '2026-12-25');
     expect(notas.every((n) => n.carril < 4)).toBe(true);
+  });
+});
+
+describe('cantidad de golpes', () => {
+  const con = (densidad, nivel) => crear({ ...cancionCon(cada(0.25, 80)), densidad }, nivel).notas.length;
+  it('sin elegir nada, o en normal, sale la misma coreografía de siempre', () => {
+    const cancion = cancionCon(cada(0.25, 80));
+    expect(crear({ ...cancion, densidad: 'normal' })).toEqual(crear(cancion));
+    expect(crear({ ...cancion, densidad: 'otra' })).toEqual(crear(cancion));
+  });
+  for (const nivel of ['suave', 'normal', 'intenso']) it('en el nivel ' + nivel + ' hay más golpes cuanto más intensa', () => {
+    expect(con('suave', nivel)).toBeGreaterThan(0);
+    expect(con('suave', nivel)).toBeLessThan(con('normal', nivel));
+    expect(con('normal', nivel)).toBeLessThan(con('intenso', nivel));
+  });
+  it('la canción de la biblioteca la conserva', () => {
+    const datos = new Float32Array(SR * 4), buffer = { sampleRate: SR, length: datos.length, numberOfChannels: 1, duration: 4, getChannelData: () => datos };
+    expect(cancionDeBiblioteca({ id: 1, title: 'A', bpm: 120, offsetSec: 0, duration: 4, densidad: 'intenso' }, buffer).densidad).toBe('intenso');
+  });
+});
+
+describe('tempo puesto a mano', () => {
+  it('se respeta tal cual y busca dónde empieza el pulso', () => {
+    const fps = 100, odf = new Float32Array(60 * fps);
+    for (let t = 0.3; t < 60; t += 0.5) odf[Math.round(t * fps)] = 1;
+    const { bpm, inicio } = encajarPulso(odf, fps, 120, 0.5);
+    expect(bpm).toBe(120);
+    expect(inicio).toBeCloseTo(0.3, 2);
   });
 });
 

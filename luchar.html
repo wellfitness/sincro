@@ -50,7 +50,13 @@
         <option value="intenso">Intenso</option>
       </select></p>
     </div>
-    <ul id="canciones" class="canciones" role="listbox" aria-label="Canciones de tu biblioteca"></ul>
+    <div class="playlist-bar" id="barraPartida">
+      <span class="count" id="cuantasMarcadas" role="status"></span>
+      <button type="button" id="marcarVisibles" class="sec">Marcar visibles</button>
+      <button type="button" id="quitarTodas" class="sec">Quitar todas</button>
+      <button type="button" id="crearPartida">🎮 Crear partida</button>
+    </div>
+    <ul id="canciones" class="canciones" aria-label="Canciones de tu biblioteca"></ul>
     <p class="nota" id="sinCanciones" hidden>Todavía no tienes canciones en la librería de Luchar. Crea una coreografía desde «Crear la coreo» o importa una copia de seguridad desde «Mis canciones».</p>
     <p class="nota" id="sinResultados" hidden>No hay canciones que coincidan con los filtros.</p>
     <div class="opciones">
@@ -179,6 +185,18 @@
   </div>
 </div>
 
+<div class="session-name-modal" id="nombreModal" hidden>
+  <form class="session-name-box" id="nombreForm" role="dialog" aria-modal="true" aria-labelledby="nombreTitulo">
+    <h3 id="nombreTitulo">🎮 Nueva partida</h3>
+    <p class="snm-sub">Tu nombre se guardará con cada canción de la partida. Podrás cambiarlo entre canciones si le toca a otra persona.</p>
+    <input type="text" class="snm-input" id="nombrePartida" maxlength="12" placeholder="Tu nombre" aria-label="Tu nombre" autocomplete="off">
+    <div class="snm-actions">
+      <button type="button" class="action-btn secondary" id="nombreCancelar">Cancelar</button>
+      <button type="submit" class="action-btn primary">Empezar partida</button>
+    </div>
+  </form>
+</div>
+
 <div id="escena" hidden>
   <video id="video" playsinline muted></video>
   <canvas id="lienzo" width="1280" height="720"></canvas>
@@ -199,12 +217,27 @@
 </div>
 
 <section id="final" hidden>
+  <div class="session-next-banner" id="siguiente" hidden>
+    <div class="label">Siguiente canción</div>
+    <div class="next-title" id="siguienteTitulo"></div>
+    <div class="countdown" id="cuentaSiguiente" aria-hidden="true">5</div>
+    <div class="progress-text" id="siguienteDatos" role="status"></div>
+    <button type="button" class="session-player-chip" id="jugadorChip"><span class="chip-label">Le toca a</span><span class="chip-name" id="jugadorActual"></span><span class="chip-edit">✎ cambiar</span></button>
+    <form class="session-player-edit" id="jugadorEdicion" hidden>
+      <input type="text" id="jugadorNombre" maxlength="12" placeholder="Nombre" aria-label="Nombre de quien juega ahora" autocomplete="off">
+      <button type="submit" class="edit-ok">OK</button>
+      <button type="button" class="edit-cancel" id="jugadorCancelar" aria-label="Cancelar">×</button>
+    </form>
+    <div class="opciones"><button type="button" id="continuar">▶ Continuar ahora</button><button type="button" id="salirPartida" class="sec">Salir de la partida</button></div>
+  </div>
+  <div class="session-summary" id="resumen" hidden></div>
   <h2 id="titular">Fin de la canción</h2>
   <p class="nota" id="cancionFinal"></p>
+  <p id="marcaFinal"></p>
   <div id="resultados"></div>
   <dl id="datos"></dl>
   <details><summary>Datos técnicos</summary><dl id="tecnicos"></dl></details>
-  <div class="opciones"><button id="otra">Otra más</button><button id="volver" class="sec">Cambiar canción o nivel</button></div>
+  <div class="opciones" id="acciones"><button id="otra">Otra más</button><button id="volver" class="sec">Cambiar canción o nivel</button></div>
   <p class="aviso" role="status"></p>
 </section>
 

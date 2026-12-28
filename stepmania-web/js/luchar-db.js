@@ -8,7 +8,7 @@
 //  gh-db.js y autostepper.html).
 //
 //  Almacenes:
-//   - `canciones`: { id, title, artist, bpm, offsetSec, duration, audioName,
+//   - `canciones`: { id, title, artist, bpm, offsetSec, duration, densidad, audioName,
 //     audioFlags, audioBlob, coreos: { suave, normal, intenso }, addedAt }.
 //     Las coreografías se guardan empaquetadas (sin estado de partida) y las
 //     valida `LucharMusica.desempaquetarCoreografia` al cargarlas o importarlas.
@@ -23,6 +23,8 @@
 const DB_NAME = 'SincroLucharDB';
 const DB_VERSION = 1;
 const NIVELES = ['suave', 'normal', 'intenso'];
+// Las mismas de luchar-musica.js, que no se carga en todas las páginas.
+const DENSIDADES = ['suave', 'normal', 'intenso'];
 
 const _objeto = (x) => (x !== null && typeof x === 'object' && !Array.isArray(x) ? x : {});
 
@@ -59,6 +61,8 @@ function normalizarCancion(datos) {
     bpm: numero(d.bpm, 40, 300),
     offsetSec: numero(d.offsetSec, -30, 30),
     duration: numero(d.duration, 0, 3600),
+    // Cuántos golpes lleva, para que al volver a crear la coreografía se mantenga.
+    densidad: DENSIDADES.includes(d.densidad) ? d.densidad : 'normal',
     audioName: texto(d.audioName, '', 160),
     audioFlags: normalizarAudioFlags(d.audioFlags),
     audioBlob: d.audioBlob ?? null,

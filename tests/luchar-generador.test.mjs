@@ -1,6 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/luchar-generador.js';
-const { DURACIONES, DURACION_POR_DEFECTO, MAX_SEGUNDOS, duracionAnalizada, semillaDeArchivo, esDuplicada, esAudio, resumenCoreografia } = pkg;
+const { DURACIONES, DURACION_POR_DEFECTO, MAX_SEGUNDOS, duracionAnalizada, semillaDeArchivo, esDuplicada, esAudio, resumenCoreografia, leerTempo } = pkg;
+
+describe('leerTempo', () => {
+  it('vacío significa detectarlo', () => {
+    for (const v of ['', '  ', undefined, null]) expect(leerTempo(v)).toEqual({ valido: true, bpm: null });
+  });
+  it('admite de 40 a 240, con decimales y con coma', () => {
+    expect(leerTempo('40')).toEqual({ valido: true, bpm: 40 });
+    expect(leerTempo('240')).toEqual({ valido: true, bpm: 240 });
+    expect(leerTempo('128,5')).toEqual({ valido: true, bpm: 128.5 });
+  });
+  it('rechaza lo que está fuera o no es un número', () => {
+    for (const v of ['39.9', '241', '0', '-120', 'rápido', 'Infinity']) expect(leerTempo(v)).toEqual({ valido: false, bpm: null });
+  });
+});
 
 describe('duracionAnalizada', () => {
   it('ofrece cuatro duraciones y la de por defecto es 2:30', () => {

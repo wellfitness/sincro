@@ -73,11 +73,12 @@ body:has(#escena)::before { content: ''; position: fixed; inset: -16px; z-index:
 #final dd { margin: 0; text-align: right; }
 [hidden] { display: none !important; }
 /* Lista de canciones de la biblioteca: filas desplazables, la elegida marcada. */
-.canciones { list-style: none; margin: 0 0 12px; padding: 0; max-height: max(240px, calc(100dvh - 430px)); overflow-y: auto; display: grid; gap: 6px; }
-.canciones li { min-height: 48px; padding: 10px 16px; border: 1px solid var(--gris-700); border-radius: 8px; background: #1f2937e6; cursor: pointer; }
+.canciones { list-style: none; margin: 0 0 12px; padding: 0; max-height: max(200px, calc(100dvh - 510px)); overflow-y: auto; display: grid; gap: 6px; }
+.canciones li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; border: 1px solid var(--gris-700); border-radius: 8px; background: #1f2937e6; }
 .canciones li:hover { border-color: var(--turquesa-400); }
-.canciones li[aria-selected="true"] { border-color: var(--turquesa-400); background: #007278; }
-.canciones .meta { color: var(--gris-400); }
+.canciones li:has([aria-pressed="true"]) { border-color: var(--turquesa-400); background: #007278; }
+.canciones li > input { margin: 0 0 0 16px; cursor: pointer; }
+#menu .canciones .fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; min-height: 48px; padding: 10px 16px; background: none; color: inherit; font: inherit; text-align: left; }
 
 /* ---------- Crear coreografías ------------------------------------------- */
 .zona { position: relative; display: grid; gap: 6px; padding: 20px; margin: 0 0 16px; border: 2px dashed var(--gris-700); border-radius: 8px; background: #1f2937e6; cursor: pointer; }
@@ -99,7 +100,35 @@ body:has(#escena)::before { content: ''; position: fixed; inset: -16px; z-index:
 .cola li[data-estado=error] .detalle { color: var(--rosa-400); }
 #menu button.sec { background: var(--gris-800); color: var(--gris-50); border: 1px solid var(--gris-700); }
 #crear { width: 100%; min-height: 72px; font-size: 30px; box-shadow: 0 0 40px #00bec866; }
-#cancelar, #irAJugar { margin-top: 12px; }
+#cancelar { margin-top: 12px; }
+/* Crear la coreo y Mis canciones van en paneles a todo el ancho, como en Bailar. */
+#menu.una-columna { max-width: 1240px; grid-template-columns: minmax(0, 1fr); }
+#menu.una-columna > .aviso { margin: 0; }
+#menu .card { margin: 0; background: #111827d9; }
+#menu .card fieldset { margin: 0 0 16px; }
+.cola .botones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+#menu .cola button { min-height: 44px; padding: 8px 16px; font-size: 18px; }
+.etiqueta-tempo { display: flex; align-items: center; gap: 8px; color: var(--gris-400); font-size: 16px; }
+#menu input.tempo { width: 130px; min-height: 44px; padding: 8px 12px; font-size: 16px; }
+#menu input.tempo[aria-invalid] { border-color: var(--rosa-400); }
+#menu .preset { position: relative; display: grid; border: 2px solid var(--gris-700); }
+#menu .preset:has(:checked) { border-color: var(--turquesa-400); background: #007278; }
+#menu .preset:has(:focus-visible) { outline: 3px solid var(--dorado-400); outline-offset: 2px; }
+#menu .preset-name { font: 400 20px/1.3 Righteous, sans-serif; }
+#menu .preset-desc { color: #e5e7eb; font-size: 16px; }
+.cabecera-lista { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+#total { color: var(--gris-400); font: 18px/1 ABeeZee, sans-serif; }
+.herramientas { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+#menu .herramientas input { flex: 1 1 260px; width: auto; }
+#menu .herramientas button { padding: 8px 18px; font-size: 18px; }
+#menu button.peligro { background: #e11d48; color: #fff; }
+#menu button.peligro:hover:not(:disabled) { background: #be123c; }
+.cola.con-casilla li { grid-template-columns: auto minmax(0, 1fr) auto; }
+.cola.con-casilla .detalle { grid-column: 2 / -1; }
+.cola.con-casilla li:has(:checked) { border-color: var(--turquesa-400); }
+#menu .empty-icon { opacity: 1; }
+#menu .empty-desc { color: #e5e7eb; font-size: 18px; }
+.enlace-boton { display: inline-flex; align-items: center; min-height: 48px; padding: 8px 24px; border-radius: 8px; background: var(--turquesa-600); color: var(--gris-900); font: 400 21px/1.2 Righteous, sans-serif; text-decoration: none; }
 #exportar { margin-bottom: 12px; }
 
 /* ---------- Selector de canciones ------------------------------------------- */
@@ -117,10 +146,25 @@ body:has(#escena)::before { content: ''; position: fixed; inset: -16px; z-index:
 .detalle-cancion { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 16px; }
 .detalle-cancion dt { color: var(--gris-400); }
 .detalle-cancion dd { margin: 0; }
-.canciones li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: baseline; }
 .canciones .titulo { font-weight: 700; }
 .canciones .datos { color: var(--gris-400); font-size: 16px; white-space: nowrap; }
-.canciones .meta { grid-column: 1 / -1; color: var(--gris-400); font-size: 16px; }
+.canciones .meta { color: var(--gris-400); font-size: 16px; }
+.canciones :is(.datos, .record) { text-align: right; }
+.canciones .record { color: var(--dorado-400); font-size: 16px; white-space: nowrap; }
+.canciones li:has([aria-pressed="true"]) :is(.datos, .meta) { color: #e5e7eb; }
+/* ---------- Partida con varias canciones ---------- */
+#menu .playlist-bar { position: static; flex-wrap: wrap; margin: 0 0 12px; padding: 8px 8px 8px 16px; gap: 8px; border-width: 1px; border-radius: 8px; box-shadow: none; }
+#menu .playlist-bar .count { min-width: 180px; line-height: 1.25; }
+#menu .playlist-bar button { min-height: 44px; padding: 8px 14px; font-size: 18px; }
+#final .session-next-banner .opciones { justify-content: center; margin-top: 16px; }
+#final .session-player-chip { min-height: 44px; padding: 8px 18px; border: 1px solid var(--gris-700); border-radius: 999px; background: #111827d9; color: var(--gris-50); font: 16px/1.3 ABeeZee, sans-serif; }
+#final .session-player-edit button { min-height: 40px; border-radius: 999px; font-size: 16px; }
+#final .session-player-edit .edit-ok { padding: 6px 18px; }
+#final .session-player-edit .edit-cancel { padding: 6px 12px; background: none; color: var(--gris-50); }
+#final .session-summary { margin: 0 0 32px; border-left: 0; background: #111827d9; }
+#final .session-summary .row { gap: 16px; font-size: 18px; }
+#final .score-saved-notice { border-left: 0; }
+#marcaFinal { color: var(--dorado-400); }
 #menu button:disabled { cursor: not-allowed; }
 .modal .param-help { color: var(--gris-400); }
 .modal .aviso { margin: 12px 0 0; }

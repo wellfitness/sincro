@@ -24,7 +24,7 @@
   <button class="icon-btn" id="homeBtn" style="margin-left:6px" title="Menú principal">⌂</button>
 </nav>
 
-<main id="menu">
+<main id="menu" class="una-columna">
   <nav class="lu-nav" aria-label="Secciones de Luchar">
     <a href="luchar.html">🥊 Jugar</a>
     <a href="luchar-autostepper.html" aria-current="page">🎵 Crear la coreo</a>
@@ -38,7 +38,7 @@
   <!-- Si la página se abre por doble clic (file://), las peticiones no funcionan: este aviso se queda visible. -->
   <p id="avisoProtocolo" class="aviso">Esta página tiene que abrirse desde la web de Sincro o desde un servidor local. Por doble clic no funciona.</p>
 
-  <section aria-label="Elegir la música">
+  <section class="card" aria-label="Elegir la música">
     <h2>Música</h2>
     <label class="zona" id="zona" for="archivos">
       <span class="zona-titulo">Añadir canciones</span>
@@ -49,7 +49,19 @@
     <p class="nota" id="sinArchivos">Todavía no has añadido ninguna canción.</p>
   </section>
 
-  <section aria-label="Cuánto analizar">
+  <section class="card" aria-label="Cantidad de golpes">
+    <h2>Cantidad de golpes</h2>
+    <fieldset>
+      <legend>Cambia cuántos golpes hay. El nivel se elige al jugar.</legend>
+      <div class="preset-grid">
+        <label class="preset"><input type="radio" name="densidad" value="suave" class="visually-hidden"><span class="preset-name">🌿 Suave</span><span class="preset-desc">Menos golpes, con más tiempo entre uno y otro.</span></label>
+        <label class="preset"><input type="radio" name="densidad" value="normal" class="visually-hidden" checked><span class="preset-name">⚡ Normal</span><span class="preset-desc">Lo que pide el ritmo de la canción.</span></label>
+        <label class="preset"><input type="radio" name="densidad" value="intenso" class="visually-hidden"><span class="preset-name">🔥 Intenso</span><span class="preset-desc">Más golpes y más seguidos.</span></label>
+      </div>
+    </fieldset>
+  </section>
+
+  <section class="card" aria-label="Cuánto analizar">
     <h2>Cuánto analizar</h2>
     <fieldset>
       <legend>El juego reproduce solo la parte analizada.</legend>
@@ -63,7 +75,6 @@
     <button id="crear">Crear coreografías</button>
     <button id="cancelar" class="sec" hidden>Cancelar</button>
     <p class="aviso" id="estado" role="status"></p>
-    <button id="irAJugar" class="sec" hidden>Ir a Luchar</button>
     <p class="nota">Las canciones se guardan en este navegador, en la librería de Luchar. Aquí no se usa la cámara.</p>
   </section>
 </main>
@@ -73,6 +84,7 @@
 <script src="stepmania-web/js/audio-pipeline.js?v=98"></script>
 <script src="stepmania-web/js/audio-metadata.js?v=98"></script>
 <script src="stepmania-web/js/luchar-avisos.js?v=98"></script>
+<script src="stepmania-web/js/luchar-ajustes.js?v=98"></script>
 <script src="stepmania-web/js/luchar-musica.js?v=98"></script>
 <script src="stepmania-web/js/luchar-db.js?v=98"></script>
 <script src="stepmania-web/js/luchar-generador.js?v=98"></script>

@@ -9,7 +9,8 @@ const { VENTANAS, MARGEN, ventanasDe, margenDe, juzgar, crearGolpeadorManos, cre
 const { cancionDeBiblioteca, coreografiaParaJugar, crearCancion, crearCoreografia, empaquetarCoreografia, desempaquetarCoreografia } = window.LucharMusica;
 const { NIVELES, nivelesConCoreografia } = window.LucharDB;
 const { ETIQUETAS: ETIQUETAS_RADAR, calcularRadar, valoresDe } = window.LucharRadar;
-const { ORDENES, ORDEN_POR_DEFECTO, cancionesVisibles, elegirAlAzar } = window.LucharSelector;
+const { ORDENES, ORDEN_POR_DEFECTO, cancionesVisibles, elegirAlAzar, mejoresMarcas } = window.LucharSelector;
+const { crearSesion } = window.LucharSesion;
 const NOMBRE_NIVEL = { suave: 'Suave', normal: 'Normal', intenso: 'Intenso' };
 const NOMBRE_CALIDAD = { alta: 'Alta', media: 'Media', rapida: 'Rápida' };
 const TODOS_LOS_MOVIMIENTOS = { patadas: true, esquivar: true, agacharse: true, saltar: true, trampas: true };
@@ -44,6 +45,10 @@ let cuerpo = null, manos = [null, null], dianas = null, lineaBarra = 0, anchoFij
 let tPrevio = 0, sujetando = 0, efectos = [], chispas = [], letreros = [], juicio = null, sacudida = 0, empuje = 0, saltoCombo = 0, sombra = null, energiaVista = 100, nombreJugador = '', costes = [], fotogramas = [];
 let msDibujo = 0, puntosVistos = null, haySilueta = false, imagenSilueta = null, recorte = null, cuadro = null, ecos = [], estelas = [[], []], puntosVistosMarcador = 0, huella = null, alturas = [];
 let listaCanciones = [], cancionId = null;
+// Partida con varias canciones. Las marcadas se juegan en el orden en que se marcan.
+let sesion = null, cuentaAtras = null, marcas = new Map();
+const marcadas = new Set();
+const enJuego = () => (sesion ? sesion.actual() : cancionId);
 // El golpe de mano y la patada salen de las reglas puras, que se prueban aparte.
 const golpeadorManos = crearGolpeadorManos({ radio: RADIO });
 const detectoresPie = [crearDetectorPie(), crearDetectorPie()];
@@ -84,7 +89,7 @@ const conPatadas = () => $('patadas').checked, conSaltos = () => $('saltar').che
 const conAgacharse = () => $('agacharse').checked, conTrampas = () => $('trampas').checked;
 const opciones = () => ({ patadas: conPatadas(), esquivar: conObjetos(), agacharse: conAgacharse(), saltar: conSaltos(), trampas: conTrampas(), espejo: $('espejo').checked });
 const avisar = (t) => { document.querySelectorAll('.aviso').forEach((p) => { p.textContent = t; }); };
-const rehabilitar = () => { [$('jugar'), $('otra')].forEach((b) => { b.disabled = false; }); };
+const rehabilitar = () => { $('otra').disabled = false; $('jugar').disabled = cancionId === null; pintarBarra(); };
 
 // ---------- Cámara y detector ----------
 async function prepararCamara(sigue) {
@@ -792,6 +797,7 @@ function dibujar() {
     }
   } else if (fase === 'colocar') {
     const falta = consejo();
+    if (sesion) texto(`Canción ${sesion.indice + 1} de ${sesion.total} · Le toca a ${sesion.jugador}`, W / 2, vista.arriba + 44, 28, COLOR.alto);
     if (!cuerpo?.tobillos) pintarGuia();
     placa(falta || 'Toca las dos dianas de arriba para empezar', falta ? COLOR.lado : COLOR.alto, { parte: sujetando ? (ahora - sujetando) / 700 : 0 });
     // Aviso de rendimiento: por debajo de 8 detecciones por segundo el modo se juega pastoso.
@@ -903,7 +909,7 @@ function empezar() {
   inicioAudio = ctx.currentTime + 3;
   vol.gain.setValueAtTime(1, inicioAudio + cancion.dur - 1.5); vol.gain.linearRampToValueAtTime(0, inicioAudio + cancion.dur);
   fuente.start(inicioAudio, 0, cancion.dur);
-  energiaVista = 100; nombreJugador = (leerAjustes().nombre || getLastPlayerName() || 'Tú').toUpperCase();
+  energiaVista = 100; nombreJugador = (sesion?.jugador || leerAjustes().nombre || getLastPlayerName() || 'Tú').toUpperCase();
   fase = 'jugando'; $('pausaBtn').hidden = false;
 }
 const nivel = () => document.querySelector('[name=nivel]:checked').value;
@@ -912,7 +918,9 @@ function parar() { try { fuente?.stop(); } catch { /* aún no había empezado */
 function apagarCamara() { video.srcObject?.getTracks().forEach((p) => p.stop()); video.srcObject = null; }
 
 function terminar() {
-  fase = 'final'; parar(); apagarCamara(); olvidarSilueta();
+  fase = 'final'; parar(); olvidarSilueta();
+  // Entre canciones de una partida la cámara sigue encendida.
+  if (!sesion || sesion.esUltima()) apagarCamara();
   // El bucle no pide otro frame al terminar: se apaga su bandera para que
   // «Otra más» pueda volver a arrancarlo.
   bucleVivo = false;
@@ -937,6 +945,9 @@ function terminar() {
   const nombre = escapeHtml(leerAjustes().nombre || getLastPlayerName());
   $('titular').textContent = 'Fin de la canción';
   $('cancionFinal').textContent = `${cancion.nombre} · ${NOMBRE_NIVEL[partida.nivel]}${partida.mods.espejo ? ' · en espejo' : ''}`;
+  const previa = guardable ? marcas.get(`${cancion.id}:${partida.nivel}`) : null, puntosPrevios = previa && `${(previa.playerName || 'Anónimo')}, con ${previa.score.toLocaleString('es-ES')} puntos`;
+  $('marcaFinal').textContent = !previa ? '' : partida.puntos > previa.score ? `👑 ¡Has superado la mejor marca! Era de ${puntosPrevios}.` : `Mejor marca: ${puntosPrevios}.`;
+  $('resumen').hidden = $('siguiente').hidden = true; $('acciones').hidden = Boolean(sesion); $('otra').hidden = false;
   $('resultados').innerHTML = `
     <div class="results-header">
       <div class="results-grade g-${letra.toLowerCase()}" role="img" aria-label="Nota ${letra}">${letra}</div>
@@ -949,7 +960,7 @@ function terminar() {
     <div class="results-judgments">
       ${filaJuicio('Perfecto', 'Perfecto', 'j-perfect')}${filaJuicio('Bien', 'Bien', 'j-great')}${filaJuicio('Vale', 'Vale', 'j-good')}${filaJuicio('Fallo', 'Falladas', 'j-miss')}
     </div>
-    ${guardable ? `<div id="resultsScoreSave" class="score-save-form">
+    ${guardable && sesion ? '<p class="score-saved-notice" id="avisoGuardado" role="status">Guardando la puntuación…</p>' : guardable ? `<div id="resultsScoreSave" class="score-save-form">
       <label for="playerNameInput">Tu nombre</label>
       <input id="playerNameInput" type="text" maxlength="12" value="${nombre}" placeholder="Tu nombre" autocomplete="off">
       <button type="button" id="saveRunBtn" class="action-btn primary">Guardar puntuación</button>
@@ -961,7 +972,9 @@ function terminar() {
   if (!DEMO) tecnicas.push(['Detección', `${fps.toFixed(0)} por segundo, ${media.toFixed(0)} ms, ${delegado}, calidad ${NOMBRE_CALIDAD[activa.id].toLowerCase()}`]);
   const lista = (l) => l.flatMap(([a, b]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = a; dd.textContent = b; return [dt, dd]; });
   $('datos').replaceChildren(...lista(filas)); $('tecnicos').replaceChildren(...lista(tecnicas));
-  ver('final'); $('otra').focus();
+  ver('final');
+  if (sesion) { seguirPartida(guardable); return; }
+  $('otra').focus();
   // En los modos de prueba (sin cámara o con vídeo) la partida no se guarda: no
   // es una marca real y no debe entrar en Puntuaciones ni en la copia de
   // seguridad. En una partida normal el guardado es explícito, con el nombre
@@ -980,7 +993,7 @@ async function guardarPartida(nombre) {
   const playerName = sanitizePlayerName(nombre);
   setLastPlayerName(playerName);
   guardarAjuste('nombre', playerName);
-  return LucharDB.guardarPartida({
+  const id = await LucharDB.guardarPartida({
     chartKey: LucharDB.chartKeyDeNivel(partida.nivel),
     playerName,
     score: partida.puntos, grade: partida.letra, accuracy: partida.precision,
@@ -989,6 +1002,87 @@ async function guardarPartida(nombre) {
     mods: { ...partida.mods },
     playedAt: Date.now(),
   }, cancion.id);
+  cargarMarcas();
+  return id;
+}
+
+// ---------- Partida con varias canciones ----------
+// Cada canción se guarda sola con el nombre de quien la ha jugado, porque en
+// casa se alternan los turnos dentro de la misma partida.
+function seguirPartida(guardable) {
+  const quien = sesion.jugador, nota = $('avisoGuardado');
+  sesion.registrar({ titulo: cancion.nombre, puntos: partida.puntos, precision: partida.precision, letra: partida.letra });
+  if (guardable) guardarPartida(quien).then(
+    () => { nota.textContent = `💾 Guardada a nombre de ${quien}.`; },
+    (e) => { console.error('guardarPartida:', e); nota.textContent = 'No se ha podido guardar esta puntuación. La partida sigue.'; });
+  if (sesion.esUltima()) { acabarPartida(); return; }
+  const siguiente = listaCanciones.find((c) => c.id === sesion.proxima());
+  $('siguienteTitulo').textContent = siguiente?.title || 'Sin título';
+  $('siguienteDatos').textContent = `Canción ${sesion.indice + 2} de ${sesion.total} · Nivel ${NOMBRE_NIVEL[sesion.nivel].toLowerCase()}`;
+  $('siguiente').hidden = false; $('continuar').disabled = $('jugadorChip').disabled = false;
+  cerrarCambioJugador();
+  $('continuar').focus({ preventScroll: true });
+}
+function pararCuenta() { clearInterval(cuentaAtras); cuentaAtras = null; }
+function contar() {
+  let s = 5;
+  pararCuenta(); $('cuentaSiguiente').textContent = s;
+  cuentaAtras = setInterval(() => { $('cuentaSiguiente').textContent = --s; if (s <= 0) continuar(); }, 1000);
+}
+function continuar() {
+  if (!sesion || $('continuar').disabled) return;
+  // Si se estaba escribiendo otro nombre, vale lo escrito.
+  if (!$('jugadorEdicion').hidden) cerrarCambioJugador($('jugadorNombre').value);
+  pararCuenta(); $('continuar').disabled = $('jugadorChip').disabled = true;
+  sesion.avanzar(); jugar();
+}
+// La cuenta se para mientras se escribe y vuelve a empezar al terminar.
+function abrirCambioJugador() {
+  pararCuenta();
+  $('jugadorChip').hidden = true; $('jugadorEdicion').hidden = false;
+  $('jugadorNombre').value = sesion.jugador; $('jugadorNombre').focus(); $('jugadorNombre').select();
+}
+function cerrarCambioJugador(nombre) {
+  if (nombre !== undefined) sesion.cambiarJugador(sanitizePlayerName(nombre));
+  $('jugadorActual').textContent = sesion.jugador;
+  $('jugadorEdicion').hidden = true; $('jugadorChip').hidden = false;
+  contar();
+}
+function saltarCancion() {
+  const intento = arranque, quedan = sesion.avanzar();
+  const nota = quedan ? 'No se puede abrir esta canción, pasamos a la siguiente.' : 'No se puede abrir la última canción de la partida.';
+  avisar(nota); $('siguienteDatos').textContent = nota; $('cuentaSiguiente').textContent = '⚠️';
+  setTimeout(() => { if (intento !== arranque || !sesion) return; if (quedan) jugar(); else acabarPartida(); }, 2500);
+}
+function cerrarSesion() { sesion = null; pararCuenta(); $('siguiente').hidden = true; }
+function acabarPartida() {
+  const { resultados, puntos, precision, porJugador } = sesion.resumen();
+  marcadas.clear(); pintarCanciones();
+  if (!resultados.length) { alMenu(); avisar('No se ha podido abrir ninguna canción de la partida.'); return; }
+  cerrarSesion(); apagarCamara(); soltarBotones(); avisar('');
+  const n = (v) => v.toLocaleString('es-ES'), cuantas = (v) => `${v} ${v === 1 ? 'canción' : 'canciones'}`, varios = porJugador.length > 1;
+  $('resumen').innerHTML = `
+    <h2>🏁 Partida completa, ${cuantas(resultados.length)}</h2>
+    ${varios ? `<div class="players-breakdown">${porJugador.map((j) => `<strong>${escapeHtml(j.jugador)}</strong> ${n(j.puntos)} puntos en ${cuantas(j.canciones)}`).join(' · ')}</div>` : ''}
+    ${resultados.map((r) => `<div class="row"><span>${escapeHtml(r.titulo)}<span class="player-tag">${escapeHtml(r.jugador)}</span></span><span><span class="grade-pill grade-${escapeHtml(r.letra)}">${escapeHtml(r.letra)}</span> ${n(r.puntos)}</span></div>`).join('')}
+    <div class="row"><strong>Total</strong><strong>${n(puntos)} puntos, precisión media ${precision.toFixed(1).replace('.', ',')} %</strong></div>`;
+  // «Otra más» repetiría la canción del menú, que no es la que se acaba de jugar.
+  $('resumen').hidden = false; $('acciones').hidden = false; $('otra').hidden = true; $('volver').focus({ preventScroll: true });
+}
+// Pide el nombre una vez al empezar. Devuelve null si se cancela.
+let cerrarNombre = null;
+function pedirNombre() {
+  const cuadro = $('nombreModal'), entrada = $('nombrePartida');
+  entrada.value = leerAjustes().nombre || getLastPlayerName();
+  cuadro.hidden = false; entrada.focus(); entrada.select();
+  return new Promise((ok) => { cerrarNombre = (valor) => { cuadro.hidden = true; cerrarNombre = null; ok(valor); }; });
+}
+async function crearPartida() {
+  if (!marcadas.size || preparando) return;
+  const nombre = await pedirNombre();
+  if (nombre === null) { $('crearPartida').focus(); return; }
+  sesion = crearSesion({ ids: [...marcadas], nivel: nivel(), jugador: sanitizePlayerName(nombre) });
+  jugar();
 }
 
 // Sustituye el formulario por el panel de ranking. Si el guardado falla, el
@@ -1060,7 +1154,7 @@ async function pintarRanking(panel, songId, chartKey, justSavedId, playerName) {
     </div>`;
 }
 
-function alMenu() { arranque++; fase = 'menu'; pausa = false; sigueEn = 0; soltarBotones(); parar(); apagarCamara(); olvidarSilueta(); $('pausaOverlay').classList.remove('show'); if (ctx?.state === 'suspended') ctx.resume(); avisar(''); ver('menu'); $('jugar').focus(); }
+function alMenu() { arranque++; cerrarSesion(); fase = 'menu'; pausa = false; sigueEn = 0; soltarBotones(); parar(); apagarCamara(); olvidarSilueta(); $('pausaOverlay').classList.remove('show'); if (ctx?.state === 'suspended') ctx.resume(); avisar(''); ver('menu'); $('jugar').focus(); }
 
 // ---------- Canciones de la librería de Luchar ----------
 let visibles = [];
@@ -1070,8 +1164,15 @@ const nivelesDe = (c) => {
   return lista.length ? lista.map((n) => NOMBRE_NIVEL[n]).join(', ') : 'sin coreografía guardada';
 };
 
+// Las partidas se leen una sola vez para toda la lista.
+async function cargarMarcas() {
+  try { marcas = mejoresMarcas(await LucharDB.partidas()); }
+  catch (e) { console.warn('[Luchar] No se pueden leer las mejores marcas:', e); return; }
+  pintarCanciones();
+}
 async function cargarCanciones() {
   listaCanciones = await LucharDB.canciones();
+  for (const id of marcadas) if (!listaCanciones.some((c) => c.id === id)) marcadas.delete(id);
   cacheRadar.clear();
   $('sinCanciones').hidden = listaCanciones.length > 0;
   const guardada = leerAjustes().cancionId;
@@ -1079,6 +1180,7 @@ async function cargarCanciones() {
   pintarCanciones();
   $('jugar').disabled = cancionId === null;
   pintarPanel(cancionId); pintarFranja();
+  await cargarMarcas();
 }
 
 const filtroActual = () => ({ titulo: $('filtroTitulo').value, artista: $('filtroArtista').value, nivel: $('filtroNivel').value });
@@ -1088,12 +1190,26 @@ function pintarCanciones() {
   $('sinResultados').hidden = !listaCanciones.length || visibles.length > 0;
   $('alAzar').disabled = !visibles.length;
   $('canciones').replaceChildren(...visibles.map(filaCancion));
+  pintarBarra();
+}
+function pintarBarra() {
+  const n = marcadas.size;
+  $('barraPartida').classList.toggle('has-selection', n > 0);
+  $('cuantasMarcadas').textContent = n ? `${n} ${n === 1 ? 'canción marcada' : 'canciones marcadas'}` : 'Marca varias canciones para jugarlas seguidas';
+  $('quitarTodas').disabled = !n; $('crearPartida').disabled = !n || preparando;
+  $('marcarVisibles').disabled = visibles.every((c) => marcadas.has(c.id));
 }
 
 function filaCancion(c) {
   const li = document.createElement('li');
-  li.setAttribute('role', 'option'); li.tabIndex = 0; li.dataset.id = c.id;
-  li.setAttribute('aria-selected', String(c.id === cancionId));
+  li.dataset.id = c.id;
+  const marca = document.createElement('input');
+  marca.type = 'checkbox'; marca.checked = marcadas.has(c.id);
+  marca.setAttribute('aria-label', `Añadir ${c.title || 'esta canción'} a la partida`);
+  marca.addEventListener('change', () => { if (marca.checked) marcadas.add(c.id); else marcadas.delete(c.id); pintarBarra(); });
+  const boton = document.createElement('button');
+  boton.type = 'button'; boton.className = 'fila';
+  boton.setAttribute('aria-pressed', String(c.id === cancionId));
   const titulo = document.createElement('span');
   titulo.className = 'titulo';
   titulo.textContent = c.title || 'Sin título';
@@ -1107,13 +1223,16 @@ function filaCancion(c) {
   const meta = document.createElement('span');
   meta.className = 'meta';
   meta.textContent = `${displayArtist(c.artist)} · ${nivelesDe(c)}`;
-  li.append(titulo, datos, meta);
-  li.addEventListener('click', () => elegirCancion(c.id));
-  li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); elegirCancion(c.id); } });
+  const mejor = marcas.get(`${c.id}:${nivel()}`), record = document.createElement('span');
+  record.className = 'record';
+  if (mejor) { record.textContent = `👑 ${mejor.playerName || 'Anónimo'} · ${mejor.grade || '—'} · ${mejor.score.toLocaleString('es-ES')}`; record.title = `Mejor marca en ${NOMBRE_NIVEL[nivel()]}`; }
+  boton.append(titulo, datos, meta, record);
+  li.append(marca, boton);
+  boton.addEventListener('click', () => elegirCancion(c.id));
   // Al pasar por encima suena un trozo y se ve su radar, como en Bailar.
   li.addEventListener('mouseenter', () => { programarPrevia(c.id); pintarPanel(c.id); });
   li.addEventListener('mouseleave', cancelarPrevia);
-  li.addEventListener('focus', () => pintarPanel(c.id));
+  boton.addEventListener('focus', () => pintarPanel(c.id));
   return li;
 }
 
@@ -1121,7 +1240,7 @@ function elegirCancion(id) {
   cancionId = id;
   guardarAjuste('cancionId', id);
   $('jugar').disabled = false;
-  for (const li of $('canciones').children) li.setAttribute('aria-selected', String(Number(li.dataset.id) === id));
+  for (const li of $('canciones').children) li.querySelector('.fila').setAttribute('aria-pressed', String(Number(li.dataset.id) === id));
   pintarPanel(id); pintarFranja();
 }
 
@@ -1270,7 +1389,7 @@ async function guardarTempo() {
     const song = await LucharDB.cancion(c.id);
     if (!song || !song.audioBlob) throw new Aviso('No encuentro el audio de esta canción en tu librería de Luchar.');
     const buffer = await ensureAudioCtx().decodeAudioData((await song.audioBlob.arrayBuffer()).slice(0));
-    const nueva = crearCancion({ id: song.id, nombre: song.title, buffer, bpm, inicio, dur: song.duration || undefined });
+    const nueva = crearCancion({ id: song.id, nombre: song.title, buffer, bpm, inicio, dur: song.duration || undefined, densidad: song.densidad });
     const coreos = {};
     for (const n of NIVELES) coreos[n] = empaquetarCoreografia(crearCoreografia(nueva, n, TODOS_LOS_MOVIMIENTOS, 'guardada'));
     if (!NIVELES.some((n) => coreos[n].notas.length > 0)) throw new Aviso('Con este tempo no sale ningún golpe. Prueba con otro.');
@@ -1306,9 +1425,10 @@ async function bajarDetector(sigue) {
 }
 function soltarBotones() { preparando = false; $('descarga').hidden = true; rehabilitar(); }
 async function jugar() {
-  if (cancionId === null) { avisar('Elige una canción de tu biblioteca.'); return; }
+  const id = enJuego();
+  if (id === null) { avisar('Elige una canción de tu biblioteca.'); return; }
   pararPrevia();
-  const botones = [$('jugar'), $('otra')], intento = ++arranque, sigue = () => intento === arranque;
+  const botones = [$('jugar'), $('otra'), $('crearPartida')], intento = ++arranque, sigue = () => intento === arranque;
   botones.forEach((b) => { b.disabled = true; });
   preparando = true;
   // Cada canción sale con otro escenario, salvo que haya uno fijo en Ajustes.
@@ -1317,11 +1437,17 @@ async function jugar() {
   try {
     ctx = ensureAudioCtx(); if (ctx.state === 'suspended') await ctx.resume();
     avisar('Preparando la canción…');
-    const song = await LucharDB.cancion(cancionId);
-    if (!song || !song.audioBlob) throw new Aviso('No encuentro el audio de esta canción en tu librería de Luchar.');
-    const buffer = await ensureAudioCtx().decodeAudioData((await song.audioBlob.arrayBuffer()).slice(0));
-    if (!sigue()) return;
-    if (cancion?.id !== song.id || cancion.coreos !== song.coreos) cancion = cancionDeBiblioteca(song, buffer);
+    try {
+      const song = await LucharDB.cancion(id);
+      if (!song || !song.audioBlob) throw new Aviso('No encuentro el audio de esta canción en tu librería de Luchar.');
+      const buffer = await ensureAudioCtx().decodeAudioData((await song.audioBlob.arrayBuffer()).slice(0));
+      if (!sigue()) return;
+      if (cancion?.id !== song.id || cancion.coreos !== song.coreos) cancion = cancionDeBiblioteca(song, buffer);
+    } catch (e) {
+      // En una partida, una canción que no se puede abrir no corta las demás.
+      if (!sesion || !sigue()) throw e;
+      console.error(e); saltarCancion(); return;
+    }
     avisar('Encendiendo la cámara…');
     if (!sigue()) return;
     await conLimite(prepararCamara(sigue), 60000, 'La cámara tarda demasiado en responder. Vuelve a intentarlo.');
@@ -1381,9 +1507,12 @@ function reiniciar() {
   empezar();
 }
 $('jugar').onclick = jugar; $('otra').onclick = jugar; $('volver').onclick = alMenu;
+$('continuar').onclick = continuar; $('salirPartida').onclick = alMenu;
 document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
 document.addEventListener('keydown', (e) => {
-  if (fase === 'menu' && preparando && e.code === 'Escape') { arranque++; apagarCamara(); soltarBotones(); avisar('Cancelado'); return; }
+  if (fase === 'menu' && preparando && e.code === 'Escape') { arranque++; cerrarSesion(); apagarCamara(); soltarBotones(); avisar('Cancelado'); return; }
+  if (fase === 'final' && sesion && e.code === 'Escape') { alMenu(); return; }
+  if (cerrarNombre) { trapTabKey(e, $('nombreModal')); if (e.code === 'Escape') { e.preventDefault(); cerrarNombre(null); } return; }
   // Con un cuadro abierto el foco no sale de él y Escape lo cierra.
   for (const [id, cerrar] of [['ajustesModal', cerrarAjustes], ['tempoModal', cerrarTempo]]) {
     if (fase !== 'menu' || !$(id).classList.contains('show')) continue;
@@ -1416,7 +1545,7 @@ $('espejo').checked = ajustesIniciales.espejo === true;
 $('espejo').addEventListener('change', () => guardarAjuste('espejo', $('espejo').checked));
 document.querySelectorAll('[name=nivel]').forEach((r) => {
   r.checked = r.value === ajustesIniciales.nivel;
-  r.addEventListener('change', () => { if (r.checked) { guardarAjuste('nivel', r.value); pintarFranja(); if (cancionId !== null) pintarPanel(cancionId); } });
+  r.addEventListener('change', () => { if (r.checked) { guardarAjuste('nivel', r.value); pintarFranja(); pintarCanciones(); if (cancionId !== null) pintarPanel(cancionId); } });
 });
 // El desplegable de orden se llena con los órdenes del selector.
 $('orden').replaceChildren(...ORDENES.map((o) => { const op = document.createElement('option'); op.value = o.valor; op.textContent = o.etiqueta; return op; }));
@@ -1426,6 +1555,15 @@ for (const id of ['filtroTitulo', 'filtroArtista']) $(id).addEventListener('inpu
 $('orden').addEventListener('change', () => { guardarAjuste('orden', $('orden').value); pintarCanciones(); });
 $('filtroNivel').addEventListener('change', () => { guardarAjuste('filtroNivel', $('filtroNivel').value); pintarCanciones(); });
 $('alAzar').addEventListener('click', () => { const c = elegirAlAzar(visibles); if (c) elegirCancion(c.id); });
+$('marcarVisibles').addEventListener('click', () => { visibles.forEach((c) => marcadas.add(c.id)); pintarCanciones(); });
+$('quitarTodas').addEventListener('click', () => { marcadas.clear(); pintarCanciones(); });
+$('crearPartida').addEventListener('click', crearPartida);
+$('nombreForm').addEventListener('submit', (e) => { e.preventDefault(); cerrarNombre?.($('nombrePartida').value); });
+$('nombreCancelar').addEventListener('click', () => cerrarNombre?.(null));
+$('jugadorChip').addEventListener('click', abrirCambioJugador);
+$('jugadorEdicion').addEventListener('submit', (e) => { e.preventDefault(); cerrarCambioJugador($('jugadorNombre').value); $('continuar').focus(); });
+$('jugadorCancelar').addEventListener('click', () => { cerrarCambioJugador(); $('jugadorChip').focus(); });
+$('jugadorNombre').addEventListener('keydown', (e) => { if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrarCambioJugador(); $('jugadorChip').focus(); } });
 $('ajustesBtn').addEventListener('click', abrirAjustes);
 $('cerrarAjustes').addEventListener('click', cerrarAjustes);
 $('desfase').addEventListener('input', () => { const v = Number($('desfase').value); guardarAjuste('desfase', v); $('desfaseVal').textContent = textoDesfase(v); aplicarAjustes(); });
@@ -1455,7 +1593,7 @@ $('tempoGuardar').addEventListener('click', () => { guardarTempo().catch((e) => 
 $('pausaReanudar').addEventListener('click', reanudar);
 $('pausaReiniciar').addEventListener('click', reiniciar);
 $('pausaSalir').addEventListener('click', alMenu);
-$('jugar').disabled = true;
+$('jugar').disabled = $('crearPartida').disabled = true;
 cargarCanciones().catch((e) => { console.error(e); avisar('No puedo leer tu biblioteca de canciones. Recarga la página y vuelve a intentarlo.'); });
 // La leyenda del menú usa las mismas piezas que el juego. Se pinta con la letra ya cargada.
 Promise.allSettled([document.fonts.load('40px Righteous'), cargarPiezas()]).then(() => {

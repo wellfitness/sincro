@@ -11,7 +11,8 @@ const { empaquetarCopia, leerCopia } = window.LucharBackup;
 const NOMBRE_NIVEL = { suave: 'Suave', normal: 'Normal', intenso: 'Intenso' };
 
 const $ = (id) => document.getElementById(id);
-let canciones = [], partidasPorCancion = new Map(), importando = false;
+const marcadas = new Set();
+let canciones = [], visibles = [], partidasPorCancion = new Map(), importando = false;
 
 const avisar = (t) => { $('estado').textContent = t; };
 const plural = (n, singular, plural) => `${n} ${n === 1 ? singular : plural}`;
@@ -22,6 +23,11 @@ const niveles = (c) => {
 
 function fila(c) {
   const li = document.createElement('li');
+  const marca = document.createElement('input');
+  marca.type = 'checkbox';
+  marca.checked = marcadas.has(c.id);
+  marca.setAttribute('aria-label', `Seleccionar ${c.title || 'esta canción'}`);
+  marca.addEventListener('change', () => { if (marca.checked) marcadas.add(c.id); else marcadas.delete(c.id); pintarSeleccion(); });
   const titulo = document.createElement('span');
   const nombre = document.createElement('span');
   nombre.textContent = c.title || 'Sin título';
@@ -41,21 +47,32 @@ function fila(c) {
   const dur = c.duration ? formatTime(c.duration) : 'sin duración';
   const n = partidasPorCancion.get(c.id) || 0;
   detalle.textContent = `${displayArtist(c.artist)} · ${bpm} · ${dur} · ${niveles(c)} · ${plural(n, 'partida', 'partidas')}`;
-  li.append(titulo, borrar, detalle);
+  li.append(marca, titulo, borrar, detalle);
   return li;
+}
+
+function pintarSeleccion() {
+  const n = marcadas.size;
+  $('cuantas').textContent = n ? plural(n, 'seleccionada', 'seleccionadas') : '';
+  $('limpiar').disabled = $('borrarMarcadas').disabled = !n;
+  $('marcarVisibles').disabled = visibles.every((c) => marcadas.has(c.id));
 }
 
 function pintar() {
   const filtro = normalizeSearchText($('filtro').value);
-  const visibles = canciones.filter((c) => normalizeSearchText(`${c.title} ${displayArtist(c.artist)}`).includes(filtro));
+  visibles = canciones.filter((c) => normalizeSearchText(`${c.title} ${displayArtist(c.artist)}`).includes(filtro));
   $('canciones').replaceChildren(...visibles.map(fila));
   $('sinCanciones').hidden = canciones.length > 0;
+  $('total').textContent = canciones.length ? `(${canciones.length})` : '';
+  $('herramientas').hidden = !canciones.length;
   $('sinResultados').hidden = !canciones.length || visibles.length > 0;
+  pintarSeleccion();
 }
 
 async function cargar() {
   const [lista, partidas] = await Promise.all([LucharDB.canciones(), LucharDB.partidas()]);
   canciones = lista.sort(compareByTitleArtist);
+  for (const id of marcadas) if (!canciones.some((c) => c.id === id)) marcadas.delete(id);
   partidasPorCancion = new Map();
   for (const p of partidas) partidasPorCancion.set(p.songId, (partidasPorCancion.get(p.songId) || 0) + 1);
   pintar();
@@ -73,6 +90,25 @@ async function borrarCancion(c, boton) {
     console.error(e);
     boton.disabled = false;
     avisar('No se ha podido borrar la canción. Vuelve a intentarlo.');
+  }
+}
+
+async function borrarMarcadas() {
+  const ids = [...marcadas], n = ids.length;
+  if (!n) return;
+  // Con un filtro puesto puede haber marcadas que no se ven, y hay que decirlo.
+  const ocultas = ids.filter((id) => !visibles.some((c) => c.id === id)).length;
+  const aviso = n === 1 ? '¿Eliminar 1 canción de la biblioteca de Luchar? También se borrarán sus puntuaciones.' : `¿Eliminar ${n} canciones de la biblioteca de Luchar? También se borrarán todas sus puntuaciones.`;
+  if (!confirm(`${aviso}${ocultas ? ` ${plural(ocultas, 'no se ve', 'no se ven')} ahora por la búsqueda.` : ''} Esta acción no se puede deshacer.`)) return;
+  $('borrarMarcadas').disabled = true;
+  try {
+    await LucharDB.borrarCanciones(ids);
+    await cargar();
+    avisar(`${plural(n, 'canción borrada', 'canciones borradas')}.`);
+  } catch (e) {
+    console.error(e);
+    pintarSeleccion();
+    avisar('No se han podido borrar las canciones. Vuelve a intentarlo.');
   }
 }
 
@@ -136,6 +172,9 @@ async function importar(file) {
   }
 }
 
+$('borrarMarcadas').addEventListener('click', borrarMarcadas);
+$('limpiar').addEventListener('click', () => { marcadas.clear(); pintar(); });
+$('marcarVisibles').addEventListener('click', () => { visibles.forEach((c) => marcadas.add(c.id)); pintar(); });
 $('exportar').addEventListener('click', exportar);
 $('importar').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) importar(f); });
 $('filtro').addEventListener('input', pintar);

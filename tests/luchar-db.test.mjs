@@ -53,6 +53,10 @@ describe('normalizarCancion', () => {
     expect(normalizarCancion({ audioFlags: { hasLevelJump: false, tSec: 1, deltaDb: 2 } }).audioFlags).toBeNull();
     expect(normalizarCancion({ audioFlags: 'si' }).audioFlags).toBeNull();
   });
+  it('guarda la cantidad de golpes y cae a normal si no la conoce', () => {
+    expect(normalizarCancion({ densidad: 'intenso' }).densidad).toBe('intenso');
+    for (const densidad of [undefined, 'otra', 3, {}]) expect(normalizarCancion({ densidad }).densidad).toBe('normal');
+  });
   it('conserva el audio y las coreografías sin tocarlos', () => {
     const audioBlob = { arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) };
     const coreos = { normal: { notas: [], barras: [], minas: [] } };

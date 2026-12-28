@@ -90,7 +90,18 @@ function elegirAlAzar(canciones, rnd = Math.random) {
   return lista[Math.min(lista.length - 1, Math.max(0, Math.floor(rnd() * lista.length)))];
 }
 
-const api = { ORDENES, ORDEN_POR_DEFECTO, filtrarCanciones, ordenarCanciones, cancionesVisibles, elegirAlAzar };
+// La mejor partida de cada canción y nivel, con la clave `id:nivel`. En un
+// empate manda quien la consiguió antes, como en los rankings.
+function mejoresMarcas(partidas) {
+  const mejores = new Map();
+  for (const p of Array.isArray(partidas) ? partidas : []) {
+    const clave = `${p.songId}:${texto(p.chartKey).replace(/^luchar-/, '')}`, previa = mejores.get(clave);
+    if (!previa || p.score > previa.score || (p.score === previa.score && (p.playedAt || 0) < (previa.playedAt || 0))) mejores.set(clave, p);
+  }
+  return mejores;
+}
+
+const api = { ORDENES, ORDEN_POR_DEFECTO, filtrarCanciones, ordenarCanciones, cancionesVisibles, elegirAlAzar, mejoresMarcas };
 if (typeof window !== 'undefined') window.LucharSelector = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

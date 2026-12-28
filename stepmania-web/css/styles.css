@@ -862,6 +862,7 @@ details summary:hover { color: #fff; }
 }
 .grade-AAA { background: linear-gradient(90deg,#00f5d4,#ffbe0b); color:#000; }
 .grade-AA  { background: rgba(0,245,212,0.2); color: #00f5d4; }
+.grade-S   { background: #00bec8; color: #111827; } /* la mejor de Luchar */
 .grade-A   { background: rgba(0,255,100,0.2); color: #66ff99; }
 .grade-B   { background: rgba(58,134,255,0.2); color: #88b4ff; }
 .grade-C   { background: rgba(255,190,11,0.2); color: #ffbe0b; }

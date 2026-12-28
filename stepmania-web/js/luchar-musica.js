@@ -6,19 +6,23 @@
 // El BPM detectado sale de un retardo entero. Se afina probando tempos cercanos
 // y quedándose con la rejilla de pulsos que más ataques recoge en toda la canción.
 (function () {
+// Con ese tempo exacto, dónde empieza el pulso para recoger más ataques. Solo
+// cambia `mejor` si lo supera.
+function encajarPulso(odf, fps, bpm, saltoFase, mejor = { bpm, inicio: 0, valor: -1 }) {
+  const paso = fps * 60 / bpm;
+  for (let fase = 0; fase < paso; fase += saltoFase) {
+    let suma = 0, n = 0;
+    for (let x = fase; x < odf.length - 1; x += paso, n++) {
+      const i = Math.floor(x), k = x - i;
+      suma += odf[i] * (1 - k) + odf[i + 1] * k;
+    }
+    if (n && suma / n > mejor.valor) mejor = { bpm, inicio: fase / fps, valor: suma / n };
+  }
+  return mejor;
+}
 function afinarPulso(odf, fps, bpm0) {
   let mejor = { bpm: bpm0, inicio: 0, valor: -1 };
-  const probar = (bpm, saltoFase) => {
-    const paso = fps * 60 / bpm;
-    for (let fase = 0; fase < paso; fase += saltoFase) {
-      let suma = 0, n = 0;
-      for (let x = fase; x < odf.length - 1; x += paso, n++) {
-        const i = Math.floor(x), k = x - i;
-        suma += odf[i] * (1 - k) + odf[i + 1] * k;
-      }
-      if (n && suma / n > mejor.valor) mejor = { bpm, inicio: fase / fps, valor: suma / n };
-    }
-  };
+  const probar = (bpm, saltoFase) => { mejor = encajarPulso(odf, fps, bpm, saltoFase, mejor); };
   for (let d = -0.025; d <= 0.025; d += 0.00025) probar(bpm0 * (1 + d), 1);
   const centro = mejor.bpm;
   for (let d = -0.0003; d <= 0.0003; d += 0.00003) probar(centro * (1 + d), 0.5);
@@ -91,6 +95,14 @@ const NIVELES = {
   intenso: { flechas: [3, 8], hueco: 0.2,  dobles: true,  minas: 0.3,  bloque: 16 },
 };
 const HUECO_MANO = 0.45, HUECO_PATADA = 0.8;
+// Cuántos golpes lleva la canción, elegido al crearla. Se redondea hacia fuera
+// para que se note también en los compases que llevan uno o dos.
+const DENSIDADES = {
+  suave: (golpes) => Math.max(1, Math.floor(golpes * 0.7)),
+  normal: (golpes) => Math.round(golpes),
+  intenso: (golpes) => Math.ceil(golpes * 1.3),
+};
+const densidadDe = (valor) => (Object.hasOwn(DENSIDADES, valor) ? valor : 'normal');
 
 // Qué suena en cada casilla de cada compás. Las casillas son medios pulsos.
 function leerCompases(cancion, primero, beat) {
@@ -117,22 +129,23 @@ const parecido = (a, b) => {
   return aa && bb ? ab / Math.sqrt(aa * bb) : 0;
 };
 
-function crearCancion({ id, nombre, buffer, bpm, inicio, dur, coreos }) {
+function crearCancion({ id, nombre, buffer, bpm, inicio, dur, coreos, densidad }) {
   const d = Math.min(buffer.duration, dur || 150);
-  return { id, nombre, buffer, bpm, inicio, dur: d, coreos: coreos || null, sonido: escuchar(buffer, d) };
+  return { id, nombre, buffer, bpm, inicio, dur: d, coreos: coreos || null, densidad: densidadDe(densidad), sonido: escuchar(buffer, d) };
 }
 
 // `dur` (opcional) son los segundos que se van a jugar. Analizar el archivo
 // entero en una canción larga no aporta nada y multiplica la espera, así que
-// el pulso se busca solo en esa parte.
-function detectarPulso(buffer, dur) {
+// el pulso se busca solo en esa parte. Con `bpmForzado` se usa ese tempo y solo
+// se busca dónde empieza.
+function detectarPulso(buffer, dur, bpmForzado) {
   const P = window.AudioPipeline;
   const mono = P.toMono(buffer);
   const tope = Number.isFinite(+dur) && +dur > 0 ? Math.min(mono.length, Math.round(+dur * buffer.sampleRate)) : mono.length;
   const graves = P.bassEmphasize(mono.subarray(0, tope), buffer.sampleRate);
   const { env, framesPerSec } = P.computeEnergyEnvelope(graves, buffer.sampleRate);
   const odf = P.computeODF(env);
-  const { bpm, inicio } = elegirPulso(odf, framesPerSec, P.detectBPM(odf, framesPerSec));
+  const { bpm, inicio } = bpmForzado ? encajarPulso(odf, framesPerSec, bpmForzado, 0.5) : elegirPulso(odf, framesPerSec, P.detectBPM(odf, framesPerSec));
   if (!Number.isFinite(bpm) || bpm <= 0) throw new window.LucharAvisos.Aviso('No encuentro el pulso de esta canción.');
   // La ventana de análisis dura 23 ms y nota el golpe en cuanto lo roza: lo marca unos 20 ms antes.
   return { bpm, inicio: inicio + 0.02 };
@@ -153,7 +166,8 @@ function cancionDeBiblioteca(song, buffer) {
     bpm: bpmOk ? +song.bpm : detectado.bpm,
     inicio: offsetOk ? +song.offsetSec : detectado.inicio,
     dur,
-    coreos: song.coreos
+    coreos: song.coreos,
+    densidad: song.densidad
   });
 }
 
@@ -166,16 +180,19 @@ function crearCoreografia(cancion, nivel, opciones, dia) {
   const brillo = (c) => c.agudo + 0.5 * c.medio - c.grave, brilloMedio = percentil(todas.filter((c) => c.fuerza > umbral).map(brillo), 0.5);
   // En canciones muy rápidas los obstáculos se espacian al doble, para que dé tiempo a hacerlos.
   const largo = cancion.bpm > 150 ? 2 : 1, bloque = cfg.bloque * largo, ciclo = 32 * largo;
+  // En Suave la separación es tan amplia que no cabrían más golpes. Se acorta un
+  // poco, y nunca por debajo de lo que necesita una mano.
+  const densidad = densidadDe(cancion.densidad), hueco = densidad === 'intenso' ? Math.max(Math.min(cfg.hueco, HUECO_MANO), cfg.hueco / 1.3) : cfg.hueco;
   const barras = [], propuestas = [], vistos = [];
   let lados = [], ultimaDoble = -9;
 
   // Elige las casillas de un compás: las que más suenan, hasta el cupo que marca su intensidad.
   const elegir = (compas) => {
-    const [min, max] = cfg.flechas, cupo = Math.round(min + (max - min) * compas.intensidad), elegidas = [];
+    const [min, max] = cfg.flechas, cupo = DENSIDADES[densidad](min + (max - min) * compas.intensidad), elegidas = [];
     const peso = (c) => c.fuerza * (c.k % (compas.casillas.length / 4) === 0 ? 1.15 : 1);
     for (const c of [...compas.casillas].sort((a, b) => peso(b) - peso(a))) {
       if (elegidas.length >= cupo || c.fuerza < umbral) break;
-      if (elegidas.every((e) => Math.abs(e.t - c.t) >= cfg.hueco)) elegidas.push(c);
+      if (elegidas.every((e) => Math.abs(e.t - c.t) >= hueco)) elegidas.push(c);
     }
     let mano = rnd() < 0.5 ? 0 : 1;
     const pasos = elegidas.sort((a, b) => a.k - b.k).map((c) => {
@@ -335,7 +352,7 @@ function filtrarCoreografia(coreo, opciones) {
   };
 }
 
-const api = { PASO_SONIDO, NIVELES, HUECO_MANO, HUECO_PATADA, afinarPulso, elegirPulso, escuchar, crearCancion, cancionDeBiblioteca, detectarPulso, crearCoreografia, coreografiaDe, coreografiaParaJugar,
+const api = { PASO_SONIDO, NIVELES, HUECO_MANO, HUECO_PATADA, DENSIDADES, encajarPulso, afinarPulso, elegirPulso, escuchar, crearCancion, cancionDeBiblioteca, detectarPulso, crearCoreografia, coreografiaDe, coreografiaParaJugar,
   TIPOS_BARRA, LADOS, empaquetarCoreografia, desempaquetarCoreografia, filtrarCoreografia, espejoCoreografia };
 if (typeof window !== 'undefined') window.LucharMusica = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
