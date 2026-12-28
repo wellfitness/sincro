@@ -40,5 +40,16 @@ describe('descarga del detector', () => {
     const colgada = async () => new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(10)); } }));
     await expect(descargarDetector({ base, almacen: undefined, espera: 20, pedir: colgada })).rejects.toThrow('parada');
   });
+  it('un archivo de otro tamaño no se da por bueno ni se guarda', async () => {
+    const mapa = new Map();
+    await expect(descargarDetector({ base, almacen: almacenEn(mapa), pedir: async () => new Response('<html>Entra en la wifi</html>') })).rejects.toThrow('tamaño');
+    expect(mapa.size).toBe(0);
+  });
+  it('se guarda con el tipo que necesita el navegador, diga lo que diga el servidor', async () => {
+    const mapa = new Map();
+    await descargarDetector({ base, pedir: pedirDe([]), almacen: almacenEn(mapa) });
+    expect(mapa.get(base + 'vision_bundle.js').headers.get('content-type')).toBe('text/javascript');
+    expect(mapa.get(base + 'wasm/vision_wasm_internal.wasm').headers.get('content-type')).toBe('application/wasm');
+  });
   it('TOTAL es la suma', () => { expect(TOTAL).toBe(20734977); });
 });

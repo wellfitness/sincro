@@ -27,7 +27,7 @@
 // correcciones llega al navegador.
 // Bump 2026-12-25 (Luchar): entran en el precache la página del modo, su hoja
 // de estilos, sus scripts y el worker del detector. Los binarios de MediaPipe
-// (stepmania-web/js/luchar-lib/) quedan fuera y se cachean en tiempo de ejecución.
+// (stepmania-web/js/luchar-lib/) quedan fuera y los guarda luchar-descarga.js.
 // Bump 2026-12-25 (Luchar, fase B): cambian ficheros que ya están en el precache
 // con la versión 96 (luchar.js, backup.js, library.js, rankings.html y
 // styles.css), así que hay que subirla para que no se sirvan viejos.
@@ -185,6 +185,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (url.pathname.startsWith('/stepmania-web/js/luchar-lib/')) {
+    event.respondWith(detectorCacheado(req));
+    return;
+  }
+
   // Resto same-origin → cache-first con runtime fallback
   event.respondWith(cacheFirst(req));
 });
@@ -220,6 +225,12 @@ function networkFirst(req) {
                            url.pathname.startsWith('/calibration');
       return caches.match(isShellRoute ? '/app.html' : '/index.html');
     }));
+}
+
+// Los archivos del detector los guarda la página en su propia caché. Aquí no se
+// copian en RUNTIME, para no ocupar otros 20 MB.
+function detectorCacheado(req) {
+  return caches.match(req).then((cached) => cached || fetch(req));
 }
 
 function cacheFirst(req) {

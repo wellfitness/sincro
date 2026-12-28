@@ -13,6 +13,7 @@ const ARCHIVOS = [
   ['wasm/vision_wasm_internal.wasm', 14466654],
   ['pose_landmarker_lite.task', 5777746],
 ];
+const TIPOS = { js: 'text/javascript', wasm: 'application/wasm' };
 const TOTAL = ARCHIVOS.reduce((a, [, bytes]) => a + bytes, 0);
 
 // Falla solo si la descarga se queda parada `espera` ms, no por ser lenta.
@@ -35,13 +36,17 @@ async function descargarDetector({ base, alAvanzar = () => {}, pedir = fetch, al
     const res = await sinParones(pedir(url, { signal: control.signal }), espera, cortar);
     if (!res.ok) throw new Error(`No se ha podido descargar ${nombre} (${res.status})`);
     const lector = res.body.getReader(), trozos = [];
+    let recibido = 0;
     for (;;) {
       const { done, value } = await sinParones(lector.read(), espera, cortar);
       if (done) break;
-      trozos.push(value); avanzar(value.byteLength);
+      trozos.push(value); recibido += value.byteLength; avanzar(value.byteLength);
     }
+    // La página de acceso de una wifi también responde bien. Guardarla dejaría
+    // el detector roto para siempre.
+    if (recibido !== bytes) throw new Error(`${nombre} no tiene el tamaño esperado (${recibido})`);
     if (!cache) continue;
-    const tipo = res.headers.get('content-type') || 'application/octet-stream';
+    const tipo = TIPOS[nombre.split('.').pop()] || 'application/octet-stream';
     // Sin sitio en el navegador se juega igual, solo que se vuelve a bajar.
     try { await cache.put(url, new Response(new Blob(trozos), { headers: { 'Content-Type': tipo } })); }
     catch (e) { console.warn('[Luchar] No se ha podido guardar el detector:', e); }

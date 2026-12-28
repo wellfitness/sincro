@@ -25,8 +25,13 @@
 </nav>
 
 <main id="menu">
+  <nav class="lu-nav" aria-label="Secciones de Luchar">
+    <a href="luchar.html" aria-current="page">🥊 Jugar</a>
+    <a href="luchar-autostepper.html">🎵 Crear la coreo</a>
+    <a href="luchar-canciones.html">📚 Mis canciones</a>
+  </nav>
   <header>
-    <h1>🥊 Luchar</h1>
+    <h1>Luchar</h1>
     <p>Golpea con manos y pies los objetos que llegan al ritmo de la música. No hace falta alfombra ni guitarra, solo la cámara.</p>
   </header>
 
@@ -34,7 +39,6 @@
   <p id="avisoProtocolo" class="aviso">Esta página tiene que abrirse desde la web de Sincro o desde un servidor local. Por doble clic no funciona.</p>
 
   <section aria-label="Elegir canción">
-    <h2>Canción</h2>
     <div class="filtros">
       <p><label for="filtroTitulo">Título</label><input type="search" id="filtroTitulo" placeholder="Título"></p>
       <p><label for="filtroArtista">Artista</label><input type="search" id="filtroArtista" placeholder="Artista"></p>
@@ -46,19 +50,8 @@
         <option value="intenso">Intenso</option>
       </select></p>
     </div>
-    <div class="selector">
-      <ul id="canciones" class="canciones" role="listbox" aria-label="Canciones de tu biblioteca"></ul>
-      <aside class="panel-cancion" aria-label="Detalle de la canción elegida">
-        <div class="radar-panel">
-          <div class="radar-title">Radar de la coreografía</div>
-          <div class="radar-svg-wrap radar-empty" id="radarWrap"><div class="radar-placeholder">Elige una canción para ver su radar.</div></div>
-          <div class="radar-foot"><span id="radarFootSong">—</span> · <span id="radarFootDiff">—</span></div>
-        </div>
-        <dl id="detalleCancion" class="detalle-cancion"></dl>
-        <button type="button" id="editarTempo" class="action-btn secondary" disabled>✏ Editar tempo y desfase</button>
-      </aside>
-    </div>
-    <p class="nota" id="sinCanciones" hidden>Todavía no tienes canciones en la librería de Luchar. Crea una coreografía desde «Crear coreografías» o importa una copia de seguridad desde «Mis canciones».</p>
+    <ul id="canciones" class="canciones" role="listbox" aria-label="Canciones de tu biblioteca"></ul>
+    <p class="nota" id="sinCanciones" hidden>Todavía no tienes canciones en la librería de Luchar. Crea una coreografía desde «Crear la coreo» o importa una copia de seguridad desde «Mis canciones».</p>
     <p class="nota" id="sinResultados" hidden>No hay canciones que coincidan con los filtros.</p>
     <div class="opciones">
       <button type="button" id="alAzar" class="sec">🎲 Al azar</button>
@@ -66,7 +59,7 @@
     </div>
   </section>
 
-  <section aria-label="Preparar la partida">
+  <section class="panel-cancion" aria-label="Preparar la partida">
     <fieldset>
       <legend>Nivel</legend>
       <div class="opciones">
@@ -75,6 +68,13 @@
         <label><input type="radio" name="nivel" value="intenso"> Intenso</label>
       </div>
     </fieldset>
+    <div class="radar-panel">
+      <div class="radar-title">Radar de la coreografía</div>
+      <div class="radar-svg-wrap radar-empty" id="radarWrap"><div class="radar-placeholder">Elige una canción para ver su radar.</div></div>
+      <div class="radar-foot"><span id="radarFootSong">—</span> · <span id="radarFootDiff">—</span></div>
+    </div>
+    <dl id="detalleCancion" class="detalle-cancion"></dl>
+    <button type="button" id="editarTempo" class="action-btn secondary" disabled>✏ Editar tempo y desfase</button>
     <fieldset>
       <legend>Movimiento</legend>
       <div class="opciones">
@@ -85,13 +85,11 @@
         <label><input type="checkbox" id="trampas" checked> Trampas</label>
         <label><input type="checkbox" id="espejo"> Espejo</label>
       </div>
-      <p class="nota">Para las patadas tienen que verse tus pies, y para los saltos, tus caderas. El espejo intercambia las dos manos y las dianas.</p>
+      <p class="nota">Tienes que caber de cuerpo entero delante de la cámara, con los brazos arriba. El espejo intercambia las dos manos y las dianas.</p>
     </fieldset>
-    <button id="jugar">Jugar</button>
-    <p class="aviso" role="status"></p>
   </section>
 
-  <section>
+  <section class="encontrar">
     <h2>Lo que te vas a encontrar</h2>
     <ul class="leyenda">
       <li><canvas width="96" height="96" data-pieza="golpe" aria-hidden="true"></canvas><div><b>Guantes</b><span>Golpéalos con la mano cuando lleguen a su diana.</span></div></li>
@@ -102,7 +100,13 @@
       <li><canvas width="96" height="96" data-pieza="mina" aria-hidden="true"></canvas><div><b>Trampas</b><span>No las toques.</span></div></li>
     </ul>
   </section>
-  <p class="nota">La imagen de la cámara se analiza en tu ordenador. No se graba ni se envía. Espacio o Escape para pausar y F para pantalla completa.</p>
+  <p class="nota">La imagen de la cámara se analiza en tu ordenador. No se graba ni se envía. Espacio o Escape para pausar y F para pantalla completa. También puedes pausar cruzando los brazos delante del pecho.</p>
+
+  <div class="franja">
+    <p class="franja-datos"><b id="franjaCancion">Elige una canción</b><span id="franjaNivel"></span></p>
+    <div class="franja-estado"><p class="aviso" role="status"></p><progress id="descarga" max="1" value="0" aria-label="Descarga del detector" hidden></progress></div>
+    <button id="jugar">Jugar</button>
+  </div>
 </main>
 
 <div class="modal-overlay" id="ajustesModal" role="dialog" aria-modal="true" aria-labelledby="ajustesTitulo">
@@ -111,8 +115,8 @@
     <div class="param">
       <div class="param-header"><label class="param-label" for="desfase">Desfase global</label><span class="param-value" id="desfaseVal">0 ms</span></div>
       <input type="range" id="desfase" min="-200" max="200" step="5" value="0">
-      <p class="param-help">Se suma al retraso que el modo aprende solo. Súbelo si los golpes se cuentan antes de tiempo y bájalo si se cuentan tarde.</p>
-      <button type="button" id="autoDesfase" class="action-btn secondary">Auto-detectar</button>
+      <p class="param-help">En 0 ms, Sincro se ajusta sola mientras juegas. Si lo mueves, se queda fijo donde lo pongas.</p>
+      <button type="button" id="autoDesfase" class="action-btn secondary">Volver al ajuste automático</button>
     </div>
     <div class="param">
       <div class="param-header"><label class="param-label" for="juez">Ventanas de precisión</label><span class="param-value" id="juezVal">J5</span></div>
@@ -138,6 +142,16 @@
       <div class="param-header"><label class="param-label" for="escenario">Escenario</label></div>
       <select id="escenario"></select>
       <p class="param-help">Con «Sorpresa» salen los seis antes de repetir.</p>
+    </div>
+    <div class="param">
+      <div class="param-header"><label class="param-label" for="calidad">Calidad de la cámara</label></div>
+      <select id="calidad">
+        <option value="auto">Automática</option>
+        <option value="alta">Alta</option>
+        <option value="media">Media</option>
+        <option value="rapida">Rápida</option>
+      </select>
+      <p class="param-help">Rápida dibuja tu figura en neón en lugar de tu imagen.</p>
     </div>
     <p class="aviso" id="ajustesAviso" role="status"></p>
     <div class="close-row"><button type="button" id="cerrarAjustes" class="action-btn">Cerrar</button></div>
@@ -168,14 +182,14 @@
 <div id="escena" hidden>
   <video id="video" playsinline muted></video>
   <canvas id="lienzo" width="1280" height="720"></canvas>
-  <button type="button" id="pausaBtn" title="Pausa (Espacio)" aria-label="Pausa" hidden>⏸</button>
+  <button type="button" id="pausaBtn" title="Pausar (Espacio)" aria-label="Pausar" hidden>⏸</button>
   <button type="button" id="pantallaCompleta" title="Pantalla completa (F)" aria-label="Pantalla completa">⛶</button>
 </div>
 
 <div class="pause-overlay" id="pausaOverlay" role="dialog" aria-modal="true" aria-labelledby="pausaTitulo">
   <div class="pause-panel">
     <h2 id="pausaTitulo">Pausa</h2>
-    <p class="pause-hint">La canción está congelada. Elige una opción:</p>
+    <p class="pause-hint" id="pausaTexto" role="status"></p>
     <div class="pause-actions">
       <button type="button" id="pausaReanudar" class="action-btn pause-resume">▶ Reanudar</button>
       <button type="button" id="pausaReiniciar" class="action-btn secondary">↻ Reiniciar canción</button>

@@ -11,10 +11,9 @@
 const ETIQUETAS = ['Densidad', 'Intensidad', 'Patadas', 'Barreras', 'Trampas'];
 const CLAVES = ['densidad', 'intensidad', 'patadas', 'barreras', 'trampas'];
 // Topes con los que cada eje llega a 1. Son una decisión de normalización
-// propia de Luchar: están por encima de lo que genera el modo (el hueco
-// mínimo entre golpes es de 0,2 s y entre patadas de 0,8 s), así que una
-// coreografía normal no satura ninguno.
-const TOPES = { notasSeg: 6, patadasSeg: 3, barrerasMin: 40, trampasSeg: 2 };
+// propia de Luchar, ajustada a lo que genera el modo en Intenso. Con topes más
+// altos los tres niveles salían casi iguales y pegados al centro.
+const TOPES = { notasSeg: 3, patadasSeg: 0.6, barrerasMin: 20, trampasSeg: 0.4 };
 const CERO = { densidad: 0, intensidad: 0, patadas: 0, barreras: 0, trampas: 0 };
 
 const limitar = (v) => Math.min(1, Math.max(0, v));

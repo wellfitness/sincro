@@ -99,6 +99,17 @@ describe('ventanas de precisión por juez', () => {
   });
 });
 
+describe('ajustarRetraso', () => {
+  it('sin desfase aprende poco a poco y no se sale de 0 a 0,3 s', () => {
+    expect(pkg.ajustarRetraso(0.09, 0.05, 0)).toBeCloseTo(0.094);
+    expect(pkg.ajustarRetraso(0.3, 0.2, 0)).toBe(0.3);
+    expect(pkg.ajustarRetraso(0, -0.2, 0)).toBe(0);
+  });
+  it('con desfase puesto a mano no aprende, para no anularlo', () => {
+    expect(pkg.ajustarRetraso(0.09, 0.1, 0.1)).toBe(0.09);
+  });
+});
+
 describe('calcularNota', () => {
   it('pondera los juicios sobre el total de notas', () => {
     expect(calcularNota({ Perfecto: 10, Bien: 0, Vale: 0, Fallo: 0 }, 10)).toBe('S');

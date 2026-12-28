@@ -16,7 +16,8 @@ describe('ajustes de Luchar', () => {
     expect(leerAjustes()).toEqual({ retraso: 0.09, delegado: '', nombre: '', nivel: 'normal',
       opciones: { patadas: true, esquivar: true, agacharse: true, saltar: true, trampas: true }, cancionId: null,
       desfase: 0, juez: 'j5', anticipacion: 1.8, espejo: false, orden: 'titulo-asc', filtroNivel: '',
-      escenario: 'sorpresa', barajaEscenarios: { quedan: [], ultimo: '' }, sonidoGolpes: 40 });
+      escenario: 'sorpresa', barajaEscenarios: { quedan: [], ultimo: '' }, sonidoGolpes: 40,
+      calidad: 'auto', calidadAuto: 'media' });
   });
   it('acepta los ajustes nuevos dentro de su rango', () => {
     store[CLAVE] = JSON.stringify({ desfase: -120, juez: 'j7', anticipacion: 2.5, espejo: true, orden: 'bpm-desc', filtroNivel: 'intenso' });
@@ -44,6 +45,17 @@ describe('ajustes de Luchar', () => {
       store[CLAVE] = JSON.stringify({ sonidoGolpes: malo });
       expect(leerAjustes().sonidoGolpes).toBe(40);
     }
+  });
+  it('guarda la calidad de la cámara y descarta la que no existe', () => {
+    for (const v of ['auto', 'alta', 'media', 'rapida']) { guardarAjuste('calidad', v); expect(leerAjustes().calidad).toBe(v); }
+    for (const v of ['alta', 'media', 'rapida']) { guardarAjuste('calidadAuto', v); expect(leerAjustes().calidadAuto).toBe(v); }
+    for (const malo of ['ultra', 3, null, {}]) {
+      store[CLAVE] = JSON.stringify({ calidad: malo, calidadAuto: malo });
+      expect(leerAjustes().calidad).toBe('auto');
+      expect(leerAjustes().calidadAuto).toBe('media');
+    }
+    store[CLAVE] = JSON.stringify({ calidadAuto: 'auto' });
+    expect(leerAjustes().calidadAuto).toBe('media');
   });
   it('recuerda el escenario elegido y los que quedan por salir', () => {
     for (const id of [escenarios.SORPRESA, ...escenarios.ESCENARIOS.map((e) => e.id)]) {

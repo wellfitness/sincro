@@ -15,11 +15,15 @@ const POR_DEFECTO = {
   escenario: 'sorpresa', barajaEscenarios: { quedan: [], ultimo: '' },
   // Volumen del sonido de los golpes, de 0 a 100.
   sonidoGolpes: 40,
+  // Calidad de la cámara elegida y la que mejor le ha ido al equipo en automático.
+  calidad: 'auto', calidadAuto: 'media',
 };
 const JUECES = ['j4', 'j5', 'j6', 'j7'];
 const NIVELES = ['suave', 'normal', 'intenso'];
 // Los mismos de luchar-escenarios.js, que no se carga en todas las páginas.
 const ESCENARIOS = ['puerto', 'dojo', 'gimnasio', 'mercado', 'feria', 'volcan'];
+// Las mismas de luchar-calidad.js.
+const CALIDADES = ['alta', 'media', 'rapida'];
 const esObjeto = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 function leerAjustes() {
@@ -44,6 +48,8 @@ function leerAjustes() {
     filtroNivel: NIVELES.includes(d.filtroNivel) ? d.filtroNivel : POR_DEFECTO.filtroNivel,
     escenario: ESCENARIOS.includes(d.escenario) ? d.escenario : POR_DEFECTO.escenario,
     sonidoGolpes: num(d.sonidoGolpes, POR_DEFECTO.sonidoGolpes, 0, 100),
+    calidad: CALIDADES.includes(d.calidad) ? d.calidad : POR_DEFECTO.calidad,
+    calidadAuto: CALIDADES.includes(d.calidadAuto) ? d.calidadAuto : POR_DEFECTO.calidadAuto,
     barajaEscenarios: {
       quedan: Array.isArray(baraja.quedan) ? [...new Set(baraja.quedan)].filter((id) => ESCENARIOS.includes(id)) : [],
       ultimo: ESCENARIOS.includes(baraja.ultimo) ? baraja.ultimo : '',

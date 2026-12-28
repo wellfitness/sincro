@@ -314,6 +314,15 @@ function coreografiaDe(cancion, nivel, opciones, dia) {
   return espejo ? espejoCoreografia(coreo) : coreo;
 }
 
+// La que se juega. Si al quitar movimientos se pierde algo de la guardada, se
+// genera de nuevo con esos movimientos: filtrarla dejaría compases enteros vacíos.
+function coreografiaParaJugar(cancion, nivel, opciones, dia) {
+  const guardada = desempaquetarCoreografia(cancion.coreos && cancion.coreos[nivel]);
+  const cuantos = (c) => c.notas.length + c.barras.length + c.minas.length;
+  const completa = guardada && cuantos(filtrarCoreografia(guardada, opciones)) === cuantos(guardada);
+  return coreografiaDe(completa ? cancion : { ...cancion, coreos: null }, nivel, opciones, dia);
+}
+
 // La coreografía guardada trae todos los movimientos. Lo que la usuaria
 // desactive en el menú se quita aquí, sin volver a generar nada.
 function filtrarCoreografia(coreo, opciones) {
@@ -326,7 +335,7 @@ function filtrarCoreografia(coreo, opciones) {
   };
 }
 
-const api = { PASO_SONIDO, NIVELES, HUECO_MANO, HUECO_PATADA, afinarPulso, elegirPulso, escuchar, crearCancion, cancionDeBiblioteca, detectarPulso, crearCoreografia, coreografiaDe,
+const api = { PASO_SONIDO, NIVELES, HUECO_MANO, HUECO_PATADA, afinarPulso, elegirPulso, escuchar, crearCancion, cancionDeBiblioteca, detectarPulso, crearCoreografia, coreografiaDe, coreografiaParaJugar,
   TIPOS_BARRA, LADOS, empaquetarCoreografia, desempaquetarCoreografia, filtrarCoreografia, espejoCoreografia };
 if (typeof window !== 'undefined') window.LucharMusica = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -201,6 +201,26 @@ describe('coreografiaDe', () => {
   });
 });
 
+describe('coreografiaParaJugar', () => {
+  const { coreografiaParaJugar } = pkg;
+  const cancion = cancionCon(cada(0.25, 80));
+  const guardada = empaquetarCoreografia(crearCoreografia(cancion, 'normal', TODO, 'otro día'));
+  const conGuardada = { ...cancion, coreos: { normal: guardada } };
+  it('con todos los movimientos se juega la guardada', () => {
+    expect(coreografiaParaJugar(conGuardada, 'normal', TODO, 'guardada')).toEqual(coreografiaDe(conGuardada, 'normal', TODO, 'guardada'));
+  });
+  it('al quitar movimientos se crea de nuevo, sin compases vacíos', () => {
+    const NADA = { agacharse: false, patadas: false, trampas: false, saltar: false, esquivar: false };
+    const c = coreografiaParaJugar(conGuardada, 'normal', NADA, 'guardada');
+    expect(c).toEqual(crearCoreografia(cancion, 'normal', NADA, 'guardada'));
+    expect(c.notas.length).toBeGreaterThan(filtrarCoreografia(desempaquetarCoreografia(guardada), NADA).notas.length);
+  });
+  it('en espejo sale la misma, invertida', () => {
+    const sin = { ...TODO, saltar: false };
+    expect(coreografiaParaJugar(conGuardada, 'normal', { ...sin, espejo: true }, 'guardada')).toEqual(espejoCoreografia(coreografiaParaJugar(conGuardada, 'normal', sin, 'guardada')));
+  });
+});
+
 describe('espejoCoreografia', () => {
   const coreo = {
     notas: [{ t: 1, carril: 0, estado: 'viva' }, { t: 2, carril: 1, estado: 'viva' }, { t: 3, carril: 4, estado: 'viva' }, { t: 4, carril: 5, estado: 'viva' }],

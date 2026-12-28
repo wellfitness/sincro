@@ -5,17 +5,21 @@
 //  Todo va dentro de una función para no pisar nombres globales de Sincro
 //  (core.js, scores.js) ni de los demás scripts de Luchar.
 // ============================================================================
-const { VENTANAS, MARGEN, ventanasDe, margenDe, limitar, juzgar, crearGolpeadorManos, crearDetectorPie, lineaPie, elegirNota, calcularNota } = window.LucharReglas;
-const { cancionDeBiblioteca, coreografiaDe, crearCancion, crearCoreografia, empaquetarCoreografia, desempaquetarCoreografia } = window.LucharMusica;
+const { VENTANAS, MARGEN, ventanasDe, margenDe, juzgar, crearGolpeadorManos, crearDetectorPie, lineaPie, elegirNota, ajustarRetraso } = window.LucharReglas;
+const { cancionDeBiblioteca, coreografiaParaJugar, crearCancion, crearCoreografia, empaquetarCoreografia, desempaquetarCoreografia } = window.LucharMusica;
 const { NIVELES, nivelesConCoreografia } = window.LucharDB;
 const { ETIQUETAS: ETIQUETAS_RADAR, calcularRadar, valoresDe } = window.LucharRadar;
 const { ORDENES, ORDEN_POR_DEFECTO, cancionesVisibles, elegirAlAzar } = window.LucharSelector;
 const NOMBRE_NIVEL = { suave: 'Suave', normal: 'Normal', intenso: 'Intenso' };
+const NOMBRE_CALIDAD = { alta: 'Alta', media: 'Media', rapida: 'Rápida' };
 const TODOS_LOS_MOVIMIENTOS = { patadas: true, esquivar: true, agacharse: true, saltar: true, trampas: true };
 const { W, H, COLOR, CALMA, MEDIDA, halo, golpe: piezaGolpe, golpeGris: piezaGris, impacto: piezaImpacto, diana: piezaDiana, mina: piezaMina, barril: piezaBarril, poner, ponerPixel, flecha, rayo, colorCarril, oir, rutaImagen, cargarPiezas, cargarEscenario, pintarEscenario } = window.LucharEscenario;
-const { energiaTras } = window.LucharPuntuacion;
+const { energiaTras, calcularPrecision, letraDe } = window.LucharPuntuacion;
+const { calidad, siguienteCalidad } = window.LucharCalidad;
+const { descargarDetector } = window.LucharDescarga;
+const { crearVigia, crearGestoPausa } = window.LucharVigia;
 const { ESCENARIOS, SORPRESA, siguienteEscenario } = window.LucharEscenarios;
-const { calcularVista } = window.LucharVista;
+const { calcularVista, FIGURA, ENTERA, encuadreDe, colocarCamara } = window.LucharVista;
 const { leerAjustes, guardarAjuste } = window.LucharAjustes;
 const { Aviso, textoDeError } = window.LucharAvisos;
 const VERSION = new URL(document.currentScript.src, location.href).searchParams.get('v') || '';
@@ -43,7 +47,16 @@ let listaCanciones = [], cancionId = null;
 // El golpe de mano y la patada salen de las reglas puras, que se prueban aparte.
 const golpeadorManos = crearGolpeadorManos({ radio: RADIO });
 const detectoresPie = [crearDetectorPie(), crearDetectorPie()];
-let pausa = false, ocupadoDesde = 0, preparando = false;
+const vigia = crearVigia(), gesto = crearGestoPausa();
+// Quién ha puesto la pausa y, si se está reanudando, en qué momento se sigue.
+let pausa = false, motivoPausa = '', sigueEn = 0, ocupadoDesde = 0, preparando = false;
+// Calidad con la que se analiza la cámara. Sin máscara no hay recorte del cuerpo
+// y la figura se dibuja con los puntos, como en la demo.
+// Cómo se coloca la imagen de la cámara. Se ajusta mientras te colocas y durante
+// la canción no cambia, para que se vea lo que saltas y lo que te agachas.
+let encuadre = ENTERA, pendiente = null;
+let activa = calidad(), conMascara = null, probadas = [], calidadLista = false;
+const sinMascara = () => DEMO || !activa.mascara;
 const nuevaCapa = () => { const l = document.createElement('canvas'); l.width = W / 2; l.height = H / 2; const x = l.getContext('2d'); x.scale(0.5, 0.5); return x; };
 const relleno = nuevaCapa(), contorno = nuevaCapa();
 // Qué parte se ve, en medidas del juego. El juego ocupa 1280 × 720 en el centro
@@ -52,7 +65,7 @@ let vista = calcularVista({ ancho: W, alto: H });
 const fondoVisible = () => vista.arriba + vista.visibleH;
 // Hasta dónde llega la imagen de la cámara. Se apoya en el borde de abajo para
 // que el cuerpo no quede cortado en el aire en pantallas más altas que 16:9.
-const suelo = () => (DEMO ? H : fondoVisible());
+const suelo = () => (sinMascara() ? H : fondoVisible());
 let retraso = Math.min(0.3, Math.max(0, Number(leerAjustes().retraso) || 0.09));
 // Lo que cambia cómo se juzga: desfase global, ventanas de precisión y anticipación.
 let desfase = 0, ventanas = VENTANAS, margenAcierto = MARGEN, volumenGolpes = 0.4;
@@ -87,7 +100,7 @@ async function prepararCamara(sigue) {
   // Si se ha cancelado mientras el vídeo arrancaba, se apaga la cámara.
   if (!sigue()) apagarCamara();
 }
-function crearDetector(preferido) {
+function crearDetector(preferido, mascara = activa.mascara) {
   return new Promise((ok, mal) => {
     const w = new Worker(URL_WORKER);
     const fallar = (m) => {
@@ -96,15 +109,15 @@ function crearDetector(preferido) {
     };
     w.onerror = (e) => fallar(e.message);
     w.onmessage = ({ data }) => {
-      if (data.tipo === 'listo') ok({ w, delegado: data.delegado });
+      if (data.tipo === 'listo') ok({ w, delegado: data.delegado, mascara });
       else if (data.tipo === 'error') fallar(data.mensaje);
       else if (w === worker) recibirPostura(data);
       else { data.silueta?.close(); data.recorte?.close(); data.imagen?.close(); }
     };
-    w.postMessage({ tipo: 'preparar', delegado: preferido });
+    w.postMessage({ tipo: 'preparar', delegado: preferido, conMascara: mascara });
   });
 }
-function usar({ w, delegado: d }) { worker?.terminate(); worker = w; delegado = d; ocupado = false; costes = []; }
+function usar({ w, delegado: d, mascara }) { worker?.terminate(); worker = w; delegado = d; conMascara = mascara; ocupado = false; costes = []; fotogramas = []; }
 // El detector puede fallar ya en marcha, por ejemplo si se pierde la gráfica. Se sigue con el procesador.
 async function detectorCaido() {
   const intento = arranque, sigue = () => intento === arranque && (fase === 'colocar' || fase === 'jugando');
@@ -113,10 +126,10 @@ async function detectorCaido() {
   try {
     if (delegado === 'CPU') throw new Error('El detector falla también con el procesador');
     guardarAjuste('delegado', 'CPU');
-    pausar(true);
+    if (!pausa || sigueEn) pausar('detector');
     const nuevo = await crearDetector('CPU');
     if (!sigue()) { nuevo.w.terminate(); return; }
-    usar(nuevo); pausar(false);
+    usar(nuevo); if (motivoPausa === 'detector') reanudar();
   } catch (e) {
     console.error(e);
     if (!sigue()) return;
@@ -124,7 +137,10 @@ async function detectorCaido() {
   }
 }
 async function prepararDetector(sigue) {
-  if (DEMO || worker) return;
+  if (DEMO) return;
+  const { calidad: elegida, calidadAuto } = leerAjustes();
+  activa = calidad(elegida === 'auto' ? calidadAuto : elegida); probadas = []; calidadLista = elegida !== 'auto';
+  if (worker && conMascara === activa.mascara) return;
   const nuevo = await crearDetector(leerAjustes().delegado || 'GPU');
   // Si se ha cancelado mientras arrancaba, se tira el detector recién creado.
   if (sigue && !sigue()) { nuevo.w.terminate(); return; }
@@ -132,26 +148,53 @@ async function prepararDetector(sigue) {
 }
 function recibirPostura(data) {
   ocupado = false;
-  // En pausa, o ya fuera de la partida (menú o pantalla final), no se juzga nada
-  // ni se guarda la imagen: las que llegan se cierran. Sin la segunda condición,
-  // un fotograma en vuelo al salir al menú se guardaba en memoria hasta la
-  // siguiente partida.
-  if (pausa || (fase !== 'colocar' && fase !== 'jugando')) { data.silueta?.close(); data.recorte?.close(); data.imagen?.close(); return; }
+  data.imagen?.close();
+  const grande = pendiente; pendiente = null;
+  // Ya fuera de la partida (menú o pantalla final) no se guarda la imagen: las que
+  // llegan se cierran. Si no, un fotograma en vuelo al salir al menú se quedaba en
+  // memoria hasta la siguiente partida.
+  if ((fase !== 'colocar' && fase !== 'jugando')) { data.silueta?.close(); data.recorte?.close(); grande?.close(); return; }
   costes.push(data.coste); if (costes.length > 120) costes.shift();
   fotogramas.push(performance.now()); if (fotogramas.length > 60) fotogramas.shift();
   // El fotograma vuelve con su recorte, para que el cuerpo que se ve coincida con el borde.
-  if (data.silueta) siluetaDeCamara(data.silueta, data.recorte, data.imagen); else data.imagen?.close();
+  if (data.silueta) siluetaDeCamara(data.silueta, data.recorte, grande); else grande?.close();
+  if (fase === 'colocar' && data.puntos) encuadrar(data.puntos);
   huella = data.puntos ? data.huella : null;
+  const puntos = data.puntos?.map(aLienzo);
+  if (sinMascara()) { if (puntos) siluetaDePuntos(puntos); else haySilueta = false; }
   // Va antes de mirar los hombros, porque de perfil uno de ellos deja de verse bien.
-  if (fase === 'jugando') mirarObjetos(data.cancion);
-  if (data.puntos) recibir(data.puntos.map(aLienzo), data.cancion); else { cuerpo = null; puntosVistos = null; manos = [null, null]; }
-  if (fase === 'colocar' && costes.length === 25) elegirDelegado();
+  if (fase === 'jugando' && !pausa) mirarObjetos(data.cancion);
+  if (puntos) recibir(puntos, data.cancion); else { cuerpo = null; puntosVistos = null; manos = [null, null]; }
+  if (fase === 'colocar' && costes.length >= 25) medirEquipo();
 }
-// Según el equipo gana la gráfica o el procesador. Se mide con el juego en marcha, mientras te colocas.
+// Se mide con el juego en marcha, mientras te colocas. Primero se decide entre la
+// gráfica y el procesador y después la calidad. Durante la canción no cambia nada.
 let medidas = {}, comparando = false;
-async function elegirDelegado() {
-  if (leerAjustes().delegado || comparando) return;
-  medidas[delegado] = mediana(costes.slice(5));
+async function medirEquipo() {
+  if (comparando) return;
+  const ms = mediana(costes.slice(5)); costes = [];
+  comparando = true;
+  try {
+    if (!leerAjustes().delegado) await elegirDelegado(ms);
+    else if (!calidadLista) await ajustarCalidad(ms);
+  } finally { comparando = false; }
+}
+async function ajustarCalidad(ms) {
+  probadas.push(activa.id);
+  const id = siguienteCalidad(activa.id, ms, probadas), intento = arranque;
+  if (id === activa.id) { calidadLista = true; guardarAjuste('calidadAuto', id); return; }
+  const nueva = calidad(id);
+  if (nueva.mascara !== conMascara) {
+    let nuevo;
+    try { nuevo = await crearDetector(delegado, nueva.mascara); } catch { calidadLista = true; return; /* se sigue con la que ya funciona */ }
+    // Si ya ha empezado la canción no se cambia, para no cortar la partida.
+    if (fase !== 'colocar' || intento !== arranque) { nuevo.w.terminate(); return; }
+    usar(nuevo); olvidarSilueta();
+  }
+  activa = nueva; guardarAjuste('calidadAuto', id);
+}
+async function elegirDelegado(ms) {
+  medidas[delegado] = ms;
   const otro = delegado === 'GPU' ? 'CPU' : 'GPU';
   let siguiente = otro;
   if (medidas[otro] !== undefined) {
@@ -159,18 +202,23 @@ async function elegirDelegado() {
     guardarAjuste('delegado', siguiente);
   }
   if (siguiente === delegado) return;
-  comparando = true;
+  const intento = arranque;
   try {
     const nuevo = await crearDetector(siguiente);
-    // Si ya ha empezado la canción no se cambia, para no cortar la partida.
-    if (fase === 'colocar') usar(nuevo); else nuevo.w.terminate();
-  } catch { /* se sigue con el que ya funciona */ } finally { comparando = false; }
+    // Un equipo sin gráfica devuelve otra vez el procesador: no hay nada que comparar.
+    if (nuevo.delegado !== siguiente) { medidas[siguiente] = Infinity; nuevo.w.terminate(); return; }
+    if (fase === 'colocar' && intento === arranque) usar(nuevo); else nuevo.w.terminate();
+  } catch { medidas[siguiente] = Infinity; /* se sigue con el que ya funciona */ }
 }
-function encaje() {
-  const e = Math.max(W / video.videoWidth, H / video.videoHeight);
-  const w = video.videoWidth * e, h = video.videoHeight * e;
-  return { x: (W - w) / 2, y: h > vista.visibleH ? vista.arriba + (vista.visibleH - h) / 2 : suelo() - h, w, h };
+const tamañoVideo = () => ({ ancho: video.videoWidth, alto: video.videoHeight });
+const encaje = () => colocarCamara(tamañoVideo(), encuadre, suelo());
+// Se acerca poco a poco al encuadre bueno. Sin cuerpo entero vuelve a la imagen completa.
+function encuadrar(puntos) {
+  const meta = encuadreDe(puntos, tamañoVideo()) || ENTERA, paso = (c) => encuadre[c] + (meta[c] - encuadre[c]) * 0.2;
+  encuadre = { k: paso('k'), cx: paso('cx'), pie: paso('pie'), lejos: meta.lejos };
 }
+// Hasta dónde llega la cámara. Más allá, el detector se inventa los puntos.
+const bordeCamara = () => { if (DEMO) return { izq: 0, der: W, arriba: 0, abajo: H }; const r = encaje(); return { izq: W - r.x - r.w, der: W - r.x, arriba: r.y, abajo: r.y + r.h }; };
 const aLienzo = (p) => { const r = encaje(); return { x: W - (r.x + p.x * r.w), y: r.y + p.y * r.h, v: p.visibility ?? 1 }; };
 
 let ultimoVideo = -1;
@@ -179,8 +227,12 @@ async function enviarFotograma() {
   ocupado = true; ocupadoDesde = performance.now(); ultimoVideo = video.currentTime;
   const cancionT = fase === 'jugando' ? tiempo() : 0, ms = performance.now();
   try {
-    const ancho = 640;
-    const imagen = await createImageBitmap(video, { resizeWidth: ancho, resizeHeight: Math.round(ancho * video.videoHeight / video.videoWidth) });
+    const { ancho } = activa;
+    // Al detector le basta una imagen pequeña. Para verte se guarda la misma en grande.
+    const [imagen, grande] = await Promise.all([
+      createImageBitmap(video, { resizeWidth: ancho, resizeHeight: Math.round(ancho * video.videoHeight / video.videoWidth) }),
+      sinMascara() ? null : createImageBitmap(video)]);
+    pendiente?.close(); pendiente = grande;
     worker.postMessage({ tipo: 'imagen', imagen, ms, color: fase === 'jugando' && mult() === 4 ? COLOR.alto : COLOR.lado, cancion: cancionT }, [imagen]);
   } catch (e) { ocupado = false; console.error(e); }
 }
@@ -203,17 +255,17 @@ function colocarDianas(c) {
 function recibir(p, t) {
   puntosVistos = p;
   if (p[11].v < 0.5 || p[12].v < 0.5) { cuerpo = null; manos = [null, null]; return; }
-  const pies = [25, 26, 27, 28].every((i) => p[i].v > 0.5 && p[i].y < suelo());
+  const { abajo } = bordeCamara(), pies = [25, 26, 27, 28].every((i) => p[i].v > 0.5 && p[i].y < abajo);
   cuerpo = { x: (p[11].x + p[12].x) / 2, y: (p[11].y + p[12].y) / 2, w: Math.hypot(p[11].x - p[12].x, p[11].y - p[12].y), nariz: p[0].y,
-    pelvis: p[23].v > 0.5 && p[24].v > 0.5 && Math.max(p[23].y, p[24].y) < suelo() ? (p[23].y + p[24].y) / 2 : null,
-    cadera: [23, 24, 25, 26].every((i) => p[i].v > 0.5 && p[i].y < suelo()) ? (p[23].y + p[24].y) / 2 : null,
+    pelvis: p[23].v > 0.5 && p[24].v > 0.5 && Math.max(p[23].y, p[24].y) < abajo ? (p[23].y + p[24].y) / 2 : null,
+    cadera: [23, 24, 25, 26].every((i) => p[i].v > 0.5 && p[i].y < abajo) ? (p[23].y + p[24].y) / 2 : null,
     tobillos: pies ? [p[27].y, p[28].y] : null,
     rodillas: pies ? [p[25].y, p[26].y] : null };
   const previasManos = manos;
   // Centro de la mano, entre la muñeca y la base del índice.
   manos = [[15, 19], [16, 20]].map(([m, i]) => (p[m].v < 0.4 ? null : { x: (p[m].x + p[i].x) / 2, y: (p[m].y + p[i].y) / 2 }));
   if (fase === 'colocar') { colocarDianas(cuerpo); return; }
-  if (fase !== 'jugando') return;
+  if (fase !== 'jugando' || pausa) return;
   mirarMinas(t);
   for (const golpe of golpeadorManos.golpear(manos, previasManos, dianas.slice(0, 4), t, tPrevio)) golpear(golpe.carril, golpe.t);
   tPrevio = t;
@@ -241,7 +293,7 @@ function estaSaltando(t) {
 
 // ---------- Objetos que se esquivan ----------
 function esCuerpo(x, y) {
-  if (DEMO) return x >= 0 && y >= 0 && x < W && y < H && relleno.getImageData(x / 2, y / 2, 1, 1).data[3] > 0;
+  if (sinMascara()) return x >= 0 && y >= 0 && x < W && y < H && relleno.getImageData(x / 2, y / 2, 1, 1).data[3] > 0;
   const r = encaje(), u = Math.floor((W - x - r.x) / r.w * huella.ancho), v = Math.floor((y - r.y) / r.h * huella.alto);
   return u >= 0 && v >= 0 && u < huella.ancho && v < huella.alto && huella.datos[v * huella.ancho + u] === 1;
 }
@@ -261,7 +313,7 @@ function parteTocada({ x, y, r }) {
 function mirarObjetos(t) {
   for (const b of partida.barras) {
     if (b.tipo !== 'objeto' || b.estado !== 'viva' || !b.bolas || Math.abs(t - retraso - desfase - b.t) > 0.15) continue;
-    if (!DEMO && (!huella || huella.datos.reduce((a, v) => a + v, 0) < huella.datos.length * 0.03)) continue;
+    if (sinMascara() ? !haySilueta : (!huella || huella.datos.reduce((a, v) => a + v, 0) < huella.datos.length * 0.03)) continue;
     b.tocado = Math.min(b.tocado ?? 1, Math.max(...b.bolas.map(parteTocada)));
     // Se perdona un roce.
     if (b.tocado < 0.15) b.ok = true;
@@ -272,12 +324,15 @@ function mirarObjetos(t) {
 function golpear(carril, t) {
   const real = t - retraso - desfase;
   const nota = elegirNota(partida.notas, carril, real, margenAcierto);
-  if (!nota) return;
-  const error = real - nota.t, veredicto = juzgar(error, ventanas);
-  if (!veredicto) return;
+  const error = nota ? real - nota.t : 0, veredicto = nota && juzgar(error, ventanas);
+  if (!veredicto) {
+    // Golpe al aire. Antes de empezar y en el cierre no cuenta.
+    if (t > 0 && t < cancion.dur) partida.aire++;
+    return;
+  }
   const { nombre, valor } = veredicto;
   nota.estado = 'dada';
-  retraso = limitar(retraso + error * 0.08, 0, 0.3);
+  retraso = ajustarRetraso(retraso, error, desfase);
   partida.cuenta[nombre]++; sumar(valor); gastar(nombre);
   impactar(carril, nombre); sonarGolpe(carril, nombre);
   letrero(nombre.toUpperCase(), carril, nombre === 'Perfecto' ? COLOR.alto : COLOR.claro, nombre === 'Perfecto' ? 36 : 30);
@@ -371,26 +426,28 @@ function repasar(t) {
 // ---------- Demo sin cámara, para probar el juego ----------
 function simular() {
   const t = tiempo(), visto = t - 0.08;
-  const base = { x: 640, y: 440, w: 230, nariz: 300 };
-  const p = Array.from({ length: 33 }, () => ({ x: 640, y: 440, v: 1 }));
-  p[11] = { x: 525, y: 440, v: 1 }; p[12] = { x: 755, y: 440, v: 1 };
+  const p = Array.from({ length: 33 }, () => ({ x: 640, y: 200, v: 1 }));
   const barra = fase === 'jugando' && partida.barras.some((b) => b.tipo === 'agacharse' && Math.abs(visto - b.t) < 0.3);
-  p[0] = { x: 640, y: barra ? 450 : base.nariz, v: 1 };
+  // Al agacharse baja todo de cintura para arriba y se doblan las rodillas.
+  const baja = barra ? 110 : 0;
+  p[0] = { x: 640, y: 147 + baja, v: 1 };
+  [11, 12].forEach((k, i) => { p[k] = { x: i ? 690 : 590, y: 200 + baja, v: 1 }; });
   const toca = (i) => fase === 'jugando' && partida.notas.some((n) => n.carril === 4 + i && Math.abs(n.t - visto) < 0.12);
   // La rodilla queda por encima del tobillo, como en un cuerpo real: así la línea del pie cae a media espinilla
   // y el detector vuelve a armarse después de cada patada.
-  [23, 24].forEach((k, i) => { p[k] = { x: i ? 700 : 580, y: 560, v: 1 }; p[k + 2] = { x: i ? 700 : 580, y: toca(i) ? 570 : 620, v: 1 }; });
+  [23, 24].forEach((k, i) => { const s = i ? 1 : -1; p[k] = { x: 640 + 28 * s, y: 352 + baja, v: 1 }; p[k + 2] = { x: 640 + (toca(i) ? 72 : barra ? 76 : 34) * s, y: toca(i) ? 420 : 472, v: 1 }; });
   [[0, 1], [3, 2]].forEach((carriles, i) => {
-    let pos = { x: i ? 800 : 480, y: 640 };
+    let pos = { x: i ? 718 : 562, y: 345 + baja };
     if (fase === 'colocar' && dianas) pos = dianas[carriles[1]];
     if (fase === 'jugando') {
       const n = partida.notas.filter((x) => carriles.includes(x.carril)).sort((a, b) => Math.abs(a.t - visto) - Math.abs(b.t - visto))[0];
       if (n) { const k = Math.min(1, Math.abs(n.t - visto) / 0.2), d = dianas[n.carril]; pos = { x: d.x + (pos.x - d.x) * k, y: d.y + (pos.y - d.y) * k }; }
     }
-    p[7 + i] = { x: i ? 670 : 610, y: p[0].y - 5, v: 1 };
-    p[13 + i] = { x: (p[11 + i].x + pos.x) / 2 + (i ? 30 : -30), y: (p[11 + i].y + pos.y) / 2, v: 1 };
+    p[7 + i] = { x: i ? 660 : 620, y: p[0].y - 5, v: 1 };
+    p[13 + i] = { x: (p[11 + i].x + pos.x) / 2 + (i ? 22 : -22), y: (p[11 + i].y + pos.y) / 2 + 12, v: 1 };
     // El tobillo sube cuando toca una patada, para que la demo ejercite la detección.
-    p[27 + i] = { x: i ? 700 : 580, y: toca(i) ? 560 : 690, v: 1 };
+    const s = i ? 1 : -1, pie = { x: 640 + (toca(i) ? 46 : 38) * s, y: toca(i) ? 386 : 586 };
+    p[27 + i] = { ...pie, v: 1 }; p[31 + i] = { x: pie.x + 14 * s, y: pie.y + 20, v: 1 };
     const a = i ? 16 : 15; p[a] = { ...pos, v: 1 }; p[a + 4] = { ...pos, v: 1 };
   });
   if (fase === 'jugando' && partida.barras.some((b) => b.tipo === 'salto' && Math.abs(visto - b.t) < 0.2)) p.forEach((q) => { q.y -= 90; });
@@ -406,7 +463,7 @@ function texto(t, x, y, tam, color = COLOR.claro, alinear = 'center') {
   g.font = `${tam}px Righteous, sans-serif`; g.textAlign = alinear; g.lineWidth = tam / 6; g.lineJoin = 'round';
   g.strokeStyle = COLOR.oscuro; g.strokeText(t, x, y); g.fillStyle = color; g.fillText(t, x, y);
 }
-// Con cámara, la silueta llega pintada desde el worker. Esta versión es solo para la demo.
+// Con cámara, la silueta llega pintada desde el worker. Esta versión es para la calidad rápida y la demo.
 const GROSOR = 6;
 function prepararSilueta(pintarForma) {
   relleno.globalCompositeOperation = contorno.globalCompositeOperation = 'source-over';
@@ -429,31 +486,57 @@ function siluetaDeCamara(imagen, nuevoRecorte, nuevoCuadro) {
   recorte?.close(); cuadro?.close(); imagenSilueta = imagen; recorte = nuevoRecorte; cuadro = nuevoCuadro;
 }
 function olvidarSilueta() { [imagenSilueta, recorte, cuadro, ...ecos].forEach((i) => i?.close()); imagenSilueta = recorte = cuadro = null; ecos = []; haySilueta = false; }
-// Figura de una persona hecha con los puntos del cuerpo. La usan la demo, que no
-// tiene cámara de la que recortar, y la guía para colocarse.
-function trazarFigura(x, p) {
-  x.strokeStyle = x.fillStyle = '#fff'; x.lineCap = x.lineJoin = 'round';
-  [[11, 13, 62], [13, 15, 48], [12, 14, 62], [14, 16, 48], [23, 25, 88], [24, 26, 88], [25, 27, 66], [26, 28, 66]].forEach(([a, b, g]) => {
-    x.lineWidth = g; x.beginPath(); x.moveTo(p[a].x, p[a].y); x.lineTo(p[b].x, p[b].y); x.stroke();
+// Figura de una persona hecha con los puntos del cuerpo. La usan la calidad
+// rápida y la demo, que no tienen recorte, y la guía para colocarse. Las medidas
+// van en anchos de hombros, `u`, que en un cuerpo de pie son un quinto de su altura.
+function trazarFigura(x, p, u) {
+  x.fillStyle = '#fff';
+  const bola = (c, r) => { x.beginPath(); x.arc(c.x, c.y, r * u, 0, 7); x.fill(); };
+  // Tramo que se estrecha, con los extremos redondos. Lo que no se ve, el detector se lo inventa.
+  const tramo = (a, b, ra, rb) => {
+    if (!a || !b || a.v < 0.3 || b.v < 0.3) return;
+    const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l * u, ny = dx / l * u;
+    x.beginPath(); x.moveTo(a.x + nx * ra, a.y + ny * ra); x.lineTo(b.x + nx * rb, b.y + ny * rb); x.lineTo(b.x - nx * rb, b.y - ny * rb); x.lineTo(a.x - nx * ra, a.y - ny * ra); x.fill();
+    bola(a, ra); bola(b, rb);
+  };
+  [0, 1].forEach((i) => {
+    tramo(p[11 + i], p[13 + i], 0.19, 0.14); tramo(p[13 + i], p[15 + i], 0.14, 0.09);
+    if (p[15 + i].v >= 0.3 || p[15 + i].v === undefined) bola(p[15 + i], 0.15);
+    tramo(p[23 + i], p[25 + i], 0.28, 0.18); tramo(p[25 + i], p[27 + i], 0.19, 0.1);
+    tramo(p[27 + i], p[31 + i], 0.11, 0.09);
   });
-  x.lineWidth = 60; x.beginPath(); [11, 12, 24, 23].forEach((k) => x.lineTo(p[k].x, p[k].y)); x.closePath(); x.fill(); x.stroke();
-  x.beginPath(); x.moveTo(p[0].x, p[0].y); x.lineTo(p[0].x, p[11].y); x.stroke();
-  x.beginPath(); x.ellipse(p[0].x, p[0].y - 10, 58, 76, 0, 0, 7); x.fill();
+  // Tronco con cintura. El ancho no baja de un mínimo, para que de perfil siga teniendo cuerpo.
+  const medio = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), S = medio(p[11], p[12]), C = medio(p[23], p[24]);
+  const largo = Math.hypot(C.x - S.x, C.y - S.y) || 1, nx = (C.y - S.y) / largo, ny = -(C.x - S.x) / largo;
+  const hombros = Math.max(Math.hypot(p[11].x - p[12].x, p[11].y - p[12].y) / 2, 0.22 * u) + 0.12 * u;
+  const cadera = Math.max(Math.hypot(p[23].x - p[24].x, p[23].y - p[24].y) / 2, 0.16 * u) + 0.2 * u, cintura = 0.8 * Math.min(hombros, cadera);
+  const en = (k, a) => [S.x + (C.x - S.x) * k + nx * a, S.y + (C.y - S.y) * k + ny * a];
+  x.beginPath(); x.moveTo(...en(-0.09, hombros));
+  x.quadraticCurveTo(...en(0.3, hombros * 0.95), ...en(0.58, cintura)); x.quadraticCurveTo(...en(0.8, cadera), ...en(1.08, cadera));
+  x.lineTo(...en(1.08, -cadera)); x.quadraticCurveTo(...en(0.8, -cadera), ...en(0.58, -cintura));
+  x.quadraticCurveTo(...en(0.3, -hombros * 0.95), ...en(-0.09, -hombros)); x.quadraticCurveTo(...en(-0.3, 0), ...en(-0.09, hombros)); x.fill();
+  tramo(S, { x: p[0].x, y: p[0].y }, 0.2, 0.15);
+  x.beginPath(); x.ellipse(p[0].x, p[0].y - 0.05 * u, 0.25 * u, 0.33 * u, 0, 0, 7); x.fill();
 }
-const siluetaDePuntos = (p) => prepararSilueta((x) => trazarFigura(x, p));
-// Contorno de una persona de pie con los brazos arriba, a la distancia buena.
+// De perfil los hombros se juntan, así que en la partida manda el ancho medido al colocarse.
+const siluetaDePuntos = (p) => prepararSilueta((x) => trazarFigura(x, p, Math.min(300, Math.max(60, fase === 'jugando' ? anchoFijo : Math.hypot(p[11].x - p[12].x, p[11].y - p[12].y)))));
+// Contorno de una persona de pie con los brazos arriba, del tamaño y en el sitio
+// en los que luego te vas a ver.
 let guia = null;
+const GUIA_PX = 240, GUIA_ARRIBA = 14; // píxeles de la guía y dónde queda la coronilla
 function pintarGuia() {
   if (!guia) {
-    const capas = [0, 1].map(() => { const l = document.createElement('canvas'); l.width = 240; l.height = 240; return l.getContext('2d'); }), [forma, borde] = capas;
-    const p = { 0: [0, 230], 11: [-115, 350], 12: [115, 350], 13: [-185, 230], 14: [185, 230], 15: [-170, 80], 16: [170, 80], 23: [-62, 620], 24: [62, 620], 25: [-75, 790], 26: [75, 790], 27: [-85, 940], 28: [85, 940] };
+    const capas = [0, 1].map(() => { const l = document.createElement('canvas'); l.width = l.height = GUIA_PX; return l.getContext('2d'); }), [forma, borde] = capas;
+    const p = { 0: [0, 37] }, par = { 11: [50, 90], 13: [122, 66], 15: [112, 0], 23: [28, 242], 25: [34, 362], 27: [38, 476], 31: [50, 490] };
+    for (const k in par) { const [x, y] = par[k]; p[k] = [-x, y]; p[+k + 1] = [x, y]; }
     for (const k in p) p[k] = { x: p[k][0], y: p[k][1] };
-    forma.setTransform(0.235, 0, 0, 0.235, 120, 4); trazarFigura(forma, p);
+    const e = FIGURA.alto / 500 / MEDIDA;
+    forma.setTransform(e, 0, 0, e, GUIA_PX / 2, GUIA_ARRIBA); trazarFigura(forma, p, 100);
     for (let k = 0; k < 8; k++) borde.drawImage(forma.canvas, Math.round(1.5 * Math.cos(k * Math.PI / 4)), Math.round(1.5 * Math.sin(k * Math.PI / 4)));
     borde.globalCompositeOperation = 'destination-out'; borde.drawImage(forma.canvas, 0, 0);
     guia = borde.canvas;
   }
-  g.globalAlpha = 0.75; ponerPixel(g, guia, W / 2, fondoVisible() - 24 - 320, 240 * MEDIDA); g.globalAlpha = 1;
+  g.globalAlpha = 0.75; ponerPixel(g, guia, W / 2, suelo() - FIGURA.pie - FIGURA.alto + (GUIA_PX / 2 - GUIA_ARRIBA) * MEDIDA, GUIA_PX * MEDIDA); g.globalAlpha = 1;
 }
 let escena = null, turno = false;
 const latido = (t) => (cancion ? (((t - cancion.inicio) * cancion.bpm / 60) % 1 + 1) % 1 : 0);
@@ -470,13 +553,13 @@ function fondo(t) {
   const m = fase === 'jugando' ? (t > cancion.dur ? 4 : mult()) : 1;
   // El escenario se repinta la mitad de las veces, para dejar gráfica libre al detector.
   if (!escena || (turno = !turno)) escena = pintarEscenario({ vista, pulso: fase === 'jugando' ? (t - cancion.inicio) * cancion.bpm / 60 : performance.now() / 900, oido: fase === 'jugando' ? oir(cancion.sonido, t) : null, mult: m });
-  const conCuerpo = puntosVistos && (DEMO ? haySilueta : imagenSilueta);
+  const conCuerpo = puntosVistos && (sinMascara() ? haySilueta : imagenSilueta);
   if (!conCuerpo) { sombra = null; ponerEscena(); carriles(t); return; }
-  if (DEMO) g.drawImage(relleno.canvas, 0, 0, W, H); else camara(recorte);
+  if (sinMascara()) g.drawImage(relleno.canvas, 0, 0, W, H); else camara(recorte);
   g.globalCompositeOperation = 'source-out'; ponerEscena();
   // Lo que se pinta así solo cae sobre el escenario, así que queda detrás del cuerpo.
   g.globalCompositeOperation = 'source-atop'; carriles(t); sombraCuerpo();
-  if (DEMO) { g.globalCompositeOperation = 'source-over'; g.drawImage(relleno.canvas, 0, 0, W, H); g.drawImage(contorno.canvas, 0, 0, W, H); return; }
+  if (sinMascara()) { g.globalCompositeOperation = 'source-over'; g.drawImage(relleno.canvas, 0, 0, W, H); g.drawImage(contorno.canvas, 0, 0, W, H); return; }
   // Y esto, solo en el hueco. Primero un velo con la luz del escenario y debajo la cámara.
   g.globalCompositeOperation = 'destination-over';
   if (cuadro) { if (escena.tinte) { g.globalAlpha = 0.14; g.fillStyle = escena.tinte; g.fillRect(vista.izq, vista.arriba, vista.visibleW, vista.visibleH); g.globalAlpha = 1; } camara(cuadro); }
@@ -633,6 +716,14 @@ function dibujarManos(ahora) {
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   });
 }
+// Aro que se llena junto al pecho mientras se mantienen los brazos en cruz.
+function dibujarGesto(ahora) {
+  const k = fase === 'jugando' && !pausa && cuerpo ? gesto.progreso(ahora / 1000) : 0;
+  if (k < 0.2) return;
+  const r = 0.35 * cuerpo.w, y = cuerpo.y + 0.45 * cuerpo.w;
+  g.lineWidth = 20; g.strokeStyle = COLOR.oscuro; g.beginPath(); g.arc(cuerpo.x, y, r, 0, 7); g.stroke();
+  g.lineWidth = 10; g.strokeStyle = COLOR.alto; g.beginPath(); g.arc(cuerpo.x, y, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * k); g.stroke();
+}
 const VIDA = { golpe: 250, explosion: 300, fallo: 450 };
 function dibujarEfectos(ahora) {
   efectos = efectos.filter((e) => ahora - e.t < VIDA[e.tipo]);
@@ -692,7 +783,7 @@ function dibujar() {
       if (b.tipo === 'objeto') { dibujarObjeto(b, falta); continue; }
       if (b.tipo === 'salto') {
         // Rayo que se acerca por el suelo, en perspectiva.
-        const k = (1 - Math.max(0, falta) / aproximacion) ** 2, ancho = vista.visibleW * (0.12 + 0.88 * k), y0 = H * 0.6 + (fondoVisible() - 30 - H * 0.6) * k;
+        const k = (1 - Math.max(0, falta) / aproximacion) ** 2, ancho = vista.visibleW * (0.12 + 0.88 * k), y0 = H * 0.6 + (suelo() - FIGURA.pie - H * 0.6) * k;
         rayo(g, (W - ancho) / 2, y0, ancho, 8 + 22 * k);
         continue;
       }
@@ -700,18 +791,18 @@ function dibujar() {
       rayo(g, vista.izq, y, vista.visibleW, 26);
     }
   } else if (fase === 'colocar') {
-    const lejos = cuerpo && cuerpo.w > 330, cerquita = cuerpo && cuerpo.w < 100, bien = cuerpo && !faltanPies() && !faltanCaderas() && !lejos && !cerquita;
-    if (!bien) pintarGuia();
-    placa(!cuerpo ? 'Ponte de pie, que se te vean los hombros' : faltanPies() ? 'Aléjate hasta que se te vean los pies' : faltanCaderas() ? 'Aléjate hasta que se te vean las caderas' : lejos ? 'Aléjate un poco' : cerquita ? 'Acércate un poco' : 'Toca las dos dianas de arriba para empezar',
-      bien ? COLOR.alto : COLOR.lado, { parte: sujetando ? (ahora - sujetando) / 700 : 0 });
+    const falta = consejo();
+    if (!cuerpo?.tobillos) pintarGuia();
+    placa(falta || 'Toca las dos dianas de arriba para empezar', falta ? COLOR.lado : COLOR.alto, { parte: sujetando ? (ahora - sujetando) / 700 : 0 });
     // Aviso de rendimiento: por debajo de 8 detecciones por segundo el modo se juega pastoso.
-    const fps = fotogramas.length > 1 ? (fotogramas.length - 1) * 1000 / (fotogramas.at(-1) - fotogramas[0]) : 0;
-    if (fps > 0 && fps < 8) texto(`Tu equipo va lento: el detector funciona a ${fps.toFixed(0)} por segundo. Prueba el nivel Suave.`, W / 2, fondoVisible() - 122, 26, COLOR.alto);
+    const fps = fotogramas.length > 8 ? (fotogramas.length - 1) * 1000 / (fotogramas.at(-1) - fotogramas[0]) : 0;
+    if (fps > 0 && fps < 8 && activa.id !== 'rapida') texto('Tu equipo va justo. En Ajustes, prueba la calidad Rápida.', W / 2, fondoVisible() - 122, 26, COLOR.alto);
   }
-  dibujarManos(ahora); dibujarEfectos(ahora);
+  dibujarManos(ahora); dibujarGesto(ahora); dibujarEfectos(ahora);
   if (fase === 'jugando') {
     marcador(t, ahora);
-    if (t < 0) rotulo(String(Math.min(3, Math.ceil(-t))), 200, 1 - (-t % 1));
+    if (sigueEn) { const falta = Math.max(0.001, (sigueEn - ahora) / 1000); rotulo(String(Math.ceil(falta)), 200, 1 - (falta % 1)); }
+    else if (t < 0) rotulo(String(Math.min(3, Math.ceil(-t))), 200, 1 - (-t % 1));
     else if (t < 0.9) { g.globalAlpha = Math.min(1, (0.9 - t) * 5); rotulo('¡A luchar!', 130, t); g.globalAlpha = 1; }
     else if (t > cancion.dur) rotulo('¡Fin del combate!', 110, t - cancion.dur);
     else avisarObstaculo(t, ahora);
@@ -752,20 +843,29 @@ function pantallaCompleta() {
 function fondoDePagina(id) { document.body.style.setProperty('--fondo', `url("${rutaImagen(`luchar-fondo-${id}`)}")`); }
 
 // ---------- Flujo ----------
-const faltanCaderas = () => conSaltos() && cuerpo && cuerpo.pelvis === null;
-const faltanPies = () => conPatadas() && !cuerpo?.tobillos;
+// Qué te falta para poder empezar, o null si ya estás bien colocada. Hay que
+// caber de cuerpo entero, con sitio para levantar las manos hasta las dianas.
+function consejo() {
+  if (!cuerpo) return 'Ponte de pie delante de la cámara';
+  if (!cuerpo.tobillos || cuerpo.pelvis === null) return 'Aléjate hasta que se te vea de cuerpo entero';
+  if (DEMO) return null;
+  if (encuadre.lejos) return 'Acércate un poco';
+  const b = bordeCamara();
+  if (b.arriba > dianas[1].y - 20) return 'Aléjate un poco';
+  return b.izq > dianas[0].x - 30 || b.der < dianas[3].x + 30 ? 'Ponte más al centro' : null;
+}
 function bucle() {
   if (fase !== 'colocar' && fase !== 'jugando') { bucleVivo = false; return; }
-  if (!pausa) {
-    // Si el detector no devuelve el fotograma en 1,5 s, se da por caído y se releva al procesador.
-    if (ocupado && performance.now() - ocupadoDesde > 1500) {
-      console.error('El detector no responde');
-      worker?.terminate(); worker = null; ocupado = false; detectorCaido();
-    }
-    if (DEMO) simular(); else enviarFotograma();
+  // Si el detector no devuelve el fotograma en 1,5 s, se da por caído y se releva al procesador.
+  if (ocupado && performance.now() - ocupadoDesde > 1500) {
+    console.error('El detector no responde');
+    worker?.terminate(); worker = null; ocupado = false; detectorCaido();
   }
+  // En pausa la cámara sigue mirando, para poder reanudar con un gesto.
+  if (!DEMO) enviarFotograma(); else if (!pausa) simular();
+  if (fase === 'jugando') vigilar();
   if (fase === 'colocar') {
-    const listas = cuerpo && !faltanPies() && !faltanCaderas() && cuerpo.w <= 330 && dianas && [1, 2].every((c) => manos.some((m) => m && Math.hypot(m.x - dianas[c].x, m.y - dianas[c].y) < RADIO * 1.3));
+    const listas = dianas && !consejo() && [1, 2].every((c) => manos.some((m) => m && Math.hypot(m.x - dianas[c].x, m.y - dianas[c].y) < RADIO * 1.3));
     if (!listas) sujetando = 0;
     else if (!sujetando) sujetando = performance.now();
     else if (performance.now() - sujetando > 700) empezar();
@@ -777,14 +877,27 @@ function bucle() {
   const t0 = performance.now(); dibujar(); msDibujo = msDibujo * 0.95 + (performance.now() - t0) * 0.05;
   requestAnimationFrame(bucle);
 }
+// Pausa sin teclado: brazos en cruz para parar y para seguir, y pausa sola si la
+// cámara deja de verte.
+function vigilar() {
+  const ahora = performance.now() / 1000;
+  if (gesto.mirar(ahora, manos, cuerpo)) { if (pausa && !sigueEn) reanudar(); else pausar(); }
+  if (pausa) $('pausaReanudar').style.setProperty('--gesto', gesto.progreso(ahora).toFixed(2));
+  if (!DEMO && (!pausa || motivoPausa === 'vigia') && tiempo() < cancion.dur) {
+    // Al esquivar de perfil se pierde un hombro, y es lo correcto.
+    const t = tiempo(), exento = partida.barras.some((b) => b.estado === 'viva' && Math.abs(b.t - t) < 1.2);
+    const cambio = vigia.mirar(ahora, cuerpo !== null, exento);
+    if (cambio === 'perdida') pausar('vigia'); else if (cambio === 'vuelta') reanudar();
+  }
+  if (sigueEn && performance.now() >= sigueEn) seguir();
+}
 function empezar() {
   aplicarAjustes();
   sujetando = 0; golpeadorManos.reiniciar(); detectoresPie.forEach((d) => d.reiniciar());
-  pausa = false; tPrevio = -Infinity;
-  const d = new Date(), dia = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  pausa = false; motivoPausa = ''; sigueEn = 0; tPrevio = -Infinity; vigia.reiniciar(); gesto.reiniciar();
   // El nivel y los modificadores se guardan con la partida: son los que se
   // han usado para generarla y para juzgarla.
-  partida = { ...coreografiaDe(cancion, nivel(), opciones(), dia), nivel: nivel(), mods: opciones(), puntos: 0, combo: 0, mejorCombo: 0, superadas: { agacharse: 0, salto: 0, objeto: 0 }, minasTocadas: 0, energia: 100, cuenta: { Perfecto: 0, Bien: 0, Vale: 0, Fallo: 0 } };
+  partida = { ...coreografiaParaJugar(cancion, nivel(), opciones(), 'guardada'), nivel: nivel(), mods: { ...opciones(), juez: leerAjustes().juez, calidad: activa.id }, puntos: 0, combo: 0, mejorCombo: 0, superadas: { agacharse: 0, salto: 0, objeto: 0 }, minasTocadas: 0, aire: 0, energia: 100, cuenta: { Perfecto: 0, Bien: 0, Vale: 0, Fallo: 0 } };
   fuente = ctx.createBufferSource(); fuente.buffer = cancion.buffer;
   const vol = ctx.createGain(); fuente.connect(vol).connect(ctx.destination);
   inicioAudio = ctx.currentTime + 3;
@@ -806,9 +919,13 @@ function terminar() {
   if (!DEMO && !VIDEO_PRUEBA) guardarAjuste('retraso', retraso);
   const { cuenta } = partida, media = costes.reduce((a, b) => a + b, 0) / (costes.length || 1);
   const fps = fotogramas.length > 1 ? (fotogramas.length - 1) * 1000 / (fotogramas.at(-1) - fotogramas[0]) : 0;
-  const pct = (cuenta.Perfecto * 100 + cuenta.Bien * 70 + cuenta.Vale * 40) / (partida.notas.length || 1);
-  partida.precision = Math.round(pct * 100) / 100;
-  partida.letra = calcularNota(cuenta, partida.notas.length);
+  const precision = calcularPrecision({
+    cuenta, notas: partida.notas.length, barras: partida.barras.length,
+    superadas: Object.values(partida.superadas).reduce((a, b) => a + b, 0),
+    trampasTocadas: partida.minasTocadas, aire: partida.aire,
+  });
+  partida.precision = Math.round(precision * 100) / 100;
+  partida.letra = letraDe(precision);
   const letra = partida.letra, total = partida.notas.length || 1;
   // Resumen como el de Bailar: letra grande, puntos, precisión y combo
   // máximo arriba, y una fila por juicio con su barra sobre el total.
@@ -839,9 +956,9 @@ function terminar() {
     </div>` : '<p class="nota">En modo de pruebas la puntuación no se guarda.</p>'}`;
   const filas = [
     ...[['Agachadas', 'agacharse'], ['Saltos', 'salto'], ['Objetos esquivados', 'objeto']].map(([a, tipo]) => [a, `${partida.superadas[tipo]} de ${partida.barras.filter((b) => b.tipo === tipo).length}`]),
-    ['Trampas tocadas', `${partida.minasTocadas} de ${partida.minas.length}`], ['Mejor racha', partida.mejorCombo]];
+    ['Trampas tocadas', `${partida.minasTocadas} de ${partida.minas.length}`], ['Golpes al aire', partida.aire], ['Mejor racha', partida.mejorCombo]];
   const tecnicas = [['Retraso compensado', `${Math.round(retraso * 1000)} ms`]];
-  if (!DEMO) tecnicas.push(['Detección', `${fps.toFixed(0)} por segundo, ${media.toFixed(0)} ms, ${delegado}`]);
+  if (!DEMO) tecnicas.push(['Detección', `${fps.toFixed(0)} por segundo, ${media.toFixed(0)} ms, ${delegado}, calidad ${NOMBRE_CALIDAD[activa.id].toLowerCase()}`]);
   const lista = (l) => l.flatMap(([a, b]) => { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = a; dd.textContent = b; return [dt, dd]; });
   $('datos').replaceChildren(...lista(filas)); $('tecnicos').replaceChildren(...lista(tecnicas));
   ver('final'); $('otra').focus();
@@ -943,7 +1060,7 @@ async function pintarRanking(panel, songId, chartKey, justSavedId, playerName) {
     </div>`;
 }
 
-function alMenu() { arranque++; fase = 'menu'; pausa = false; parar(); apagarCamara(); olvidarSilueta(); $('pausaOverlay').classList.remove('show'); if (ctx?.state === 'suspended') ctx.resume(); avisar(''); ver('menu'); $('jugar').focus(); }
+function alMenu() { arranque++; fase = 'menu'; pausa = false; sigueEn = 0; soltarBotones(); parar(); apagarCamara(); olvidarSilueta(); $('pausaOverlay').classList.remove('show'); if (ctx?.state === 'suspended') ctx.resume(); avisar(''); ver('menu'); $('jugar').focus(); }
 
 // ---------- Canciones de la librería de Luchar ----------
 let visibles = [];
@@ -961,7 +1078,7 @@ async function cargarCanciones() {
   cancionId = listaCanciones.some((c) => c.id === guardada) ? guardada : null;
   pintarCanciones();
   $('jugar').disabled = cancionId === null;
-  pintarPanel(cancionId);
+  pintarPanel(cancionId); pintarFranja();
 }
 
 const filtroActual = () => ({ titulo: $('filtroTitulo').value, artista: $('filtroArtista').value, nivel: $('filtroNivel').value });
@@ -1005,7 +1122,14 @@ function elegirCancion(id) {
   guardarAjuste('cancionId', id);
   $('jugar').disabled = false;
   for (const li of $('canciones').children) li.setAttribute('aria-selected', String(Number(li.dataset.id) === id));
-  pintarPanel(id);
+  pintarPanel(id); pintarFranja();
+}
+
+// Lo que se va a jugar, siempre a la vista al lado del botón.
+function pintarFranja() {
+  const c = listaCanciones.find((x) => x.id === cancionId);
+  $('franjaCancion').textContent = c ? c.title || 'Sin título' : 'Elige una canción';
+  $('franjaNivel').textContent = c ? `Nivel ${NOMBRE_NIVEL[nivel()].toLowerCase()}` : '';
 }
 
 // Panel lateral: radar de la coreografía del nivel elegido y datos de la canción.
@@ -1033,7 +1157,7 @@ function pintarPanel(id) {
     wrap.innerHTML = `<div class="radar-placeholder">Esta canción no tiene coreografía guardada en ${NOMBRE_NIVEL[n]}.</div>`;
   } else {
     wrap.classList.remove('radar-empty');
-    wrap.innerHTML = window.Radar.renderRadarSVG({ values: valoresDe(radar), labels: ETIQUETAS_RADAR, size: 240, accentColor: '#00bec8' });
+    wrap.innerHTML = window.Radar.renderRadarSVG({ values: valoresDe(radar), labels: ETIQUETAS_RADAR, size: 220, accentColor: '#00bec8' });
   }
   const filas = [
     ['Artista', displayArtist(c.artist)],
@@ -1107,7 +1231,7 @@ const textoAnticipacion = (v) => `${v.toFixed(1).replace('.', ',')} s`;
 function pintarAjustes(a) {
   $('desfase').value = a.desfase; $('desfaseVal').textContent = textoDesfase(a.desfase);
   $('juez').value = a.juez; $('juezVal').textContent = a.juez.toUpperCase();
-  $('escenario').value = a.escenario;
+  $('escenario').value = a.escenario; $('calidad').value = a.calidad;
   $('sonidoGolpes').value = a.sonidoGolpes; $('sonidoGolpesVal').textContent = `${a.sonidoGolpes} %`;
   $('anticipacion').value = a.anticipacion; $('anticipacionVal').textContent = textoAnticipacion(a.anticipacion);
 }
@@ -1168,6 +1292,19 @@ const conLimite = (promesa, ms, mensaje) => Promise.race([
   promesa,
   new Promise((_, mal) => setTimeout(() => mal(new Aviso(mensaje)), ms))
 ]);
+// La primera vez se bajan unos 20 MB. La barra solo sale si hay algo que bajar.
+let bajada = null, bajado = 0;
+async function bajarDetector(sigue) {
+  if (!bajada) {
+    bajado = 0;
+    bajada = descargarDetector({ base: new URL('stepmania-web/js/luchar-lib/', location.href).href, alAvanzar: (v) => { bajado = v; $('descarga').value = v; } }).finally(() => { bajada = null; });
+  }
+  const mostrarBarra = setTimeout(() => { if (sigue()) { $('descarga').value = bajado; $('descarga').hidden = false; avisar('Descargando el detector, solo la primera vez'); } }, 400);
+  try { await bajada; }
+  catch (e) { console.error(e); throw new Aviso('No se ha podido descargar el detector. Comprueba la conexión y vuelve a intentarlo.'); }
+  finally { clearTimeout(mostrarBarra); if (sigue()) $('descarga').hidden = true; }
+}
+function soltarBotones() { preparando = false; $('descarga').hidden = true; rehabilitar(); }
 async function jugar() {
   if (cancionId === null) { avisar('Elige una canción de tu biblioteca.'); return; }
   pararPrevia();
@@ -1185,16 +1322,18 @@ async function jugar() {
     const buffer = await ensureAudioCtx().decodeAudioData((await song.audioBlob.arrayBuffer()).slice(0));
     if (!sigue()) return;
     if (cancion?.id !== song.id || cancion.coreos !== song.coreos) cancion = cancionDeBiblioteca(song, buffer);
-    avisar('Encendiendo la cámara y el detector…');
+    avisar('Encendiendo la cámara…');
     if (!sigue()) return;
     await conLimite(prepararCamara(sigue), 60000, 'La cámara tarda demasiado en responder. Vuelve a intentarlo.');
     if (!sigue()) return;
+    if (!worker && !DEMO) { await bajarDetector(sigue); if (!sigue()) return; avisar('Arrancando el detector…'); }
     await conLimite(prepararDetector(sigue), 45000, 'El detector de movimiento tarda demasiado en arrancar. Recarga la página y vuelve a intentarlo.');
     await decorado;
     if (!sigue()) return;
     // La baraja solo avanza si la partida llega a abrirse.
     if (!ESCENARIO_PRUEBA && elegido === SORPRESA) guardarAjuste('barajaEscenarios', { quedan: toca.quedan, ultimo: toca.ultimo });
-    escena = null; avisar(''); cuerpo = null; puntosVistos = null; olvidarSilueta(); estelas = [[], []]; puntosVistosMarcador = 0; huella = null; alturas = []; dianas = null; manos = [null, null]; efectos = []; chispas = []; letreros = []; juicio = null; costes = []; fotogramas = []; pausa = false;
+    escena = null; avisar(''); cuerpo = null; puntosVistos = null; olvidarSilueta(); estelas = [[], []]; puntosVistosMarcador = 0; huella = null; alturas = []; dianas = null; manos = [null, null]; efectos = []; chispas = []; letreros = []; juicio = null; costes = []; fotogramas = []; pausa = false; encuadre = ENTERA;
+    soltarBotones();
     fase = 'colocar'; $('pausaBtn').hidden = true; ver('escena'); fondoDePagina(toca.id);
     if (!bucleVivo) { bucleVivo = true; requestAnimationFrame(bucle); }
   } catch (e) {
@@ -1202,35 +1341,49 @@ async function jugar() {
     if (!sigue()) return;
     alMenu();
     avisar(textoDeError(e));
-  } finally {
-    preparando = false; rehabilitar();
-    // Un intento abandonado (cancelado o fallido) no puede dejar la cámara encendida.
-    if (fase === 'menu') apagarCamara();
   }
+  // Un intento cancelado sale sin tocar nada: quien lo canceló ya apagó la cámara
+  // y soltó los botones, y puede haber otro intento en marcha.
 }
 // Menú de pausa con las tres opciones de Bailar: reanudar, reiniciar la
 // canción y salir al menú. El audio se congela con el contexto.
-const pausar = (si) => {
-  if (fase !== 'jugando') return;
-  pausa = si;
-  $('pausaOverlay').classList.toggle('show', si);
-  if (si) { ctx.suspend(); $('pausaReanudar').focus(); } else ctx.resume();
+const TEXTO_PAUSA = {
+  jugadora: ['Pausa', 'La canción está congelada. También puedes cruzar los brazos para seguir.'],
+  vigia: ['No te veo', 'Vuelve a ponerte delante de la cámara.'],
+  detector: ['Un momento', 'Estoy recuperando el detector de movimiento. La canción seguirá sola.'],
 };
+function pausar(motivo = 'jugadora') {
+  if (fase !== 'jugando') return;
+  pausa = true; motivoPausa = motivo; sigueEn = 0;
+  [$('pausaTitulo').textContent, $('pausaTexto').textContent] = TEXTO_PAUSA[motivo];
+  $('pausaOverlay').classList.add('show');
+  ctx.suspend(); $('pausaReanudar').focus();
+}
+// Se cuenta 3, 2, 1 con el juego quieto, para que dé tiempo a volver a colocarse.
+function reanudar() {
+  if (fase !== 'jugando' || !pausa || sigueEn) return;
+  sigueEn = performance.now() + 3000;
+  $('pausaOverlay').classList.remove('show'); document.activeElement?.blur();
+}
+function seguir() {
+  pausa = false; motivoPausa = ''; sigueEn = 0;
+  tPrevio = -Infinity; golpeadorManos.reiniciar(); detectoresPie.forEach((d) => d.reiniciar()); vigia.reiniciar();
+  ctx.resume();
+}
 // Reiniciar la canción: se para el audio, se limpia lo pintado y se vuelve a
 // empezar con la misma cámara y el mismo detector.
 function reiniciar() {
   if (fase !== 'jugando') return;
   $('pausaOverlay').classList.remove('show');
-  pausa = false;
   if (ctx.state === 'suspended') ctx.resume();
   parar();
   efectos = []; chispas = []; letreros = []; juicio = null; alturas = []; puntosVistosMarcador = 0;
   empezar();
 }
 $('jugar').onclick = jugar; $('otra').onclick = jugar; $('volver').onclick = alMenu;
-document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pausar(); });
 document.addEventListener('keydown', (e) => {
-  if (fase === 'menu' && preparando && e.code === 'Escape') { arranque++; apagarCamara(); rehabilitar(); avisar('Cancelado'); return; }
+  if (fase === 'menu' && preparando && e.code === 'Escape') { arranque++; apagarCamara(); soltarBotones(); avisar('Cancelado'); return; }
   // Con un cuadro abierto el foco no sale de él y Escape lo cierra.
   for (const [id, cerrar] of [['ajustesModal', cerrarAjustes], ['tempoModal', cerrarTempo]]) {
     if (fase !== 'menu' || !$(id).classList.contains('show')) continue;
@@ -1240,9 +1393,9 @@ document.addEventListener('keydown', (e) => {
   }
   if (fase !== 'jugando' && fase !== 'colocar') return;
   if (e.code === 'KeyF' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); pantallaCompleta(); return; }
-  if (pausa) { trapTabKey(e, $('pausaOverlay')); if (e.code === 'Escape') { e.preventDefault(); pausar(false); } return; }
+  if (pausa && !sigueEn) { trapTabKey(e, $('pausaOverlay')); if (e.code === 'Escape' && !e.repeat) { e.preventDefault(); reanudar(); } return; }
   if (fase === 'colocar') { if (e.code === 'Escape') alMenu(); return; }
-  if (e.code === 'Escape' || e.code === 'Space') { e.preventDefault(); pausar(true); }
+  if (e.code === 'Escape' || e.code === 'Space') { e.preventDefault(); if (!e.repeat) pausar(); }
 });
 
 // ---------- Arranque ----------
@@ -1263,7 +1416,7 @@ $('espejo').checked = ajustesIniciales.espejo === true;
 $('espejo').addEventListener('change', () => guardarAjuste('espejo', $('espejo').checked));
 document.querySelectorAll('[name=nivel]').forEach((r) => {
   r.checked = r.value === ajustesIniciales.nivel;
-  r.addEventListener('change', () => { if (r.checked) { guardarAjuste('nivel', r.value); if (cancionId !== null) pintarPanel(cancionId); } });
+  r.addEventListener('change', () => { if (r.checked) { guardarAjuste('nivel', r.value); pintarFranja(); if (cancionId !== null) pintarPanel(cancionId); } });
 });
 // El desplegable de orden se llena con los órdenes del selector.
 $('orden').replaceChildren(...ORDENES.map((o) => { const op = document.createElement('option'); op.value = o.valor; op.textContent = o.etiqueta; return op; }));
@@ -1281,25 +1434,25 @@ $('anticipacion').addEventListener('input', () => { const v = Number($('anticipa
 $('escenario').replaceChildren(...[{ id: SORPRESA, nombre: 'Sorpresa, cambia en cada canción' }, ...ESCENARIOS].map((x) => { const op = document.createElement('option'); op.value = x.id; op.textContent = x.nombre; return op; }));
 fondoDePagina(ESCENARIOS.some((x) => x.id === ajustesIniciales.escenario) ? ajustesIniciales.escenario : ajustesIniciales.barajaEscenarios.ultimo || ESCENARIOS[0].id);
 $('sonidoGolpes').addEventListener('input', () => { const v = Number($('sonidoGolpes').value); guardarAjuste('sonidoGolpes', v); $('sonidoGolpesVal').textContent = `${v} %`; aplicarAjustes(); });
+$('calidad').addEventListener('change', () => guardarAjuste('calidad', $('calidad').value));
 $('escenario').addEventListener('change', () => guardarAjuste('escenario', $('escenario').value));
 // Sin el foco, para que Espacio siga siendo la pausa.
-$('pausaBtn').addEventListener('click', () => { if (!pausa) pausar(true); });
+$('pausaBtn').addEventListener('click', () => { if (!pausa || sigueEn) pausar(); });
 $('pantallaCompleta').addEventListener('click', () => { $('pantallaCompleta').blur(); pantallaCompleta(); });
 new ResizeObserver(ajustarLienzo).observe($('escena'));
 addEventListener('resize', ajustarLienzo); // también avisa si cambia el zoom
-// Auto-detectar: el modo ya compensa la latencia de salida del audio, así que
-// solo se mide la del propio navegador.
+// Quita lo puesto a mano y olvida lo aprendido, para que vuelva a aprender desde cero.
 $('autoDesfase').addEventListener('click', () => {
-  const v = Math.min(200, Math.max(-200, Math.round((ensureAudioCtx().baseLatency || 0) * 1000)));
-  guardarAjuste('desfase', v);
+  guardarAjuste('desfase', 0);
+  retraso = 0.09; guardarAjuste('retraso', retraso);
   pintarAjustes(leerAjustes());
   aplicarAjustes();
-  $('ajustesAviso').textContent = `Desfase medido: ${textoDesfase(v)}.`;
+  $('ajustesAviso').textContent = 'Sincro volverá a ajustarse sola.';
 });
 $('editarTempo').addEventListener('click', abrirTempo);
 $('tempoCancelar').addEventListener('click', cerrarTempo);
 $('tempoGuardar').addEventListener('click', () => { guardarTempo().catch((e) => console.error('guardarTempo:', e)); });
-$('pausaReanudar').addEventListener('click', () => pausar(false));
+$('pausaReanudar').addEventListener('click', reanudar);
 $('pausaReiniciar').addEventListener('click', reiniciar);
 $('pausaSalir').addEventListener('click', alMenu);
 $('jugar').disabled = true;
@@ -1313,5 +1466,5 @@ Promise.allSettled([document.fonts.load('40px Righteous'), cargarPiezas()]).then
     else ponerPixel(x, { golpe: () => piezaGolpe(1), patada: () => piezaGolpe(4), mina: piezaMina, barril: piezaBarril }[p](), 0, 0, 94);
   });
 });
-if (EN_PRUEBAS) window.__ritmo = () => ({ fase, t: ctx && fase === 'jugando' ? tiempo() : null, partida, cuerpo, manos, dianas, retraso, huella, esCuerpo, msDibujo, medidas, costes, delegado, fps: fotogramas.length > 1 ? (fotogramas.length - 1) * 1000 / (fotogramas.at(-1) - fotogramas[0]) : 0 });
+if (EN_PRUEBAS) window.__ritmo = () => ({ fase, t: ctx && fase === 'jugando' ? tiempo() : null, partida, cuerpo, manos, dianas, retraso, huella, esCuerpo, msDibujo, medidas, costes, delegado, calidad: activa.id, pausa, motivoPausa, sigueEn, fps: fotogramas.length > 1 ? (fotogramas.length - 1) * 1000 / (fotogramas.at(-1) - fotogramas[0]) : 0 });
 })();

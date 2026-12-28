@@ -86,12 +86,18 @@ function elegirNota(notas, carril, real, margen = MARGEN) {
   return mejor;
 }
 
+// Aprende poco a poco cuánto tarda todo en llegar. Con un desfase puesto a mano
+// no aprende, porque iría anulando lo que se ha elegido.
+function ajustarRetraso(retraso, error, desfase) {
+  return desfase ? retraso : limitar(retraso + error * 0.08, 0, 0.3);
+}
+
 function calcularNota(cuenta, total) {
   const pct = (cuenta.Perfecto * 100 + cuenta.Bien * 70 + cuenta.Vale * 40) / (total || 1);
   return pct >= 95 ? 'S' : pct >= 85 ? 'A' : pct >= 70 ? 'B' : pct >= 50 ? 'C' : 'D';
 }
 
-const api = { VENTANAS, MARGEN, ESCALA_JUEZ, ventanasDe, margenDe, limitar, juzgar, distancia, crearGolpeadorManos, lineaPie, crearDetectorPie, elegirNota, calcularNota };
+const api = { VENTANAS, MARGEN, ESCALA_JUEZ, ventanasDe, margenDe, limitar, juzgar, distancia, crearGolpeadorManos, lineaPie, crearDetectorPie, elegirNota, ajustarRetraso, calcularNota };
 if (typeof window !== 'undefined') window.LucharReglas = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();
