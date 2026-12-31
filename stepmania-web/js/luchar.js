@@ -20,7 +20,7 @@ const { calidad, siguienteCalidad } = window.LucharCalidad;
 const { descargarDetector } = window.LucharDescarga;
 const { crearVigia, crearGestoPausa, crearLatido } = window.LucharVigia;
 const { ESCENARIOS, SORPRESA, siguienteEscenario } = window.LucharEscenarios;
-const { calcularVista, FIGURA, ENTERA, encuadreDe, colocarCamara } = window.LucharVista;
+const { calcularVista, FIGURA, ENTERA, encuadreDe, colocarCamara, techoDianas } = window.LucharVista;
 const { leerAjustes, guardarAjuste } = window.LucharAjustes;
 const Luchador = window.LucharLuchador;
 const { Aviso, textoDeError, estadoCamara } = window.LucharAvisos;
@@ -296,7 +296,7 @@ async function enviarFotograma() {
 // ---------- Postura ----------
 function colocarDianas(c) {
   const lim = (x) => Math.min(W - RADIO - 10, Math.max(RADIO + 10, x));
-  const alto = Math.max(RADIO + 64, c.y - 1.35 * c.w), lado = Math.max(alto + 120, c.y - 0.1 * c.w);
+  const alto = Math.max(techoDianas(altoFigura()), c.y - 1.35 * c.w), lado = Math.max(alto + 120, c.y - 0.1 * c.w);
   // Con patadas se separan las dianas de arriba para ver bien las botas. Con un cuerpo más pequeño, todo se acerca.
   const e = altoFigura() / FIGURA.alto, dentroX = Math.max(RADIO + 12, (conPatadas() ? 140 : 0) * e, 0.72 * c.w), fueraX = Math.max(dentroX + (conPatadas() ? 110 : 2 * RADIO + 12) * e, 1.65 * c.w);
   dianas = [[-fueraX, lado], [-dentroX, alto], [dentroX, alto], [fueraX, lado]].map(([x, y]) => ({ x: lim(c.x + x), y }));
@@ -305,7 +305,7 @@ function colocarDianas(c) {
     lineasPie = [0, 1].map((i) => lineaPie(c.tobillos[i], c.rodillas[i]));
     // Las botas van a los lados de las piernas, y las laterales, más afuera y más altas.
     const y = Math.min(suelo() - FIGURA.pie - RADIO - 20, c.cadera + 0.9 * (c.cadera - c.y));
-    dianas.push(...[[-120, y], [120, y], [-320, y - 82], [320, y - 82]].map(([x, alto]) => ({ x: lim(c.x + x), y: alto })));
+    dianas.push(...[[-120, y], [120, y], [-335, y - 82], [335, y - 82]].map(([x, alto]) => ({ x: lim(c.x + x), y: alto })));
   }
   anchoFijo = c.w; altoFijo = c.y; lineaBarra = c.nariz + 0.55 * c.w;
 }

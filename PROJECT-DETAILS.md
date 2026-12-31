@@ -717,9 +717,9 @@ Desde un test: `import pkg from '../stepmania-web/js/parser.js'; const { parseSs
 - **`tests/gh-generated-hopos.test.mjs`** — 3 tests: las notas HOPO generadas en Experto.
 - **`tests/sm-tempo.test.mjs`** — 4 tests: los pulsos y `#BPMS` del generador de baile con varios tempos.
 - **`tests/asset-version.test.mjs`** — 4 tests: la versión `?v=N` en las direcciones de JS y CSS de los HTML y su presencia en el precache de `sw.js`.
-- **`tests/luchar-*.test.mjs`** — 247 tests en 21 archivos del modo Luchar. `luchar-autostepper` y `luchar-biblioteca` ejecutan el script real de la página en un contexto con un DOM mínimo, y si se cambia lo que lleva cada fila hay que actualizar sus ayudantes (`botonesDe`, `tituloDe`, `detalleDe`).
+- **`tests/luchar-*.test.mjs`** — 250 tests en 21 archivos del modo Luchar. `luchar-autostepper` y `luchar-biblioteca` ejecutan el script real de la página en un contexto con un DOM mínimo, y si se cambia lo que lleva cada fila hay que actualizar sus ayudantes (`botonesDe`, `tituloDe`, `detalleDe`).
 
-**Total: 573 tests (42 archivos), ~7 s.**
+**Total: 576 tests (42 archivos), ~7 s.**
 
 ### Lo que NO se testea (decisión consciente)
 

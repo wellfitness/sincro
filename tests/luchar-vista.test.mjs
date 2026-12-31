@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/luchar-vista.js';
-const { calcularVista, FIGURA, ENTERA, encuadreDe, colocarCamara } = pkg;
+const { calcularVista, FIGURA, ENTERA, encuadreDe, colocarCamara, techoDianas } = pkg;
 
 describe('vista a pantalla completa', () => {
   it('en 16:9 la zona de juego llena la pantalla', () => {
@@ -54,6 +54,17 @@ describe('encuadre del cuerpo entero', () => {
     expect(FIGURA.altoLuchador).toBeLessThan(FIGURA.alto);
     expect(enPantalla(p[31], r).y).toBeCloseTo(720 - FIGURA.pie);
     expect(Math.abs(720 - FIGURA.pie - enPantalla({ x: 0, y: p[31].y - 0.88 }, r).y - FIGURA.altoLuchador)).toBeLessThan(25);
+  });
+  for (const [quien, alto] of [['tu imagen', FIGURA.alto], ['un luchador', FIGURA.altoLuchador]]) {
+    it('llenando el 92 % de la cámara, con ' + quien + ' la imagen llega hasta las dianas de arriba', () => {
+      const p = persona({ alto: 0.92, pie: 0.985 }), r = colocarCamara(video, encuadreDe(p, video, alto), 720);
+      expect(r.y).toBeLessThan(techoDianas(alto) - 20);
+    });
+  }
+  it('las dianas de arriba bajan con la figura y con tu imagen siguen donde estaban', () => {
+    expect(techoDianas(FIGURA.alto)).toBe(138);
+    const sobre = (alto) => (720 - FIGURA.pie - techoDianas(alto)) / alto;
+    expect(sobre(FIGURA.altoLuchador)).toBeCloseTo(sobre(FIGURA.alto));
   });
   it('si no se ven los pies, o se salen de la imagen, no hay encuadre', () => {
     const sin = persona(); sin[27].visibility = 0.2;

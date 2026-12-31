@@ -231,7 +231,7 @@ Puntos de entrada sin shell (debug, link directo):
 
 Para los Python: `python test_pad.py` desde PowerShell (Python 3.x estándar, sin paquetes).
 
-Para tests: `pnpm install` → `pnpm test` (~7 s, 573 tests). Ver sección Tests.
+Para tests: `pnpm install` → `pnpm test` (~7 s, 576 tests). Ver sección Tests.
 
 ---
 
@@ -262,7 +262,7 @@ Para tests: `pnpm install` → `pnpm test` (~7 s, 573 tests). Ver sección Tests
 
 ## Tests
 
-Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 573 tests en 42 archivos, ~7 s.**
+Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 576 tests en 42 archivos, ~7 s.**
 
 - `tests/parser.test.mjs` — 23 tests del parser `.ssc/.sm`.
 - `tests/difficulty-tiers.test.mjs` — 23 tests del filtrado por dificultad.
@@ -285,7 +285,7 @@ Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin 
 - `tests/gh-generated-hopos.test.mjs` — 3 tests de las notas HOPO generadas en Experto.
 - `tests/sm-tempo.test.mjs` — 4 tests de los pulsos y `#BPMS` con varios tempos.
 - `tests/asset-version.test.mjs` — 4 tests de la versión en las direcciones de JS y CSS y del precache.
-- `tests/luchar-*.test.mjs` — 247 tests en 21 archivos: reglas y puntuación, coreografías y cantidad de golpes, base de datos y copia de seguridad, partida de varias canciones, mejor marca, detector, calidad, vigía, vista y escenarios. `luchar-autostepper` y `luchar-biblioteca` cargan la página real sobre un DOM mínimo.
+- `tests/luchar-*.test.mjs` — 250 tests en 21 archivos: reglas y puntuación, coreografías y cantidad de golpes, base de datos y copia de seguridad, partida de varias canciones, mejor marca, detector, calidad, vigía, vista y escenarios. `luchar-autostepper` y `luchar-biblioteca` cargan la página real sobre un DOM mínimo.
 
 **Doble export CJS** en archivos source para que Vitest pueda `import`: `if (typeof module !== 'undefined' && module.exports) module.exports = api;` al final del módulo (ver `parser.js:275-289`, `difficulty-tiers.js:259-274`).
 
