@@ -91,6 +91,13 @@ describe('reparto de movimientos', () => {
     expect(c.laterales / c.patadas).toBeGreaterThan(0.22); expect(c.laterales / c.patadas).toBeLessThan(0.4);
     expect(new Set(notas.filter((n) => n.carril >= 6).map((n) => n.carril)).size).toBe(2);
   });
+  for (const bpm of [100, 128, 140]) it('en suave a ' + bpm + ' no salen más patadas que puñetazos', () => {
+    // Ocho compases con mucho sonido y ocho flojos, de los que solo sacan un golpe.
+    const golpes = cada(30 / bpm, 150).filter((_, k) => Math.floor(k / 64) % 2 || k % 8 === 0);
+    const { notas } = crear(cancionCon(golpes, { bpm, dur: 150 }), 'suave'), patadas = notas.filter((n) => n.carril >= 4).length;
+    expect(patadas).toBeLessThanOrEqual(notas.length - patadas);
+    expect(patadas).toBeGreaterThan(notas.length * 0.3);
+  });
   it('antes y después de una lateral hay tiempo para recoger la pierna', () => {
     for (const nivel of ['suave', 'normal', 'intenso']) {
       const pies = crear(cancion, nivel).notas.filter((n) => n.carril >= 4).sort((a, b) => a.t - b.t);
@@ -283,6 +290,11 @@ describe('coreografiaParaJugar', () => {
     expect(version).toBe(pkg.VERSION_COREO);
     const c = coreografiaParaJugar({ ...cancion, coreos: { normal: { ...antigua, notas: antigua.notas.slice(0, 3) } } }, 'normal', TODO, 'guardada');
     expect(c).toEqual(crearCoreografia(cancion, 'normal', TODO, 'guardada'));
+  });
+  it('si al crearla de nuevo no sale ningún golpe, se juega la que había', () => {
+    const muda = { ...cancion, dur: 5, coreos: { normal: { ...guardada, version: 1 } } };
+    expect(crearCoreografia(muda, 'normal', TODO, 'guardada').notas).toEqual([]);
+    expect(coreografiaParaJugar(muda, 'normal', TODO, 'guardada').notas).toHaveLength(guardada.notas.length);
   });
   it('sabe qué canciones llevan el reparto anterior', () => {
     const { version, ...antigua } = guardada;

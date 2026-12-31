@@ -228,7 +228,8 @@ function crearCoreografia(cancion, nivel, opciones, dia) {
     const espejo = Math.floor(i / 4) % 2;
     for (const p of modelo.pasos) {
       const c = compas.casillas[p.k], mano = espejo ? 1 - p.mano : p.mano;
-      if (p.patada) { propuestas.push({ t: c.t, patada: true, mano }); continue; }
+      // En Suave abundan los compases de un solo golpe: uno para la pierna y otro para la mano.
+      if (p.patada && (nivel !== 'suave' || modelo.pasos.length > 1 || i % 2)) { propuestas.push({ t: c.t, patada: true, mano }); continue; }
       const sola = modelo.pasos.every((q) => q === p || Math.abs(compas.casillas[q.k].t - c.t) >= HUECO_MANO);
       if (cfg.dobles && sola && c.fuerza >= muyFuerte && i - ultimaDoble >= 2) {
         ultimaDoble = i; propuestas.push({ t: c.t, doble: true, arriba: p.arriba });
@@ -281,7 +282,7 @@ const LADOS = ['puerta', 'izquierda', 'derecha'];
 const MAX_NOTAS = 20000, MAX_BARRAS = 2000, MAX_MINAS = 5000, MAX_TIEMPO = 3600;
 // Cambia cuando cambia el reparto de movimientos. Las guardadas con otro reparto se
 // vuelven a crear al jugarlas. Las primeras no llevaban número.
-const VERSION_COREO = 2;
+const VERSION_COREO = 3;
 const alDia = (datos) => !!datos && datos.version === VERSION_COREO;
 const coreosAntiguas = (coreos) => Object.values(coreos || {}).some((c) => c && !alDia(c));
 const milisegundos = (t) => Math.round(t * 1000) / 1000;
@@ -346,13 +347,16 @@ function coreografiaDe(cancion, nivel, opciones, dia) {
   return espejo ? espejoCoreografia(coreo) : coreo;
 }
 
-// La que se juega. Si la guardada lleva un reparto anterior, se genera la de ahora. Si al quitar movimientos se pierde algo de la guardada, se
-// genera de nuevo con esos movimientos: filtrarla dejaría compases enteros vacíos.
+// La que se juega. Si la guardada lleva un reparto anterior, se genera la de
+// ahora. Si al quitar movimientos se pierde algo de la guardada, se genera de nuevo
+// con esos movimientos: filtrarla dejaría compases enteros vacíos.
 function coreografiaParaJugar(cancion, nivel, opciones, dia) {
   const guardada = desempaquetarCoreografia(cancion.coreos && cancion.coreos[nivel]);
   const cuantos = (c) => c.notas.length + c.barras.length + c.minas.length;
   const completa = guardada && alDia(cancion.coreos[nivel]) && cuantos(filtrarCoreografia(guardada, opciones)) === cuantos(guardada);
-  return coreografiaDe(completa ? cancion : { ...cancion, coreos: null }, nivel, opciones, dia);
+  const coreo = coreografiaDe(completa ? cancion : { ...cancion, coreos: null }, nivel, opciones, dia);
+  // Si de esta canción ya no sale ningún golpe, vale más la que tenía.
+  return guardada && !coreo.notas.length ? coreografiaDe(cancion, nivel, opciones, dia) : coreo;
 }
 
 // La coreografía guardada trae todos los movimientos. Lo que la usuaria

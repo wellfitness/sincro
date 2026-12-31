@@ -296,7 +296,7 @@ async function enviarFotograma() {
 // ---------- Postura ----------
 function colocarDianas(c) {
   const lim = (x) => Math.min(W - RADIO - 10, Math.max(RADIO + 10, x));
-  const alto = Math.max(techoDianas(altoFigura()), c.y - 1.35 * c.w), lado = Math.max(alto + 120, c.y - 0.1 * c.w);
+  const alto = Math.max(techoDianas(altoFigura(), suelo()), c.y - 1.35 * c.w), lado = Math.max(alto + 120, c.y - 0.1 * c.w);
   // Con patadas se separan las dianas de arriba para ver bien las botas. Con un cuerpo más pequeño, todo se acerca.
   const e = altoFigura() / FIGURA.alto, dentroX = Math.max(RADIO + 12, (conPatadas() ? 140 : 0) * e, 0.72 * c.w), fueraX = Math.max(dentroX + (conPatadas() ? 110 : 2 * RADIO + 12) * e, 1.65 * c.w);
   dianas = [[-fueraX, lado], [-dentroX, alto], [dentroX, alto], [fueraX, lado]].map(([x, y]) => ({ x: lim(c.x + x), y }));
@@ -1282,6 +1282,7 @@ function alMenu() { arranque++; cerrarSesion(); fase = 'menu'; pausa = false; si
 // ---------- Canciones de la librería de Luchar ----------
 let visibles = [];
 const cacheRadar = new Map();
+let enPanel = null;
 const nivelesDe = (c) => {
   const lista = nivelesConCoreografia(c.coreos);
   return lista.length ? lista.map((n) => NOMBRE_NIVEL[n]).join(', ') : 'sin coreografía guardada';
@@ -1296,7 +1297,7 @@ async function cargarMarcas() {
 async function cargarCanciones() {
   listaCanciones = await LucharDB.canciones();
   for (const id of marcadas) if (!listaCanciones.some((c) => c.id === id)) marcadas.delete(id);
-  cacheRadar.clear();
+  cacheRadar.clear(); sinRenovar.clear();
   $('sinCanciones').hidden = listaCanciones.length > 0;
   const guardada = leerAjustes().cancionId;
   cancionId = listaCanciones.some((c) => c.id === guardada) ? guardada : null;
@@ -1384,11 +1385,12 @@ function pintarFranja() {
   $('franjaCancion').textContent = c ? c.title || 'Sin título' : 'Elige una canción';
   $('franjaNivel').textContent = c ? `Nivel ${NOMBRE_NIVEL[nivel()].toLowerCase()}` : '';
   // «Unos» porque al quitar movimientos la coreografía se rehace al empezar.
-  document.querySelectorAll('[data-golpes]').forEach((s) => { const golpes = c?.coreos?.[s.dataset.golpes]?.notas?.length; s.textContent = golpes ? `Unos ${golpes} golpes en esta canción` : ''; });
+  document.querySelectorAll('[data-golpes]').forEach((s) => { const golpes = !porRenovar(c) && c?.coreos?.[s.dataset.golpes]?.notas?.length; s.textContent = golpes ? `Unos ${golpes} golpes en esta canción` : ''; });
 }
 
 // Panel lateral: radar de la coreografía del nivel elegido y datos de la canción.
 function pintarPanel(id) {
+  enPanel = id;
   const c = listaCanciones.find((x) => x.id === id) || null;
   const wrap = $('radarWrap');
   $('editarTempo').disabled = !c;
@@ -1402,12 +1404,17 @@ function pintarPanel(id) {
   const n = nivel(), clave = `${c.id}:${n}`;
   $('radarFootSong').textContent = c.title || 'Sin título';
   $('radarFootDiff').textContent = NOMBRE_NIVEL[n];
-  if (!cacheRadar.has(clave)) {
+  const renovando = porRenovar(c);
+  if (renovando) renovar(c.id);
+  else if (!cacheRadar.has(clave)) {
     const coreo = desempaquetarCoreografia(c.coreos && c.coreos[n]);
     cacheRadar.set(clave, coreo ? calcularRadar(coreo, c.duration, c.bpm) : null);
   }
   const radar = cacheRadar.get(clave);
-  if (!radar) {
+  if (renovando) {
+    wrap.classList.add('radar-empty');
+    wrap.innerHTML = '<div class="radar-placeholder">Poniendo al día la coreografía…</div>';
+  } else if (!radar) {
     wrap.classList.add('radar-empty');
     wrap.innerHTML = `<div class="radar-placeholder">Esta canción no tiene coreografía guardada en ${NOMBRE_NIVEL[n]}.</div>`;
   } else {
@@ -1515,15 +1522,39 @@ function abrirTempo() {
 function cerrarTempo() { $('tempoModal').classList.remove('show'); $('editarTempo').focus(); }
 
 const crearCoreos = (c) => Object.fromEntries(NIVELES.map((n) => [n, empaquetarCoreografia(crearCoreografia(c, n, TODOS_LOS_MOVIMIENTOS, 'guardada'))]));
-// Una canción con el reparto de movimientos anterior se pone al día al jugarla, para
-// que el radar y los golpes de la lista digan lo que se juega. Si no se puede guardar,
-// se juega igual, porque el reparto nuevo se genera al vuelo.
-async function ponerAlDia(song) {
-  const coreos = crearCoreos(cancion);
-  try { await LucharDB.actualizarCancion(song.id, { ...song, coreos }); } catch (e) { console.warn('[Luchar] No he podido guardar la coreografía nueva:', e); return; }
+const hayGolpes = (coreos) => NIVELES.some((n) => coreos[n].notas.length > 0);
+// Una canción con el reparto de movimientos anterior se pone al día al verla en el panel
+// o al jugarla, para que el radar y los golpes digan lo que se juega. Si no se puede,
+// se queda como está y se juega igual. `sinRenovar` evita intentarlo una y otra vez.
+const sinRenovar = new Set();
+const porRenovar = (c) => !!c && !sinRenovar.has(c.id) && coreosAntiguas(c.coreos);
+async function ponerAlDia(song, lista) {
+  const coreos = crearCoreos(lista);
+  let hecho = false;
+  try {
+    // Si en otra pestaña se ha borrado o se le ha cambiado el tempo, no se toca.
+    hecho = hayGolpes(coreos) && await LucharDB.actualizarCancion(song.id, (c) => (c.bpm === song.bpm && c.offsetSec === song.offsetSec ? { ...c, coreos } : null));
+  } catch (e) { console.warn('[Luchar] No he podido guardar la coreografía nueva:', e); }
+  if (!hecho) { sinRenovar.add(song.id); return; }
   const enLista = listaCanciones.find((x) => x.id === song.id);
   if (enLista) enLista.coreos = coreos;
   NIVELES.forEach((n) => cacheRadar.delete(`${song.id}:${n}`));
+}
+
+// Desde el panel van de una en una y solo interesa la última que se ha mirado.
+let renovando = false;
+async function renovar(id) {
+  if (renovando || preparando || fase !== 'menu') return;
+  renovando = true;
+  try {
+    const song = await LucharDB.cancion(id);
+    if (!song?.audioBlob) throw new Error('Sin audio');
+    const buffer = await ensureAudioCtx().decodeAudioData(await song.audioBlob.arrayBuffer());
+    await ponerAlDia(song, cancionDeBiblioteca(song, buffer));
+  } catch (e) { console.warn('[Luchar] No he podido poner al día la canción:', e); sinRenovar.add(id); }
+  renovando = false;
+  if (enPanel !== null) pintarPanel(enPanel);
+  pintarFranja();
 }
 
 // Al guardar se regeneran las tres coreografías desde el audio guardado, para
@@ -1543,8 +1574,8 @@ async function guardarTempo() {
     const buffer = await ensureAudioCtx().decodeAudioData((await song.audioBlob.arrayBuffer()).slice(0));
     const nueva = crearCancion({ id: song.id, nombre: song.title, buffer, bpm, inicio, dur: song.duration || undefined, densidad: song.densidad });
     const coreos = crearCoreos(nueva);
-    if (!NIVELES.some((n) => coreos[n].notas.length > 0)) throw new Aviso('Con este tempo no sale ningún golpe. Prueba con otro.');
-    await LucharDB.actualizarCancion(song.id, { ...song, bpm, offsetSec: inicio, coreos });
+    if (!hayGolpes(coreos)) throw new Aviso('Con este tempo no sale ningún golpe. Prueba con otro.');
+    if (!await LucharDB.actualizarCancion(song.id, (g) => ({ ...g, bpm, offsetSec: inicio, coreos }))) throw new Aviso('Esta canción ya no está en tu librería de Luchar.');
     cancion = null;
     await cargarCanciones();
     cerrarTempo();
@@ -1574,7 +1605,7 @@ async function bajarDetector(sigue) {
   catch (e) { console.error(e); throw new Aviso('No se ha podido descargar el detector. Comprueba la conexión y vuelve a intentarlo.'); }
   finally { clearTimeout(mostrarBarra); if (sigue()) $('descarga').hidden = true; }
 }
-function soltarBotones() { preparando = false; $('descarga').hidden = true; rehabilitar(); }
+function soltarBotones() { preparando = false; $('descarga').hidden = true; rehabilitar(); if (fase === 'menu' && enPanel !== null) { pintarPanel(enPanel); pintarFranja(); } }
 async function jugar() {
   const id = enJuego();
   if (id === null) { avisar('Elige una canción de tu biblioteca.'); return; }
@@ -1595,7 +1626,7 @@ async function jugar() {
       const buffer = await ensureAudioCtx().decodeAudioData((await song.audioBlob.arrayBuffer()).slice(0));
       if (!sigue()) return;
       if (cancion?.id !== song.id || cancion.coreos !== song.coreos) cancion = cancionDeBiblioteca(song, buffer);
-      if (coreosAntiguas(song.coreos)) { await ponerAlDia(song); if (!sigue()) return; }
+      if (coreosAntiguas(song.coreos)) { await ponerAlDia(song, cancion); if (!sigue()) return; }
     } catch (e) {
       // En una partida, una canción que no se puede abrir no corta las demás.
       if (!sesion || !sigue()) throw e;

@@ -197,10 +197,18 @@ function guardarCancion(datos) {
   }).then(() => alta.id);
 }
 
-function actualizarCancion(id, datos) {
+// `cambiar` recibe la canción tal como está guardada y devuelve cómo queda, o null
+// para no tocarla. Se lee y se escribe en la misma transacción, así no se pisa un
+// cambio hecho en otra pestaña ni vuelve una canción borrada. Dice si ha escrito.
+function actualizarCancion(id, cambiar) {
+  let hecho = false;
   return _escribir('canciones', (tx) => {
-    tx.objectStore('canciones').put({ ...normalizarCancion(datos), id });
-  }).then(() => id);
+    const almacen = tx.objectStore('canciones'), peticion = almacen.get(id);
+    peticion.onsuccess = () => {
+      const nueva = peticion.result && cambiar(peticion.result);
+      if (nueva) { almacen.put({ ...normalizarCancion(nueva), id }); hecho = true; }
+    };
+  }).then(() => hecho);
 }
 
 const borrarCancion = (id) => _escribir(['canciones', 'runs'], (tx) => _borrarConPartidas(tx, [id]));

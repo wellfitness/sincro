@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import pkg from '../stepmania-web/js/luchar-db.js';
 const { NIVELES, chartKeyDeNivel, normalizarCancion, normalizarPartida, nivelesConCoreografia } = pkg;
 
@@ -124,5 +124,31 @@ describe('normalizarPartida', () => {
     expect(r.judgments.c).toBeUndefined();
     expect(r.judgments.d).toBeUndefined();
     expect(r.judgments.e).toBe(true);
+  });
+});
+
+describe('actualizarCancion', () => {
+  // Un almacén en memoria con lo justo que usa actualizarCancion: leer y escribir en la misma transacción.
+  const filas = new Map();
+  const almacen = (tx) => ({
+    get: (id) => { const p = {}; queueMicrotask(() => { p.result = filas.get(id); p.onsuccess(); queueMicrotask(() => tx.oncomplete()); }); return p; },
+    put: (f) => { filas.set(f.id, f); },
+  });
+  const db = { transaction: () => { const tx = {}; tx.objectStore = () => almacen(tx); return tx; } };
+  beforeEach(() => {
+    filas.clear(); filas.set(7, { ...normalizarCancion({ title: 'Una', bpm: 120, offsetSec: 0, coreos: { normal: 'vieja' } }), id: 7 });
+    globalThis.indexedDB = { open: () => { const p = { result: db }; queueMicrotask(() => p.onsuccess()); return p; } };
+  });
+  afterEach(() => { delete globalThis.indexedDB; });
+  it('cambia lo que hay guardado en ese momento y conserva lo demás', async () => {
+    expect(await pkg.actualizarCancion(7, (c) => ({ ...c, coreos: { normal: 'nueva' } }))).toBe(true);
+    expect(filas.get(7)).toMatchObject({ id: 7, title: 'Una', bpm: 120, coreos: { normal: 'nueva' } });
+  });
+  it('no resucita una canción borrada ni escribe si no hay nada que cambiar', async () => {
+    expect(await pkg.actualizarCancion(7, () => null)).toBe(false);
+    expect(filas.get(7).coreos).toEqual({ normal: 'vieja' });
+    filas.clear();
+    expect(await pkg.actualizarCancion(7, (c) => ({ ...c, coreos: {} }))).toBe(false);
+    expect(filas.size).toBe(0);
   });
 });

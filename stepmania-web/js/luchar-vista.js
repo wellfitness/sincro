@@ -52,9 +52,9 @@ function colocarCamara(video, { k, cx, pie }, suelo) {
 }
 
 // Lo más alto que puede ir el centro de una diana. Baja con la figura, para que las de
-// arriba queden siempre a la misma altura del cuerpo y dentro de lo que ve la cámara.
+// arriba queden siempre a la misma altura del cuerpo, en cualquier ventana, y dentro de lo que ve la cámara.
 const TECHO = 138;
-const techoDianas = (altura = FIGURA.alto) => H - FIGURA.pie - (H - FIGURA.pie - TECHO) * altura / FIGURA.alto;
+const techoDianas = (altura = FIGURA.alto, suelo = H) => suelo - FIGURA.pie - (H - FIGURA.pie - TECHO) * altura / FIGURA.alto;
 
 const api = { W, H, MAX_PIXELES, calcularVista, FIGURA, ENTERA, encuadreDe, colocarCamara, techoDianas };
 if (typeof window !== 'undefined') window.LucharVista = api;

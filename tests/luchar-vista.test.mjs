@@ -61,6 +61,12 @@ describe('encuadre del cuerpo entero', () => {
       expect(r.y).toBeLessThan(techoDianas(alto) - 20);
     });
   }
+  it('en una ventana más alta también se puede empezar llenando el 92 % de la cámara', () => {
+    for (const suelo of [720, 840, 946]) {
+      const p = persona({ alto: 0.92, pie: 0.985 }), r = colocarCamara(video, encuadreDe(p, video), suelo);
+      expect(r.y).toBeLessThan(techoDianas(FIGURA.alto, suelo) - 20);
+    }
+  });
   it('las dianas de arriba bajan con la figura y con tu imagen siguen donde estaban', () => {
     expect(techoDianas(FIGURA.alto)).toBe(138);
     const sobre = (alto) => (720 - FIGURA.pie - techoDianas(alto)) / alto;

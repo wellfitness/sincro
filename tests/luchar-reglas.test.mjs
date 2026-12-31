@@ -131,6 +131,12 @@ describe('crearDetectorLateral', () => {
     expect(d.abre({ fuera: 0.2, alza: 0 })).toBe(false);
     expect(d.abre({ fuera: 0.9, alza: 0.3 })).toBe(true);
   });
+  it('al apoyar el pie, aunque quede lejos, la siguiente vuelve a contar', () => {
+    const d = crearDetectorLateral();
+    expect(d.abre({ fuera: 1, alza: 0.4 })).toBe(true);
+    expect(d.abre({ fuera: 0.9, alza: 0.02 })).toBe(false);
+    expect(d.abre({ fuera: 1, alza: 0.4 })).toBe(true);
+  });
   it('un paso al lado con el pie en el suelo no cuenta, ni una rodillada de frente', () => {
     const d = crearDetectorLateral();
     expect(d.abre({ fuera: 1.2, alza: 0.05 })).toBe(false);

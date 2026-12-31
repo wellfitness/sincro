@@ -79,12 +79,13 @@ function crearDetectorPie({ hist = 25 } = {}) {
 // Patada lateral: el tobillo se aleja de su cadera hacia fuera con el pie en el
 // aire. Las dos medidas van en anchos de hombros. `alza` es lo que sube ese pie
 // sobre el otro, así un paso al lado no cuenta. Basta con abrir unos 25 grados.
-const LATERAL = { fuera: 0.8, alza: 0.2, vuelta: 0.5 };
+// Vuelve a contar al recoger la pierna o al apoyar el pie, aunque quede lejos.
+const LATERAL = { fuera: 0.8, alza: 0.2, vuelta: 0.5, apoyo: 0.1 };
 function crearDetectorLateral() {
   let abierta = false;
   return {
     abre({ fuera, alza }) {
-      if (fuera < LATERAL.vuelta) abierta = false;
+      if (fuera < LATERAL.vuelta || alza < LATERAL.apoyo) abierta = false;
       if (abierta || fuera < LATERAL.fuera || alza < LATERAL.alza) return false;
       return (abierta = true);
     },
