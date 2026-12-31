@@ -183,7 +183,7 @@ Correcciones de la auditoría de calidad y UX del 13 de noviembre de 2026. Se do
 Se juega de pie delante de la cámara, sin alfombra ni guitarra. Decisiones de Elena que no se cambian sin preguntarle:
 
 - **Cualquier mano vale** en cada guante. Las botas sí piden la pierna de su lado. Hay patada de frente (carriles 4 y 5) y lateral (6 y 7), y una de cada tres es lateral. La lateral cuenta con abrir la pierna unos 25 grados con el pie en el aire (`crearDetectorLateral`). `crearArbitroPatadas` evita que una misma patada cuente dos veces.
-- **Más golpes y patadas, menos trampas y esquivas** (Elena, 31-dic-2026). Las cifras están en `NIVELES` y en los ciclos de `crearCoreografia`. Al cambiar el reparto se sube `VERSION_COREO`, y las canciones guardadas con el anterior se ponen al día al elegirlas en la lista o al jugarlas.
+- **Más golpes y patadas, menos trampas y esquivas** (Elena, 31-dic-2026). Las cifras están en `NIVELES` y en los ciclos de `crearCoreografia`. Al cambiar el reparto se sube `VERSION_COREO`, y las canciones guardadas con el anterior se ponen al día al elegirlas en la lista o al jugarlas (las de más de diez minutos o sin tempo, solo al jugarlas).
 - **Los círculos de patada miden lo mismo que los de puño** (`RADIO`) y van fuera del cuerpo.
 - **Esquivar, saltar y agacharse cuentan para la nota.** Precisión = (Perfecto + 0,7·Bien + 0,4·Vale + obstáculos superados) / (notas + obstáculos + trampas tocadas + 0,25·golpes al aire). Letras S ≥ 95, A ≥ 85, B ≥ 70, C ≥ 50 y D.
 - **La figura tiene que caber entera.** No se empieza si no se ven los tobillos.
@@ -231,7 +231,7 @@ Puntos de entrada sin shell (debug, link directo):
 
 Para los Python: `python test_pad.py` desde PowerShell (Python 3.x estándar, sin paquetes).
 
-Para tests: `pnpm install` → `pnpm test` (~7 s, 584 tests). Ver sección Tests.
+Para tests: `pnpm install` → `pnpm test` (~7 s, 585 tests). Ver sección Tests.
 
 ---
 
@@ -262,7 +262,7 @@ Para tests: `pnpm install` → `pnpm test` (~7 s, 584 tests). Ver sección Tests
 
 ## Tests
 
-Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 584 tests en 42 archivos, ~7 s.**
+Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin navegador; lo demás (render, Web Audio, Gamepad, IndexedDB) se valida jugando. **Total: 585 tests en 42 archivos, ~7 s.**
 
 - `tests/parser.test.mjs` — 23 tests del parser `.ssc/.sm`.
 - `tests/difficulty-tiers.test.mjs` — 23 tests del filtrado por dificultad.
@@ -285,7 +285,7 @@ Suite con **Vitest**. Filosofía: testeamos lo matemáticamente verificable sin 
 - `tests/gh-generated-hopos.test.mjs` — 3 tests de las notas HOPO generadas en Experto.
 - `tests/sm-tempo.test.mjs` — 4 tests de los pulsos y `#BPMS` con varios tempos.
 - `tests/asset-version.test.mjs` — 4 tests de la versión en las direcciones de JS y CSS y del precache.
-- `tests/luchar-*.test.mjs` — 258 tests en 21 archivos: reglas y puntuación, coreografías y cantidad de golpes, base de datos y copia de seguridad, partida de varias canciones, mejor marca, detector, calidad, vigía, vista y escenarios. `luchar-autostepper` y `luchar-biblioteca` cargan la página real sobre un DOM mínimo.
+- `tests/luchar-*.test.mjs` — 259 tests en 21 archivos: reglas y puntuación, coreografías y cantidad de golpes, base de datos y copia de seguridad, partida de varias canciones, mejor marca, detector, calidad, vigía, vista y escenarios. `luchar-autostepper` y `luchar-biblioteca` cargan la página real sobre un DOM mínimo.
 
 **Doble export CJS** en archivos source para que Vitest pueda `import`: `if (typeof module !== 'undefined' && module.exports) module.exports = api;` al final del módulo (ver `parser.js:275-289`, `difficulty-tiers.js:259-274`).
 

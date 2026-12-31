@@ -291,6 +291,12 @@ describe('coreografiaParaJugar', () => {
     const c = coreografiaParaJugar({ ...cancion, coreos: { normal: { ...antigua, notas: antigua.notas.slice(0, 3) } } }, 'normal', TODO, 'guardada');
     expect(c).toEqual(crearCoreografia(cancion, 'normal', TODO, 'guardada'));
   });
+  it('desde la lista solo se ponen al día las canciones con tempo y de diez minutos como mucho', () => {
+    const song = { bpm: 128, offsetSec: 0.2, duration: 240 };
+    expect(pkg.ligeraDePonerAlDia(song)).toBe(true);
+    expect(pkg.ligeraDePonerAlDia({ ...song, duration: 600 })).toBe(true);
+    for (const pesada of [{ duration: 601 }, { duration: 3600 }, { duration: null }, { bpm: null }, { bpm: 1000 }, { offsetSec: null }, { offsetSec: undefined }]) expect(pkg.ligeraDePonerAlDia({ ...song, ...pesada })).toBe(false);
+  });
   it('si al crearla de nuevo no sale ningún golpe, se juega la que había', () => {
     const muda = { ...cancion, dur: 5, coreos: { normal: { ...guardada, version: 1 } } };
     expect(crearCoreografia(muda, 'normal', TODO, 'guardada').notas).toEqual([]);

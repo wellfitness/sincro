@@ -285,6 +285,10 @@ const MAX_NOTAS = 20000, MAX_BARRAS = 2000, MAX_MINAS = 5000, MAX_TIEMPO = 3600;
 const VERSION_COREO = 3;
 const alDia = (datos) => !!datos && datos.version === VERSION_COREO;
 const coreosAntiguas = (coreos) => Object.values(coreos || {}).some((c) => c && !alDia(c));
+// Buscar el tempo o analizar un audio muy largo bloquea la página varios segundos. Esas
+// canciones no se ponen al día al mirarlas en la lista, solo al jugarlas.
+const MAX_EN_LISTA = 600;
+const ligeraDePonerAlDia = ({ bpm, offsetSec, duration }) => bpm >= 40 && bpm <= 300 && Number.isFinite(offsetSec) && duration > 0 && duration <= MAX_EN_LISTA;
 const milisegundos = (t) => Math.round(t * 1000) / 1000;
 
 function empaquetarCoreografia(coreo, version = VERSION_COREO) {
@@ -372,7 +376,7 @@ function filtrarCoreografia(coreo, opciones) {
 }
 
 const api = { PASO_SONIDO, NIVELES, HUECO_MANO, HUECO_PATADA, DENSIDADES, encajarPulso, afinarPulso, elegirPulso, escuchar, crearCancion, cancionDeBiblioteca, detectarPulso, crearCoreografia, coreografiaDe, coreografiaParaJugar,
-  TIPOS_BARRA, LADOS, VERSION_COREO, coreosAntiguas, empaquetarCoreografia, desempaquetarCoreografia, filtrarCoreografia, espejoCoreografia };
+  TIPOS_BARRA, LADOS, VERSION_COREO, coreosAntiguas, ligeraDePonerAlDia, empaquetarCoreografia, desempaquetarCoreografia, filtrarCoreografia, espejoCoreografia };
 if (typeof window !== 'undefined') window.LucharMusica = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

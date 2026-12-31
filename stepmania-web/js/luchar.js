@@ -6,7 +6,7 @@
 //  (core.js, scores.js) ni de los demás scripts de Luchar.
 // ============================================================================
 const { VENTANAS, MARGEN, ventanasDe, margenDe, juzgar, crearGolpeadorManos, crearDetectorPie, crearDetectorLateral, crearArbitroPatadas, lineaPie, elegirNota, ajustarRetraso } = window.LucharReglas;
-const { cancionDeBiblioteca, coreografiaParaJugar, crearCancion, crearCoreografia, coreosAntiguas, empaquetarCoreografia, desempaquetarCoreografia } = window.LucharMusica;
+const { cancionDeBiblioteca, coreografiaParaJugar, crearCancion, crearCoreografia, coreosAntiguas, ligeraDePonerAlDia, empaquetarCoreografia, desempaquetarCoreografia } = window.LucharMusica;
 const { NIVELES, nivelesConCoreografia } = window.LucharDB;
 const { ETIQUETAS: ETIQUETAS_RADAR, calcularRadar, valoresDe } = window.LucharRadar;
 const { ORDENES, ORDEN_POR_DEFECTO, cancionesVisibles, elegirAlAzar, mejoresMarcas } = window.LucharSelector;
@@ -1404,16 +1404,16 @@ function pintarPanel(id) {
   const n = nivel(), clave = `${c.id}:${n}`;
   $('radarFootSong').textContent = c.title || 'Sin título';
   $('radarFootDiff').textContent = NOMBRE_NIVEL[n];
-  const renovando = porRenovar(c);
-  if (renovando) renovar(c.id);
-  else if (!cacheRadar.has(clave)) {
+  const antigua = porRenovar(c), enLista = antigua && ligeraDePonerAlDia(c);
+  if (enLista) renovar(c.id);
+  else if (!antigua && !cacheRadar.has(clave)) {
     const coreo = desempaquetarCoreografia(c.coreos && c.coreos[n]);
     cacheRadar.set(clave, coreo ? calcularRadar(coreo, c.duration, c.bpm) : null);
   }
   const radar = cacheRadar.get(clave);
-  if (renovando) {
+  if (antigua) {
     wrap.classList.add('radar-empty');
-    wrap.innerHTML = '<div class="radar-placeholder">Poniendo al día la coreografía…</div>';
+    wrap.innerHTML = `<div class="radar-placeholder">${enLista ? 'Poniendo al día la coreografía…' : 'La coreografía se pondrá al día al jugar esta canción.'}</div>`;
   } else if (!radar) {
     wrap.classList.add('radar-empty');
     wrap.innerHTML = `<div class="radar-placeholder">Esta canción no tiene coreografía guardada en ${NOMBRE_NIVEL[n]}.</div>`;
