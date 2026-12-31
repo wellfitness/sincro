@@ -45,7 +45,7 @@ function flecha(g, x, y, r, giro, color) {
   g.closePath(); g.fill(); g.restore();
 }
 // El color dice de qué lado es la diana. Vale cualquier mano.
-const colorCarril = (c) => (c === 0 || c === 1 || c === 4 ? COLOR.lado : COLOR.rosa);
+const colorCarril = (c) => (c === 0 || c === 1 || c === 4 || c === 6 ? COLOR.lado : COLOR.rosa);
 
 // Celda de la hoja de piezas con un borde de un píxel, para que se distinga en
 // cualquier escenario.
@@ -61,9 +61,9 @@ function tenir(original, color) {
   x.drawImage(original, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, l.width, l.height);
   return l;
 }
-// Guante (carriles 0 a 3) o bota (4 y 5) del color de su lado. Si la hoja de
+// Guante (carriles 0 a 3) o bota (4 a 7) del color de su lado. Si la hoja de
 // piezas no se ha podido descargar, un círculo con el mismo color.
-const golpe = (carril) => (piezas ? recortada([0, 0, 1, 1, 2, 3][carril], COLOR.oscuro) : pieza('reserva' + carril, GRANDE, (x) => {
+const golpe = (carril) => (piezas ? recortada([0, 0, 1, 1, 2, 3, 2, 3][carril], COLOR.oscuro) : pieza('reserva' + carril, GRANDE, (x) => {
   x.beginPath(); x.arc(0, 0, 44, 0, 7); x.fillStyle = colorCarril(carril); x.fill(); x.lineWidth = 6; x.strokeStyle = COLOR.oscuro; x.stroke();
 }));
 // El mismo, sin color, para los que se escapan.

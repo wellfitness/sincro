@@ -99,7 +99,8 @@ function leerCopia(archivos) {
     const coreos = {};
     for (const nivel of NIVELES) {
       const coreo = musica.desempaquetarCoreografia(item.coreos && item.coreos[nivel]);
-      if (coreo) coreos[nivel] = musica.empaquetarCoreografia(coreo);
+      // Conserva si es de un reparto anterior, para que el juego la vuelva a crear.
+      if (coreo) coreos[nivel] = musica.empaquetarCoreografia(coreo, item.coreos[nivel].version === musica.VERSION_COREO ? musica.VERSION_COREO : 1);
     }
     const cancion = db.normalizarCancion({ ...item, coreos });
     canciones.push({ idOriginal: item.id, cancion, audio: { nombre: item.audio, bytes, tipo: TIPOS[extension(item.audio)] || 'application/octet-stream' } });

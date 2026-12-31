@@ -38,8 +38,8 @@ describe('la coreografía se puede jugar', () => {
         const { notas, barras, minas } = crear(cancionCon(cada(30 / bpm, 80), { bpm }), nivel);
         expect(notas.length).toBeGreaterThan(0);
         expect(barras.length).toBeGreaterThan(0);
-        // Carriles 0 y 1 son la mano izquierda, 2 y 3 la derecha, 4 y 5 las patadas.
-        for (const [carriles, hueco] of [[[0, 1], 0.45], [[2, 3], 0.45], [[4, 5], 0.8]]) {
+        // Carriles 0 y 1 son la mano izquierda, 2 y 3 la derecha, 4 y 5 las patadas y 6 y 7 las laterales.
+        for (const [carriles, hueco] of [[[0, 1], 0.45], [[2, 3], 0.45], [[4, 5, 6, 7], 0.8]]) {
           const tiempos = notas.filter((n) => carriles.includes(n.carril)).map((n) => n.t).sort((a, b) => a - b);
           tiempos.slice(1).forEach((t, i) => expect(t - tiempos[i]).toBeGreaterThanOrEqual(hueco - 1e-6));
         }
@@ -52,9 +52,50 @@ describe('la coreografía se puede jugar', () => {
     const cancion = cancionCon(cada(0.5, 80));
     expect(crear(cancion)).toEqual(crear(cancion));
   });
-  it('sin patadas no hay notas en los carriles 4 y 5', () => {
+  it('sin patadas no hay notas en los carriles 4 a 7', () => {
     const { notas } = crearCoreografia(cancionCon(cada(0.5, 80)), 'normal', { ...TODO, patadas: false }, '2026-12-25');
     expect(notas.every((n) => n.carril < 4)).toBe(true);
+  });
+});
+
+describe('reparto de movimientos', () => {
+  // Dos minutos y medio a 128 pulsos, con un golpe en cada medio pulso.
+  const cancion = cancionCon(cada(30 / 128, 150), { bpm: 128, dur: 150 });
+  const cuenta = (nivel) => {
+    const { notas, barras, minas } = crear(cancion, nivel), de = (tipo) => barras.filter((b) => b.tipo === tipo).length;
+    return { golpes: notas.filter((n) => n.carril < 4).length, patadas: notas.filter((n) => n.carril >= 4).length, laterales: notas.filter((n) => n.carril >= 6).length,
+      agacharse: de('agacharse'), salto: de('salto'), objeto: de('objeto'), minas: minas.length, orden: barras.map((b) => b.t).sort((a, b) => a - b) };
+  };
+  it('en normal hay pocas trampas y obstáculos', () => {
+    const c = cuenta('normal');
+    expect(c.minas).toBeGreaterThanOrEqual(5); expect(c.minas).toBeLessThanOrEqual(11);
+    expect(c.agacharse).toBeLessThanOrEqual(10);
+    expect(c.salto).toBeLessThanOrEqual(5);
+    expect(c.objeto).toBeLessThanOrEqual(5);
+    expect(Math.min(c.agacharse, c.salto, c.objeto)).toBeGreaterThan(2);
+  });
+  for (const nivel of ['suave', 'normal', 'intenso']) it('en ' + nivel + ' los golpes y patadas mandan sobre lo que hay que evitar', () => {
+    const c = cuenta(nivel);
+    expect(c.golpes + c.patadas).toBeGreaterThan(3 * (c.minas + c.orden.length));
+    // Entre dos obstáculos hay al menos tres compases para pegar.
+    c.orden.slice(1).forEach((t, i) => expect(t - c.orden[i]).toBeGreaterThanOrEqual(12 * 60 / 128));
+  });
+  it('dos trampas seguidas dejan al menos dos compases', () => {
+    for (const nivel of ['suave', 'normal', 'intenso']) {
+      const t = crear(cancion, nivel).minas.map((m) => m.t);
+      t.slice(1).forEach((x, i) => expect(x - t[i]).toBeGreaterThanOrEqual(8 * 60 / 128 - 1e-6));
+    }
+  });
+  for (const nivel of ['suave', 'normal', 'intenso']) it('en ' + nivel + ' una de cada tres patadas es lateral, con las dos piernas', () => {
+    const c = cuenta(nivel), { notas } = crear(cancion, nivel);
+    expect(c.laterales / c.patadas).toBeGreaterThan(0.22); expect(c.laterales / c.patadas).toBeLessThan(0.4);
+    expect(new Set(notas.filter((n) => n.carril >= 6).map((n) => n.carril)).size).toBe(2);
+  });
+  it('antes y después de una lateral hay tiempo para recoger la pierna', () => {
+    for (const nivel of ['suave', 'normal', 'intenso']) {
+      const pies = crear(cancion, nivel).notas.filter((n) => n.carril >= 4).sort((a, b) => a.t - b.t);
+      pies.slice(1).forEach((n, i) => { if (n.carril >= 6 || pies[i].carril >= 6) expect(n.t - pies[i].t).toBeGreaterThanOrEqual(1.2 - 1e-6); });
+    }
   });
 });
 
@@ -237,6 +278,19 @@ describe('coreografiaParaJugar', () => {
   it('con todos los movimientos se juega la guardada', () => {
     expect(coreografiaParaJugar(conGuardada, 'normal', TODO, 'guardada')).toEqual(coreografiaDe(conGuardada, 'normal', TODO, 'guardada'));
   });
+  it('una guardada con el reparto anterior se crea de nuevo', () => {
+    const { version, ...antigua } = guardada;
+    expect(version).toBe(pkg.VERSION_COREO);
+    const c = coreografiaParaJugar({ ...cancion, coreos: { normal: { ...antigua, notas: antigua.notas.slice(0, 3) } } }, 'normal', TODO, 'guardada');
+    expect(c).toEqual(crearCoreografia(cancion, 'normal', TODO, 'guardada'));
+  });
+  it('sabe qué canciones llevan el reparto anterior', () => {
+    const { version, ...antigua } = guardada;
+    expect(pkg.coreosAntiguas({ normal: antigua })).toBe(true);
+    expect(pkg.coreosAntiguas({ suave: guardada, normal: antigua })).toBe(true);
+    expect(pkg.coreosAntiguas({ normal: guardada })).toBe(false);
+    for (const nada of [null, undefined, {}]) expect(pkg.coreosAntiguas(nada)).toBe(false);
+  });
   it('al quitar movimientos se crea de nuevo, sin compases vacíos', () => {
     const NADA = { agacharse: false, patadas: false, trampas: false, saltar: false, esquivar: false };
     const c = coreografiaParaJugar(conGuardada, 'normal', NADA, 'guardada');
@@ -264,6 +318,9 @@ describe('espejoCoreografia', () => {
     expect(e.minas.map((m) => m.carril)).toEqual([1, 0]);
     expect(e.barras.map((b) => b.lado)).toEqual(['derecha', 'izquierda', 'puerta', undefined]);
     expect(e.barras.every((b) => b.estado === 'viva' && b.ok === false)).toBe(true);
+  });
+  it('intercambia las patadas laterales', () => {
+    expect(espejoCoreografia({ notas: [{ t: 1, carril: 6 }, { t: 2, carril: 7 }] }).notas.map((n) => n.carril)).toEqual([7, 6]);
   });
   it('no toca la original y aplicarlo dos veces la devuelve', () => {
     const copia = JSON.parse(JSON.stringify(coreo));

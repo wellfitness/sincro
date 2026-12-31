@@ -36,10 +36,10 @@ describe('radar de Luchar', () => {
 
   it('mide las barreras por minuto y las trampas por segundo', () => {
     const barras = Array.from({ length: 6 }, (_, i) => barra(i * 10));
-    const minas = Array.from({ length: 15 }, (_, i) => mina(i * 4));
+    const minas = Array.from({ length: 6 }, (_, i) => mina(i * 10));
     const r = calcularRadar(coreo([nota(1)], barras, minas), 60, 120);
     expect(r.barreras).toBeCloseTo(6 / TOPES.barrerasMin, 5);
-    expect(r.trampas).toBeCloseTo(0.25 / TOPES.trampasSeg, 5);
+    expect(r.trampas).toBeCloseTo(0.1 / TOPES.trampasSeg, 5);
   });
 
   it('no cuenta dos veces una misma nota y nunca pasa de 1', () => {

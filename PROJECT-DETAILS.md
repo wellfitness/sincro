@@ -660,7 +660,7 @@ Botón "Instalar app" en el shell: aparece cuando el navegador captura `beforein
   - **`fetch Google Fonts`**: stale-while-revalidate.
   - **Range requests passthrough** (`req.headers.has('range')`): el motor de audio carga segmentos, cachear esto los rompería.
   - **Cross-origin no same-origin passthrough**: no cacheamos blobs de audio ad-hoc; viven en IndexedDB.
-  - **`CACHE_VERSION = 'sincro-v101'`** (al 2026-12-28, modo Luchar). **Bumpear cada vez que cambien archivos del precache** para que los clientes detecten la nueva versión y purguen la antigua en `activate`. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. El precache incluye `/stepmania-web/js/zip.js` desde el bump anterior y los módulos `lane-remap.js`, `hold-ticks.js`, `gh-chart.js`, `gh-judge.js`, `gh-colors.js` y `sm-tempo.js` desde este.
+  - **`CACHE_VERSION = 'sincro-v102'`** (al 2026-12-31, patadas laterales de Luchar). **Bumpear cada vez que cambien archivos del precache** para que los clientes detecten la nueva versión y purguen la antigua en `activate`. Sin bump, los clientes con SW antiguo siguen sirviendo desde caché y los fixes nunca llegan. El precache incluye `/stepmania-web/js/zip.js` desde el bump anterior y los módulos `lane-remap.js`, `hold-ticks.js`, `gh-chart.js`, `gh-judge.js`, `gh-colors.js` y `sm-tempo.js` desde este.
 - **`pwa-bootstrap.js`**: registra el SW (solo https/localhost), expone `window.SincroPWA.{inShell, isInstalled, canInstall, promptInstall}`, captura `beforeinstallprompt` y dispara eventos custom `sincro-pwa-installable` / `sincro-pwa-installed` / `sincro-pwa-update-available`. Además (bloque B de la auditoría QA, 2026-11-15) hace el **bloqueo de dispositivos no compatibles** de forma común a todas las páginas: si la ruta es una página del motor (`play`, `stepmania-play`, `gh-play`, `autostepper`, `gh-autostepper`, `test-pad`, `rankings`, `calibration`), no está dentro del shell y el dispositivo no cumple (viewport ≥ 1024×600 y `pointer:fine`), redirige a `app.html`, que ya muestra el cuadro de bloqueo. `index.html`, `app.html` y `tutorial.html` quedan fuera a propósito porque la portada enlaza al tutorial y debe verse en móvil.
 - **`icons/icon.svg` + `icons/icon-maskable.svg`**: flechas DDR sobre gradiente turquesa→dorado. Maskable lleva 10% de padding interno (safe-zone). Chrome moderno y iOS 16+ aceptan SVG en manifest.
 
@@ -717,9 +717,9 @@ Desde un test: `import pkg from '../stepmania-web/js/parser.js'; const { parseSs
 - **`tests/gh-generated-hopos.test.mjs`** — 3 tests: las notas HOPO generadas en Experto.
 - **`tests/sm-tempo.test.mjs`** — 4 tests: los pulsos y `#BPMS` del generador de baile con varios tempos.
 - **`tests/asset-version.test.mjs`** — 4 tests: la versión `?v=N` en las direcciones de JS y CSS de los HTML y su presencia en el precache de `sw.js`.
-- **`tests/luchar-*.test.mjs`** — 228 tests en 21 archivos del modo Luchar. `luchar-autostepper` y `luchar-biblioteca` ejecutan el script real de la página en un contexto con un DOM mínimo, y si se cambia lo que lleva cada fila hay que actualizar sus ayudantes (`botonesDe`, `tituloDe`, `detalleDe`).
+- **`tests/luchar-*.test.mjs`** — 247 tests en 21 archivos del modo Luchar. `luchar-autostepper` y `luchar-biblioteca` ejecutan el script real de la página en un contexto con un DOM mínimo, y si se cambia lo que lleva cada fila hay que actualizar sus ayudantes (`botonesDe`, `tituloDe`, `detalleDe`).
 
-**Total: 554 tests (42 archivos), ~7 s.**
+**Total: 573 tests (42 archivos), ~7 s.**
 
 ### Lo que NO se testea (decisión consciente)
 

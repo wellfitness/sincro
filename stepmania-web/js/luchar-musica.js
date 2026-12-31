@@ -86,15 +86,20 @@ function azar(semilla) {
 }
 
 // Carriles: 0 pecho izquierdo, 1 cabeza izquierda, 2 cabeza derecha, 3 pecho derecho,
-// 4 patada izquierda, 5 patada derecha.
+// 4 patada izquierda, 5 patada derecha, 6 y 7 patada lateral de cada pierna.
 // `flechas` es el mínimo y el máximo por compás, según lo fuerte que suene. `hueco` es
-// la separación mínima en segundos. `bloque` es cada cuántos compases toca agacharse.
+// la separación mínima en segundos, `minas` la probabilidad de trampa cada dos pulsos
+// y `bloque`, cada cuántos pulsos toca agacharse. Mandan los golpes y las patadas: lo
+// que hay que evitar solo da variedad.
 const NIVELES = {
-  suave:   { flechas: [1, 3], hueco: 0.8,  dobles: false, minas: 0.12, bloque: 32 },
-  normal:  { flechas: [1, 4], hueco: 0.24, dobles: true,  minas: 0.2,  bloque: 16 },
-  intenso: { flechas: [3, 8], hueco: 0.2,  dobles: true,  minas: 0.3,  bloque: 16 },
+  suave:   { flechas: [1, 3], hueco: 0.8,  dobles: false, minas: 0.05, bloque: 64 },
+  normal:  { flechas: [1, 4], hueco: 0.24, dobles: true,  minas: 0.07, bloque: 32 },
+  intenso: { flechas: [3, 8], hueco: 0.2,  dobles: true,  minas: 0.12, bloque: 32 },
 };
 const HUECO_MANO = 0.45, HUECO_PATADA = 0.8;
+// Una patada lateral pide abrir la pierna y recogerla, así que necesita más sitio.
+// Lo es una de cada tres. Entre dos trampas van al menos dos compases.
+const HUECO_LATERAL = 1.2, CADA_LATERAL = 3, PULSOS_TRAMPA = 8;
 // Cuántos golpes lleva la canción, elegido al crearla. Se redondea hacia fuera
 // para que se note también en los compases que llevan uno o dos.
 const DENSIDADES = {
@@ -179,7 +184,7 @@ function crearCoreografia(cancion, nivel, opciones, dia) {
   const umbral = 0.2 * percentil(todas.map((c) => c.fuerza), 0.95), muyFuerte = percentil(todas.map((c) => c.fuerza), 0.85);
   const brillo = (c) => c.agudo + 0.5 * c.medio - c.grave, brilloMedio = percentil(todas.filter((c) => c.fuerza > umbral).map(brillo), 0.5);
   // En canciones muy rápidas los obstáculos se espacian al doble, para que dé tiempo a hacerlos.
-  const largo = cancion.bpm > 150 ? 2 : 1, bloque = cfg.bloque * largo, ciclo = 32 * largo;
+  const largo = cancion.bpm > 150 ? 2 : 1, bloque = cfg.bloque * largo, ciclo = 64 * largo;
   // En Suave la separación es tan amplia que no cabrían más golpes. Se acorta un
   // poco, y nunca por debajo de lo que necesita una mano.
   const densidad = densidadDe(cancion.densidad), hueco = densidad === 'intenso' ? Math.max(Math.min(cfg.hueco, HUECO_MANO), cfg.hueco / 1.3) : cfg.hueco;
@@ -211,10 +216,9 @@ function crearCoreografia(cancion, nivel, opciones, dia) {
     const pos = i * 4, reservar = (tipo, extra) => barras.push({ t: compas.t0 + 2 * beat, tipo, estado: 'viva', ok: false, ...extra });
     // El último compás de cada bloque es para agacharse.
     if (agacharse && pos % bloque === bloque - 4) { reservar('agacharse'); return; }
-    // El salto va a mitad de bloque, lejos de agacharse. En bloques cortos, uno de cada dos.
-    if (saltar && pos % ciclo === bloque / 2 - 4) { reservar('salto'); return; }
-    // Objetos que esquivar, a medio camino entre las dos veces de agacharse del bloque.
-    if (esquivar && pos % ciclo === 20 * largo) {
+    // Salto y objetos se reparten el resto del ciclo, con tres compases libres entre dos obstáculos.
+    if (saltar && pos % ciclo === 12 * largo) { reservar('salto'); return; }
+    if (esquivar && pos % ciclo === 44 * largo) {
       if (!lados.length) lados = ['puerta', 'izquierda', 'derecha'].sort(() => rnd() - 0.5);
       reservar('objeto', { lado: lados.pop() }); return;
     }
@@ -234,14 +238,18 @@ function crearCoreografia(cancion, nivel, opciones, dia) {
 
   // La mano tiene que poder llegar. Si no le da tiempo, golpea la otra, y si tampoco, se quita el golpe.
   const jugables = [], ultimaMano = [-9, -9], ultimaPatada = [-9, -9];
+  let desdeLateral = 0, previaLateral = false;
   const libre = (m, t) => t - ultimaMano[m] >= HUECO_MANO;
   const poner = (t, mano, arriba) => { ultimaMano[mano] = t; jugables.push({ t, carril: mano ? (arriba ? 2 : 3) : (arriba ? 1 : 0), estado: 'viva' }); };
   for (const p of propuestas) {
     if (barras.some((b) => Math.abs(b.t - p.t) < 0.8)) continue;
     if (p.patada) {
-      if (p.t - Math.max(...ultimaPatada) < HUECO_PATADA) continue;
+      const pasado = p.t - Math.max(...ultimaPatada);
+      if (pasado < (previaLateral ? HUECO_LATERAL : HUECO_PATADA)) continue;
       const lado = ultimaPatada[0] <= ultimaPatada[1] ? 0 : 1;
-      ultimaPatada[lado] = p.t; jugables.push({ t: p.t, carril: 4 + lado, estado: 'viva' });
+      previaLateral = ++desdeLateral >= CADA_LATERAL && pasado >= HUECO_LATERAL;
+      if (previaLateral) desdeLateral = 0;
+      ultimaPatada[lado] = p.t; jugables.push({ t: p.t, carril: (previaLateral ? 6 : 4) + lado, estado: 'viva' });
     } else if (p.doble && libre(0, p.t) && libre(1, p.t)) { poner(p.t, 0, p.arriba); poner(p.t, 1, p.arriba); }
     else {
       const mano = p.mano ?? 0;
@@ -250,12 +258,13 @@ function crearCoreografia(cancion, nivel, opciones, dia) {
   }
   // Trampas en pulsos con el carril despejado, para que siempre se puedan evitar.
   const minas = [];
+  let ultimaTrampa = -Infinity;
   if (trampas) {
     for (let b = primero + 8; cancion.inicio + b * beat < cancion.dur - 3; b += 2) {
       const t = cancion.inicio + b * beat;
-      if (rnd() > cfg.minas || barras.some((x) => Math.abs(x.t - t) < 2 * beat)) continue;
+      if (rnd() > cfg.minas || b - ultimaTrampa < PULSOS_TRAMPA || barras.some((x) => Math.abs(x.t - t) < 2 * beat)) continue;
       const libres = [0, 1, 2, 3].filter((l) => !jugables.some((n) => n.carril === l && Math.abs(n.t - t) < 0.45));
-      if (libres.length) minas.push({ t, carril: libres[Math.floor(rnd() * libres.length)], estado: 'viva' });
+      if (libres.length) { ultimaTrampa = b; minas.push({ t, carril: libres[Math.floor(rnd() * libres.length)], estado: 'viva' }); }
     }
   }
   return { notas: jugables, barras, minas };
@@ -270,11 +279,17 @@ function crearCoreografia(cancion, nivel, opciones, dia) {
 const TIPOS_BARRA = ['agacharse', 'salto', 'objeto'];
 const LADOS = ['puerta', 'izquierda', 'derecha'];
 const MAX_NOTAS = 20000, MAX_BARRAS = 2000, MAX_MINAS = 5000, MAX_TIEMPO = 3600;
+// Cambia cuando cambia el reparto de movimientos. Las guardadas con otro reparto se
+// vuelven a crear al jugarlas. Las primeras no llevaban número.
+const VERSION_COREO = 2;
+const alDia = (datos) => !!datos && datos.version === VERSION_COREO;
+const coreosAntiguas = (coreos) => Object.values(coreos || {}).some((c) => c && !alDia(c));
 const milisegundos = (t) => Math.round(t * 1000) / 1000;
 
-function empaquetarCoreografia(coreo) {
+function empaquetarCoreografia(coreo, version = VERSION_COREO) {
   const { notas = [], barras = [], minas = [] } = coreo || {};
   return {
+    version,
     notas: notas.map((n) => ({ t: milisegundos(n.t), carril: n.carril })),
     barras: barras.map((b) => (b.tipo === 'objeto'
       ? { t: milisegundos(b.t), tipo: b.tipo, lado: b.lado }
@@ -289,14 +304,14 @@ function desempaquetarCoreografia(datos) {
   if (!Array.isArray(notas) || !Array.isArray(barras) || !Array.isArray(minas)) return null;
   if (notas.length > MAX_NOTAS || barras.length > MAX_BARRAS || minas.length > MAX_MINAS) return null;
   const tiempo = (v) => Number.isFinite(+v) && +v >= 0 && +v <= MAX_TIEMPO;
-  const carril = (v) => Number.isInteger(v) && v >= 0 && v <= 5;
+  const carril = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
   const esObjeto = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
-  for (const n of notas) if (!esObjeto(n) || !tiempo(n.t) || !carril(n.carril)) return null;
+  for (const n of notas) if (!esObjeto(n) || !tiempo(n.t) || !carril(n.carril, 7)) return null;
   for (const b of barras) {
     if (!esObjeto(b) || !tiempo(b.t) || !TIPOS_BARRA.includes(b.tipo)) return null;
     if (b.tipo === 'objeto' && !LADOS.includes(b.lado)) return null;
   }
-  for (const m of minas) if (!esObjeto(m) || !tiempo(m.t) || !carril(m.carril)) return null;
+  for (const m of minas) if (!esObjeto(m) || !tiempo(m.t) || !carril(m.carril, 3)) return null;
   return {
     notas: notas.map((n) => ({ t: +n.t, carril: n.carril, estado: 'viva' })),
     barras: barras.map((b) => (b.tipo === 'objeto'
@@ -306,11 +321,11 @@ function desempaquetarCoreografia(datos) {
   };
 }
 
-// Espejo: intercambia las dos manos y las dos patadas (carriles 0↔3, 1↔2 y
-// 4↔5) y el lado de los objetos que hay que esquivar. Devuelve una coreografía
+// Espejo: intercambia las dos manos y las patadas (carriles 0↔3, 1↔2, 4↔5 y
+// 6↔7) y el lado de los objetos que hay que esquivar. Devuelve una coreografía
 // nueva, sin tocar la que recibe, para poder jugar en espejo sin cambiar la
 // guardada.
-const CARRIL_ESPEJO = [3, 2, 1, 0, 5, 4];
+const CARRIL_ESPEJO = [3, 2, 1, 0, 5, 4, 7, 6];
 const LADO_ESPEJO = { izquierda: 'derecha', derecha: 'izquierda', puerta: 'puerta' };
 function espejoCoreografia(coreo) {
   const { notas = [], barras = [], minas = [] } = coreo || {};
@@ -331,12 +346,12 @@ function coreografiaDe(cancion, nivel, opciones, dia) {
   return espejo ? espejoCoreografia(coreo) : coreo;
 }
 
-// La que se juega. Si al quitar movimientos se pierde algo de la guardada, se
+// La que se juega. Si la guardada lleva un reparto anterior, se genera la de ahora. Si al quitar movimientos se pierde algo de la guardada, se
 // genera de nuevo con esos movimientos: filtrarla dejaría compases enteros vacíos.
 function coreografiaParaJugar(cancion, nivel, opciones, dia) {
   const guardada = desempaquetarCoreografia(cancion.coreos && cancion.coreos[nivel]);
   const cuantos = (c) => c.notas.length + c.barras.length + c.minas.length;
-  const completa = guardada && cuantos(filtrarCoreografia(guardada, opciones)) === cuantos(guardada);
+  const completa = guardada && alDia(cancion.coreos[nivel]) && cuantos(filtrarCoreografia(guardada, opciones)) === cuantos(guardada);
   return coreografiaDe(completa ? cancion : { ...cancion, coreos: null }, nivel, opciones, dia);
 }
 
@@ -353,7 +368,7 @@ function filtrarCoreografia(coreo, opciones) {
 }
 
 const api = { PASO_SONIDO, NIVELES, HUECO_MANO, HUECO_PATADA, DENSIDADES, encajarPulso, afinarPulso, elegirPulso, escuchar, crearCancion, cancionDeBiblioteca, detectarPulso, crearCoreografia, coreografiaDe, coreografiaParaJugar,
-  TIPOS_BARRA, LADOS, empaquetarCoreografia, desempaquetarCoreografia, filtrarCoreografia, espejoCoreografia };
+  TIPOS_BARRA, LADOS, VERSION_COREO, coreosAntiguas, empaquetarCoreografia, desempaquetarCoreografia, filtrarCoreografia, espejoCoreografia };
 if (typeof window !== 'undefined') window.LucharMusica = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

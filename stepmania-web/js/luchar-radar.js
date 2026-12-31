@@ -13,7 +13,7 @@ const CLAVES = ['densidad', 'intensidad', 'patadas', 'barreras', 'trampas'];
 // Topes con los que cada eje llega a 1. Son una decisión de normalización
 // propia de Luchar, ajustada a lo que genera el modo en Intenso. Con topes más
 // altos los tres niveles salían casi iguales y pegados al centro.
-const TOPES = { notasSeg: 3, patadasSeg: 0.6, barrerasMin: 20, trampasSeg: 0.4 };
+const TOPES = { notasSeg: 3, patadasSeg: 0.6, barrerasMin: 10, trampasSeg: 0.15 };
 const CERO = { densidad: 0, intensidad: 0, patadas: 0, barreras: 0, trampas: 0 };
 
 const limitar = (v) => Math.min(1, Math.max(0, v));

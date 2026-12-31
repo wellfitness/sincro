@@ -5,8 +5,8 @@
 //  Todo va dentro de una función para no pisar nombres globales de Sincro
 //  (core.js, scores.js) ni de los demás scripts de Luchar.
 // ============================================================================
-const { VENTANAS, MARGEN, ventanasDe, margenDe, juzgar, crearGolpeadorManos, crearDetectorPie, lineaPie, elegirNota, ajustarRetraso } = window.LucharReglas;
-const { cancionDeBiblioteca, coreografiaParaJugar, crearCancion, crearCoreografia, empaquetarCoreografia, desempaquetarCoreografia } = window.LucharMusica;
+const { VENTANAS, MARGEN, ventanasDe, margenDe, juzgar, crearGolpeadorManos, crearDetectorPie, crearDetectorLateral, crearArbitroPatadas, lineaPie, elegirNota, ajustarRetraso } = window.LucharReglas;
+const { cancionDeBiblioteca, coreografiaParaJugar, crearCancion, crearCoreografia, coreosAntiguas, empaquetarCoreografia, desempaquetarCoreografia } = window.LucharMusica;
 const { NIVELES, nivelesConCoreografia } = window.LucharDB;
 const { ETIQUETAS: ETIQUETAS_RADAR, calcularRadar, valoresDe } = window.LucharRadar;
 const { ORDENES, ORDEN_POR_DEFECTO, cancionesVisibles, elegirAlAzar, mejoresMarcas } = window.LucharSelector;
@@ -29,8 +29,7 @@ const URL_WORKER = new URL(`luchar-detector.worker.js?v=${VERSION}`, document.cu
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $('lienzo'), g = lienzo.getContext('2d'), video = $('video');
-const RADIO = 74, RADIO_PIE = 42;
-const radioDe = (carril) => (carril >= 4 ? RADIO_PIE : RADIO);
+const RADIO = 74;
 // Segundos que dura el cierre después de la canción.
 const CIERRE = 1.4;
 // Segundos que tarda un objeto en aparecer antes de llegar a su sitio: es un ajuste del modo.
@@ -52,7 +51,8 @@ const marcadas = new Set();
 const enJuego = () => (sesion ? sesion.actual() : cancionId);
 // El golpe de mano y la patada salen de las reglas puras, que se prueban aparte.
 const golpeadorManos = crearGolpeadorManos({ radio: RADIO });
-const detectoresPie = [crearDetectorPie(), crearDetectorPie()];
+const detectoresPie = [0, 1].map(() => ({ frontal: crearDetectorPie(), lateral: crearDetectorLateral(), arbitro: crearArbitroPatadas() }));
+const reiniciarPies = () => detectoresPie.forEach((x) => Object.values(x).forEach((d) => d.reiniciar()));
 const vigia = crearVigia(), gesto = crearGestoPausa(), latidoCamara = crearLatido();
 // Quién ha puesto la pausa y, si se está reanudando, en qué momento se sigue.
 let pausa = false, motivoPausa = '', sigueEn = 0, ocupadoDesde = 0, preparando = false;
@@ -66,6 +66,8 @@ let activa = calidad(), conMascara = null, probadas = [], calidadLista = false;
 // el detector va más ligero. Los golpes se miden igual, con los puntos de quien juega.
 let figura = Luchador.SIN_FIGURA, talla = null, postura = null;
 const conLuchador = () => Luchador.cargado(figura);
+// Lo que mide en pantalla quien juega, de la coronilla a los pies.
+const altoFigura = () => (conLuchador() ? FIGURA.altoLuchador : FIGURA.alto);
 const pideMascara = (c) => c.mascara && !conLuchador();
 const sinMascara = () => DEMO || !pideMascara(activa);
 const nuevaCapa = () => { const l = document.createElement('canvas'); l.width = W / 2; l.height = H / 2; const x = l.getContext('2d'); x.scale(0.5, 0.5); return x; };
@@ -268,7 +270,7 @@ const tamañoVideo = () => ({ ancho: video.videoWidth, alto: video.videoHeight }
 const encaje = () => colocarCamara(tamañoVideo(), encuadre, suelo());
 // Se acerca poco a poco al encuadre bueno. Sin cuerpo entero vuelve a la imagen completa.
 function encuadrar(puntos) {
-  const meta = encuadreDe(puntos, tamañoVideo()) || ENTERA, paso = (c) => encuadre[c] + (meta[c] - encuadre[c]) * 0.2;
+  const meta = encuadreDe(puntos, tamañoVideo(), altoFigura()) || ENTERA, paso = (c) => encuadre[c] + (meta[c] - encuadre[c]) * 0.2;
   encuadre = { k: paso('k'), cx: paso('cx'), pie: paso('pie'), lejos: meta.lejos };
 }
 // Hasta dónde llega la cámara. Más allá, el detector se inventa los puntos.
@@ -295,14 +297,15 @@ async function enviarFotograma() {
 function colocarDianas(c) {
   const lim = (x) => Math.min(W - RADIO - 10, Math.max(RADIO + 10, x));
   const alto = Math.max(RADIO + 64, c.y - 1.35 * c.w), lado = Math.max(alto + 120, c.y - 0.1 * c.w);
-  // Con patadas se separan las dianas de arriba para dejarles sitio en el centro.
-  const dentroX = Math.max(conPatadas() ? 140 : RADIO + 12, 0.72 * c.w), fueraX = Math.max(dentroX + (conPatadas() ? 110 : 2 * RADIO + 12), 1.65 * c.w);
+  // Con patadas se separan las dianas de arriba para ver bien las botas. Con un cuerpo más pequeño, todo se acerca.
+  const e = altoFigura() / FIGURA.alto, dentroX = Math.max(RADIO + 12, (conPatadas() ? 140 : 0) * e, 0.72 * c.w), fueraX = Math.max(dentroX + (conPatadas() ? 110 : 2 * RADIO + 12) * e, 1.65 * c.w);
   dianas = [[-fueraX, lado], [-dentroX, alto], [dentroX, alto], [fueraX, lado]].map(([x, y]) => ({ x: lim(c.x + x), y }));
   if (conPatadas() && c.tobillos && c.rodillas) {
     // Línea del pie: media espinilla de cada pierna, con las medidas tomadas al colocarse.
     lineasPie = [0, 1].map((i) => lineaPie(c.tobillos[i], c.rodillas[i]));
-    const y = Math.min(suelo() - 90, c.cadera + 0.2 * (c.cadera - c.y));
-    dianas.push({ x: c.x - 48, y }, { x: c.x + 48, y });
+    // Las botas van a los lados de las piernas, y las laterales, más afuera y más altas.
+    const y = Math.min(suelo() - FIGURA.pie - RADIO - 20, c.cadera + 0.9 * (c.cadera - c.y));
+    dianas.push(...[[-120, y], [120, y], [-320, y - 82], [320, y - 82]].map(([x, alto]) => ({ x: lim(c.x + x), y: alto })));
   }
   anchoFijo = c.w; altoFijo = c.y; lineaBarra = c.nariz + 0.55 * c.w;
 }
@@ -326,7 +329,10 @@ function recibir(p, t) {
   // Patada: el tobillo de ese lado cruza hacia arriba la línea del pie. Una rodillada también la cruza.
   if (conPatadas()) [27, 28].forEach((k, i) => {
     if (p[k].v <= 0.4) return;
-    if (detectoresPie[i].sube(p[k].y, lineasPie[i])) golpear(4 + i, t);
+    if (detectoresPie[i].frontal.sube(p[k].y, lineasPie[i])) patear('frontal', i, t);
+    // Lateral: el tobillo se aleja de su cadera hacia fuera, más alto que el otro.
+    const otro = p[55 - k], cadera = p[23 + i];
+    if (otro.v > 0.4 && cadera.v > 0.4 && detectoresPie[i].lateral.abre({ fuera: (i ? 1 : -1) * (p[k].x - cadera.x) / anchoFijo, alza: (otro.y - p[k].y) / anchoFijo })) patear('lateral', i, t);
   });
   const enElAire = estaSaltando(t);
   for (const b of partida.barras) {
@@ -375,6 +381,10 @@ function mirarObjetos(t) {
 }
 
 // ---------- Puntuación ----------
+function patear(tipo, pierna, t) {
+  const toca = (carril) => !!elegirNota(partida.notas, carril, t - retraso - desfase, margenAcierto);
+  if (detectoresPie[pierna].arbitro.cuenta(tipo, { frontal: toca(4 + pierna), lateral: toca(6 + pierna) }, t)) golpear((tipo === 'lateral' ? 6 : 4) + pierna, t);
+}
 function golpear(carril, t) {
   const real = t - retraso - desfase;
   const nota = elegirNota(partida.notas, carril, real, margenAcierto);
@@ -400,7 +410,7 @@ function impactar(carril, nombre) {
   // Como mucho tres destellos por segundo en toda la pantalla. El guante y los trozos salen siempre.
   const destello = t - ultimoDestello >= 334;
   if (destello) ultimoDestello = t;
-  efectos.push({ tipo: 'golpe', x: d.x, y: d.y, t, carril, lado: carril >= 4 ? lado * 0.7 : lado, destello });
+  efectos.push({ tipo: 'golpe', x: d.x, y: d.y, t, carril, lado, destello });
   if (nombre === 'Perfecto') empuje = t;
   trozos(d, [colorCarril(carril), COLOR.alto, '#ffffff'], cuantos);
 }
@@ -414,7 +424,7 @@ function trozos(d, colores, cuantos) {
 }
 function letrero(txt, carril, color, tam) {
   const d = dianas[carril];
-  letreros.push({ txt, x: Math.min(vista.izq + vista.visibleW - 130, Math.max(vista.izq + 130, d.x)), y: d.y + radioDe(carril) + 44, t: performance.now(), color, tam });
+  letreros.push({ txt, x: Math.min(vista.izq + vista.visibleW - 130, Math.max(vista.izq + 130, d.x)), y: d.y + RADIO + 44, t: performance.now(), color, tam });
 }
 // Golpe seco hecho en el momento: un soplo de ruido y un tono que cae. Las
 // patadas suenan más graves y los perfectos llevan un brillo agudo.
@@ -487,21 +497,25 @@ function simular() {
   p[0] = { x: 640, y: 147 + baja, v: 1 };
   [11, 12].forEach((k, i) => { p[k] = { x: i ? 690 : 590, y: 200 + baja, v: 1 }; });
   const toca = (i) => fase === 'jugando' && partida.notas.some((n) => n.carril === 4 + i && Math.abs(n.t - visto) < 0.12);
+  const abre = (i) => fase === 'jugando' && partida.notas.some((n) => n.carril === 6 + i && Math.abs(n.t - visto) < 0.15);
   // La rodilla queda por encima del tobillo, como en un cuerpo real: así la línea del pie cae a media espinilla
   // y el detector vuelve a armarse después de cada patada.
-  [23, 24].forEach((k, i) => { const s = i ? 1 : -1; p[k] = { x: 640 + 28 * s, y: 352 + baja, v: 1 }; p[k + 2] = { x: 640 + (toca(i) ? 72 : barra ? 76 : 34) * s, y: toca(i) ? 420 : 472, v: 1 }; });
+  [23, 24].forEach((k, i) => { const s = i ? 1 : -1; p[k] = { x: 640 + 28 * s, y: 352 + baja, v: 1 }; p[k + 2] = { x: 640 + (abre(i) ? 100 : toca(i) ? 72 : barra ? 76 : 34) * s, y: abre(i) ? 440 : toca(i) ? 420 : 472, v: 1 }; });
+  // Con un luchador el cuerpo se encuadra más pequeño, con los pies en el mismo sitio.
+  const e = altoFigura() / FIGURA.alto, encoger = (q) => ({ ...q, x: 640 + (q.x - 640) * e, y: 606 + (q.y - 606) * e });
+  p.forEach((q, i) => { p[i] = encoger(q); });
   [[0, 1], [3, 2]].forEach((carriles, i) => {
-    let pos = { x: i ? 718 : 562, y: 345 + baja };
+    let pos = encoger({ x: i ? 718 : 562, y: 345 + baja });
     if (fase === 'colocar' && dianas) pos = dianas[carriles[1]];
     if (fase === 'jugando') {
       const n = partida.notas.filter((x) => carriles.includes(x.carril)).sort((a, b) => Math.abs(a.t - visto) - Math.abs(b.t - visto))[0];
       if (n) { const k = Math.min(1, Math.abs(n.t - visto) / 0.2), d = dianas[n.carril]; pos = { x: d.x + (pos.x - d.x) * k, y: d.y + (pos.y - d.y) * k }; }
     }
-    p[7 + i] = { x: i ? 660 : 620, y: p[0].y - 5, v: 1 };
+    p[7 + i] = { x: p[0].x + (i ? 20 : -20) * e, y: p[0].y - 5, v: 1 };
     p[13 + i] = { x: (p[11 + i].x + pos.x) / 2 + (i ? 22 : -22), y: (p[11 + i].y + pos.y) / 2 + 12, v: 1 };
     // El tobillo sube cuando toca una patada, para que la demo ejercite la detección.
-    const s = i ? 1 : -1, pie = { x: 640 + (toca(i) ? 46 : 38) * s, y: toca(i) ? 386 : 586 };
-    p[27 + i] = { ...pie, v: 1 }; p[31 + i] = { x: pie.x + 14 * s, y: pie.y + 20, v: 1 };
+    const s = i ? 1 : -1, pie = encoger({ x: 640 + (abre(i) ? 175 : toca(i) ? 46 : 38) * s, y: abre(i) ? 500 : toca(i) ? 386 : 586 });
+    p[27 + i] = { ...pie, v: 1 }; p[31 + i] = { x: pie.x + 14 * s, y: pie.y + 20 * e, v: 1 };
     const a = i ? 16 : 15; p[a] = { ...pos, v: 1 }; p[a + 4] = { ...pos, v: 1 };
   });
   if (fase === 'jugando' && partida.barras.some((b) => b.tipo === 'salto' && Math.abs(visto - b.t) < 0.2)) p.forEach((q) => { q.y -= 90; });
@@ -593,7 +607,7 @@ function moverLuchador(p) {
   const x = capasLuchador[pasos++ % 3], z = tintaLuchador;
   z.globalCompositeOperation = x.globalCompositeOperation = 'source-over';
   z.clearRect(0, 0, W, H); x.clearRect(0, 0, W, H);
-  Luchador.pintar(z, figura, postura, talla);
+  Luchador.pintar(z, figura, postura, talla * Luchador.porteDe(figura));
   // Un filo oscuro alrededor y, con el multiplicador al máximo, otro dorado por fuera.
   const orla = (grosor, color) => {
     for (let k = 0; k < 8; k++) x.drawImage(z.canvas, Math.sign(Math.round(Math.cos(k * Math.PI / 4) * 2)) * grosor, Math.sign(Math.round(Math.sin(k * Math.PI / 4) * 2)) * grosor, W, H);
@@ -623,21 +637,22 @@ function dibujarLuchador(m) {
 }
 // Contorno de una persona de pie con los brazos arriba, del tamaño y en el sitio
 // en los que luego te vas a ver.
-let guia = null;
+let guia = null, altoGuia = 0;
 const GUIA_PX = 240, GUIA_ARRIBA = 14; // píxeles de la guía y dónde queda la coronilla
 function pintarGuia() {
-  if (!guia) {
+  if (!guia || altoGuia !== altoFigura()) {
+    altoGuia = altoFigura();
     const capas = [0, 1].map(() => { const l = document.createElement('canvas'); l.width = l.height = GUIA_PX; return l.getContext('2d'); }), [forma, borde] = capas;
     const p = { 0: [0, 37] }, par = { 11: [50, 90], 13: [122, 66], 15: [112, 0], 23: [28, 242], 25: [34, 362], 27: [38, 476], 31: [50, 490] };
     for (const k in par) { const [x, y] = par[k]; p[k] = [-x, y]; p[+k + 1] = [x, y]; }
     for (const k in p) p[k] = { x: p[k][0], y: p[k][1] };
-    const e = FIGURA.alto / 500 / MEDIDA;
+    const e = altoGuia / 500 / MEDIDA;
     forma.setTransform(e, 0, 0, e, GUIA_PX / 2, GUIA_ARRIBA); trazarFigura(forma, p, 100);
     for (let k = 0; k < 8; k++) borde.drawImage(forma.canvas, Math.round(1.5 * Math.cos(k * Math.PI / 4)), Math.round(1.5 * Math.sin(k * Math.PI / 4)));
     borde.globalCompositeOperation = 'destination-out'; borde.drawImage(forma.canvas, 0, 0);
     guia = borde.canvas;
   }
-  g.globalAlpha = 0.75; ponerPixel(g, guia, W / 2, suelo() - FIGURA.pie - FIGURA.alto + (GUIA_PX / 2 - GUIA_ARRIBA) * MEDIDA, GUIA_PX * MEDIDA); g.globalAlpha = 1;
+  g.globalAlpha = 0.75; ponerPixel(g, guia, W / 2, suelo() - FIGURA.pie - altoGuia + (GUIA_PX / 2 - GUIA_ARRIBA) * MEDIDA, GUIA_PX * MEDIDA); g.globalAlpha = 1;
 }
 let escena = null, turno = false;
 const latido = (t) => (cancion ? (((t - cancion.inicio) * cancion.bpm / 60) % 1 + 1) % 1 : 0);
@@ -688,7 +703,7 @@ function carriles(t) {
   if (fase !== 'jugando' || !dianas) return;
   dianas.forEach((d, i) => {
     const viene = partida.notas.some((n) => n.carril === i && n.estado === 'viva' && n.t - t < aproximacion && n.t > t);
-    const color = colorCarril(i), r = radioDe(i) * 0.7, dx = d.x - FUGA.x, dy = d.y - FUGA.y, largo = Math.hypot(dx, dy) || 1, nx = -dy / largo, ny = dx / largo;
+    const color = colorCarril(i), r = RADIO * 0.7, dx = d.x - FUGA.x, dy = d.y - FUGA.y, largo = Math.hypot(dx, dy) || 1, nx = -dy / largo, ny = dx / largo;
     const luz = g.createLinearGradient(FUGA.x, FUGA.y, d.x, d.y);
     luz.addColorStop(0, color + '0d'); luz.addColorStop(1, color + '73');
     g.globalAlpha = viene ? 1 : 0.3; g.fillStyle = luz; g.beginPath();
@@ -697,7 +712,7 @@ function carriles(t) {
   g.globalAlpha = 1;
 }
 function dibujarDiana(d, i, t) {
-  const r = radioDe(i), pieza = piezaDiana(i, r);
+  const r = RADIO, pieza = piezaDiana(i, r);
   const golpe = fase === 'jugando' && !CALMA ? Math.max(0, 1 - latido(t) * 3) : 0;
   g.globalAlpha = fase === 'colocar' && i !== 1 && i !== 2 ? 0.3 : 1;
   ponerPixel(g, pieza, d.x, d.y, pieza.width * MEDIDA * (1 + 0.05 * golpe)); g.globalAlpha = 1;
@@ -712,10 +727,10 @@ function dibujarDiana(d, i, t) {
 // Cuánto se ha acercado algo que llega en `falta` segundos, de 0 a 1.
 const cerca = (falta) => Math.min(1, 1 - falta / aproximacion) ** 2;
 const enCamino = (d, q) => ({ x: FUGA.x + (d.x - FUGA.x) * q, y: FUGA.y + (d.y - FUGA.y) * q });
-const ladoGolpe = (carril) => radioDe(carril) * (carril >= 4 ? 2.1 : 1.8);
+const LADO_GOLPE = RADIO * 1.8;
 // El objeto sale del fondo y crece hasta su diana, a la que llega en el tiempo de la nota.
 function dibujarGolpe(d, carril, falta) {
-  const k = cerca(falta), lado = ladoGolpe(carril), entra = Math.min(1, k * 6);
+  const k = cerca(falta), lado = LADO_GOLPE, entra = Math.min(1, k * 6);
   [[0.86, 0.12], [0.93, 0.25], [1, 1]].forEach(([q, alfa]) => {
     if (q < 1 && CALMA) return;
     const p = enCamino(d, k * q);
@@ -834,7 +849,7 @@ function dibujarEfectos(ahora) {
     if (e.tipo === 'fallo') {
       // El que se escapa pierde el color y cae.
       const s = ms / 1000;
-      g.globalAlpha = 1 - ms / VIDA.fallo; ponerPixel(g, piezaGris(e.carril), e.x, e.y + (CALMA ? 0 : 900 * s * s), ladoGolpe(e.carril), CALMA ? 0 : s * 1.5); g.globalAlpha = 1;
+      g.globalAlpha = 1 - ms / VIDA.fallo; ponerPixel(g, piezaGris(e.carril), e.x, e.y + (CALMA ? 0 : 900 * s * s), LADO_GOLPE, CALMA ? 0 : s * 1.5); g.globalAlpha = 1;
       return;
     }
     // Clavado 70 ms y fuera en 180.
@@ -842,7 +857,7 @@ function dibujarEfectos(ahora) {
     g.globalAlpha = Math.max(0, 1 - sale);
     if (e.tipo === 'explosion') { ponerPixel(g, piezaMina(), e.x, e.y, 130 * (CALMA ? 1 : 1 + 0.6 * sale)); g.globalAlpha = 1; return; }
     if (e.destello) ponerPixel(g, piezaImpacto(), e.x, e.y, e.lado * (CALMA ? 1 : Math.min(1, 0.6 + ms / 100)));
-    ponerPixel(g, piezaGolpe(e.carril), e.x, e.y, ladoGolpe(e.carril) * (CALMA ? 1 : 1.12 + 0.25 * sale)); g.globalAlpha = 1;
+    ponerPixel(g, piezaGolpe(e.carril), e.x, e.y, LADO_GOLPE * (CALMA ? 1 : 1.12 + 0.25 * sale)); g.globalAlpha = 1;
   });
   chispas = chispas.filter((p) => ahora - p.t < 600);
   chispas.forEach((p) => {
@@ -1007,7 +1022,7 @@ function vigilar() {
 }
 function empezar() {
   aplicarAjustes();
-  sujetando = 0; golpeadorManos.reiniciar(); detectoresPie.forEach((d) => d.reiniciar());
+  sujetando = 0; golpeadorManos.reiniciar(); reiniciarPies();
   pausa = false; motivoPausa = ''; sigueEn = 0; tPrevio = -Infinity; vigia.reiniciar(); gesto.reiniciar();
   // El nivel y los modificadores se guardan con la partida: son los que se
   // han usado para generarla y para juzgarla.
@@ -1499,6 +1514,18 @@ function abrirTempo() {
 }
 function cerrarTempo() { $('tempoModal').classList.remove('show'); $('editarTempo').focus(); }
 
+const crearCoreos = (c) => Object.fromEntries(NIVELES.map((n) => [n, empaquetarCoreografia(crearCoreografia(c, n, TODOS_LOS_MOVIMIENTOS, 'guardada'))]));
+// Una canción con el reparto de movimientos anterior se pone al día al jugarla, para
+// que el radar y los golpes de la lista digan lo que se juega. Si no se puede guardar,
+// se juega igual, porque el reparto nuevo se genera al vuelo.
+async function ponerAlDia(song) {
+  const coreos = crearCoreos(cancion);
+  try { await LucharDB.actualizarCancion(song.id, { ...song, coreos }); } catch (e) { console.warn('[Luchar] No he podido guardar la coreografía nueva:', e); return; }
+  const enLista = listaCanciones.find((x) => x.id === song.id);
+  if (enLista) enLista.coreos = coreos;
+  NIVELES.forEach((n) => cacheRadar.delete(`${song.id}:${n}`));
+}
+
 // Al guardar se regeneran las tres coreografías desde el audio guardado, para
 // que la lista siga correspondiendo al tempo y al desfase de la canción.
 async function guardarTempo() {
@@ -1515,8 +1542,7 @@ async function guardarTempo() {
     if (!song || !song.audioBlob) throw new Aviso('No encuentro el audio de esta canción en tu librería de Luchar.');
     const buffer = await ensureAudioCtx().decodeAudioData((await song.audioBlob.arrayBuffer()).slice(0));
     const nueva = crearCancion({ id: song.id, nombre: song.title, buffer, bpm, inicio, dur: song.duration || undefined, densidad: song.densidad });
-    const coreos = {};
-    for (const n of NIVELES) coreos[n] = empaquetarCoreografia(crearCoreografia(nueva, n, TODOS_LOS_MOVIMIENTOS, 'guardada'));
+    const coreos = crearCoreos(nueva);
     if (!NIVELES.some((n) => coreos[n].notas.length > 0)) throw new Aviso('Con este tempo no sale ningún golpe. Prueba con otro.');
     await LucharDB.actualizarCancion(song.id, { ...song, bpm, offsetSec: inicio, coreos });
     cancion = null;
@@ -1569,6 +1595,7 @@ async function jugar() {
       const buffer = await ensureAudioCtx().decodeAudioData((await song.audioBlob.arrayBuffer()).slice(0));
       if (!sigue()) return;
       if (cancion?.id !== song.id || cancion.coreos !== song.coreos) cancion = cancionDeBiblioteca(song, buffer);
+      if (coreosAntiguas(song.coreos)) { await ponerAlDia(song); if (!sigue()) return; }
     } catch (e) {
       // En una partida, una canción que no se puede abrir no corta las demás.
       if (!sesion || !sigue()) throw e;
@@ -1629,7 +1656,7 @@ function reanudar() {
 }
 function seguir() {
   pausa = false; motivoPausa = ''; sigueEn = 0;
-  tPrevio = -Infinity; golpeadorManos.reiniciar(); detectoresPie.forEach((d) => d.reiniciar()); vigia.reiniciar();
+  tPrevio = -Infinity; golpeadorManos.reiniciar(); reiniciarPies(); vigia.reiniciar();
   ctx.resume();
 }
 // Reiniciar la canción: se para el audio, se limpia lo pintado y se vuelve a

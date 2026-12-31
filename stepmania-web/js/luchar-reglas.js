@@ -76,6 +76,37 @@ function crearDetectorPie({ hist = 25 } = {}) {
   };
 }
 
+// Patada lateral: el tobillo se aleja de su cadera hacia fuera con el pie en el
+// aire. Las dos medidas van en anchos de hombros. `alza` es lo que sube ese pie
+// sobre el otro, así un paso al lado no cuenta. Basta con abrir unos 25 grados.
+const LATERAL = { fuera: 0.8, alza: 0.2, vuelta: 0.5 };
+function crearDetectorLateral() {
+  let abierta = false;
+  return {
+    abre({ fuera, alza }) {
+      if (fuera < LATERAL.vuelta) abierta = false;
+      if (abierta || fuera < LATERAL.fuera || alza < LATERAL.alza) return false;
+      return (abierta = true);
+    },
+    reiniciar() { abierta = false; }
+  };
+}
+// Una misma patada puede cruzar la línea del pie y además abrirse. Decide si lo que
+// se ha visto cuenta como golpe. `hay` dice si toca una patada de cada tipo con esa pierna.
+const MISMA_PATADA = 0.6;
+function crearArbitroPatadas() {
+  let ultima = -Infinity, tipoUltima = null;
+  return {
+    cuenta(tipo, hay, t) {
+      const otro = tipo === 'frontal' ? 'lateral' : 'frontal';
+      if (!hay[tipo] && (hay[otro] || (tipoUltima === otro && t - ultima < MISMA_PATADA))) return false;
+      ultima = t; tipoUltima = tipo;
+      return true;
+    },
+    reiniciar() { ultima = -Infinity; tipoUltima = null; }
+  };
+}
+
 function elegirNota(notas, carril, real, margen = MARGEN) {
   let mejor = null;
   for (const n of notas) {
@@ -97,7 +128,7 @@ function calcularNota(cuenta, total) {
   return pct >= 95 ? 'S' : pct >= 85 ? 'A' : pct >= 70 ? 'B' : pct >= 50 ? 'C' : 'D';
 }
 
-const api = { VENTANAS, MARGEN, ESCALA_JUEZ, ventanasDe, margenDe, limitar, juzgar, distancia, crearGolpeadorManos, lineaPie, crearDetectorPie, elegirNota, ajustarRetraso, calcularNota };
+const api = { VENTANAS, MARGEN, ESCALA_JUEZ, ventanasDe, margenDe, limitar, juzgar, distancia, crearGolpeadorManos, lineaPie, crearDetectorPie, crearDetectorLateral, crearArbitroPatadas, elegirNota, ajustarRetraso, calcularNota };
 if (typeof window !== 'undefined') window.LucharReglas = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

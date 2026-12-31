@@ -23,7 +23,8 @@ function calcularVista({ ancho, alto, dpr = 1, maxPixeles = MAX_PIXELES }) {
 // puede ampliar y mover la imagen de la cámara sin que se noten sus bordes.
 // `alto` es lo que mide de la coronilla a los pies y `pie`, lo que queda debajo,
 // donde van los avisos para que no tapen los pies.
-const FIGURA = { alto: 500, pie: 110, zoomMin: 0.5, zoomMax: 1.8 };
+// Los luchadores se ven más pequeños que tu imagen, para que no tapen las dianas.
+const FIGURA = { alto: 500, altoLuchador: 410, pie: 110, zoomMin: 0.5, zoomMax: 1.8 };
 // `cx` es lo que queda centrado y `pie` lo que se apoya en el suelo, en la
 // imagen que llena la zona de juego. `k` es cuánto se amplía.
 const ENTERA = { k: 1, cx: W / 2, pie: H };
@@ -33,7 +34,7 @@ function llenar({ ancho, alto }) {
   return { x: (W - w) / 2, y: H - h, w, h };
 }
 // `p` son los puntos del detector, de 0 a 1. Sin cuerpo entero devuelve null.
-function encuadreDe(p, video) {
+function encuadreDe(p, video, altura = FIGURA.alto) {
   const seVe = (i) => (p[i].visibility ?? 1) > 0.5;
   if (![11, 12, 23, 24, 25, 26, 27, 28].every(seVe) || Math.max(p[27].y, p[28].y) >= 1) return null;
   const r = llenar(video), y = (v) => r.y + v * r.h;
@@ -41,7 +42,7 @@ function encuadreDe(p, video) {
   const pies = Math.min(1, Math.max(...[27, 28, 29, 30, 31, 32].filter(seVe).map((i) => p[i].y)));
   const alto = y(pies) - y(coronilla);
   if (!(alto > 0)) return null;
-  const justo = FIGURA.alto / alto, k = Math.min(FIGURA.zoomMax, Math.max(FIGURA.zoomMin, justo));
+  const justo = altura / alto, k = Math.min(FIGURA.zoomMax, Math.max(FIGURA.zoomMin, justo));
   return { k, cx: r.x + (p[11].x + p[12].x) / 2 * r.w, pie: y(pies) + FIGURA.pie / k, lejos: justo > FIGURA.zoomMax };
 }
 // Dónde va la imagen de la cámara, sin espejo, con el suelo a la altura `suelo`.

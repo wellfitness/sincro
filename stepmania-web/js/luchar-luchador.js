@@ -21,7 +21,7 @@ const HOJAS = {
     muslo: { r: [215, 260, 80, 170], a: [38.8, 40.6], b: [20.3, 137.2] },
     espinilla: { r: [297, 260, 53, 157], a: [19.7, 33.2], b: [22.8, 130.5] },
     pie: { r: [0, 432, 87, 63], a: [70.2, 2.5], b: [14.8, 51.7] },
-    medidas: { tronco: 152.0, hombro: 83.1, cadera: 44.9, cuello: -44.9 },
+    medidas: { tronco: 152.0, hombro: 83.1, cadera: 44.9, cuello: -44.9 }, porte: 0.74,
   },
   luchadora: {
     torso: { r: [0, 0, 177, 252], a: [88.0, 48.5], b: [88.0, 200.5] },
@@ -32,9 +32,12 @@ const HOJAS = {
     muslo: { r: [0, 365, 177, 158], a: [133.9, 42.7], b: [33.6, 122.2] },
     espinilla: { r: [179, 365, 144, 167], a: [108.0, 32.3], b: [29.1, 141.0] },
     pie: { r: [325, 365, 72, 52], a: [61.4, 9.7], b: [7.8, 44.6] },
-    medidas: { tronco: 152.0, hombro: 62.7, cadera: 49.8, cuello: -27.2 },
+    medidas: { tronco: 152.0, hombro: 62.7, cadera: 49.8, cuello: -27.2 }, porte: 0.78,
   },
 };
+
+// Cuánto se estrecha el dibujo en la partida, para que no tape las dianas. Las manos y los pies siguen en su sitio.
+const porteDe = (id) => (esLuchador(id) ? HOJAS[id].porte : 1);
 
 const entre = (v, a, b) => Math.min(b, Math.max(a, v));
 const medio = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -140,7 +143,7 @@ function pintar(x, id, p, talla) {
 const GUARDIA = Array.from({ length: 33 }, () => ({ x: 0, y: -53, v: 1 }));
 for (const [k, x, y] of [[11, -50, 0], [13, -92, 75], [15, -62, 38], [23, -28, 152], [25, -46, 272], [27, -58, 386]]) { GUARDIA[k] = { x, y, v: 1 }; GUARDIA[k + 1] = { x: -x, y, v: 1 }; }
 
-const api = { SIN_FIGURA, FIGURAS, HOJAS, GUARDIA, esLuchador, medirTalla, suavizar, articular, cargarLuchador, cargado, pintar };
+const api = { SIN_FIGURA, FIGURAS, HOJAS, GUARDIA, esLuchador, porteDe, medirTalla, suavizar, articular, cargarLuchador, cargado, pintar };
 if (typeof window !== 'undefined') window.LucharLuchador = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })();

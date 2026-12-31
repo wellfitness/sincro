@@ -49,6 +49,12 @@ describe('encuadre del cuerpo entero', () => {
       expect(Math.abs(720 - FIGURA.pie - coronilla - FIGURA.alto)).toBeLessThan(25);
     });
   }
+  it('con un luchador queda más baja, con los pies en el mismo sitio', () => {
+    const p = persona({ alto: 0.88 }), r = colocarCamara(video, encuadreDe(p, video, FIGURA.altoLuchador), 720);
+    expect(FIGURA.altoLuchador).toBeLessThan(FIGURA.alto);
+    expect(enPantalla(p[31], r).y).toBeCloseTo(720 - FIGURA.pie);
+    expect(Math.abs(720 - FIGURA.pie - enPantalla({ x: 0, y: p[31].y - 0.88 }, r).y - FIGURA.altoLuchador)).toBeLessThan(25);
+  });
   it('si no se ven los pies, o se salen de la imagen, no hay encuadre', () => {
     const sin = persona(); sin[27].visibility = 0.2;
     expect(encuadreDe(sin, video)).toBeNull();

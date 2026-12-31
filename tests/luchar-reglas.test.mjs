@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/luchar-reglas.js';
-const { VENTANAS, MARGEN, ESCALA_JUEZ, ventanasDe, margenDe, juzgar, distancia, crearGolpeadorManos, lineaPie, crearDetectorPie, elegirNota, calcularNota } = pkg;
+const { VENTANAS, MARGEN, ESCALA_JUEZ, ventanasDe, margenDe, juzgar, distancia, crearGolpeadorManos, lineaPie, crearDetectorPie, crearDetectorLateral, crearArbitroPatadas, elegirNota, calcularNota } = pkg;
 
 describe('juzgar', () => {
   it('devuelve el juicio más generoso que cubre el error', () => {
@@ -116,5 +116,52 @@ describe('calcularNota', () => {
     expect(calcularNota({ Perfecto: 8, Bien: 2, Vale: 0, Fallo: 0 }, 10)).toBe('A');
     expect(calcularNota({ Perfecto: 5, Bien: 0, Vale: 0, Fallo: 5 }, 10)).toBe('C');
     expect(calcularNota({ Perfecto: 0, Bien: 0, Vale: 0, Fallo: 0 }, 0)).toBe('D');
+  });
+});
+
+describe('crearDetectorLateral', () => {
+  // Medidas en anchos de hombros: `fuera` es lo que se aleja el tobillo de su cadera y `alza`, lo que sube sobre el otro.
+  it('cuenta al abrir la pierna con el pie en el aire, una vez por patada', () => {
+    const d = crearDetectorLateral();
+    expect(d.abre({ fuera: 0.1, alza: 0 })).toBe(false);
+    expect(d.abre({ fuera: 0.9, alza: 0.3 })).toBe(true);
+    expect(d.abre({ fuera: 1.1, alza: 0.5 })).toBe(false);
+    expect(d.abre({ fuera: 0.7, alza: 0.1 })).toBe(false);
+    expect(d.abre({ fuera: 0.9, alza: 0.3 })).toBe(false);
+    expect(d.abre({ fuera: 0.2, alza: 0 })).toBe(false);
+    expect(d.abre({ fuera: 0.9, alza: 0.3 })).toBe(true);
+  });
+  it('un paso al lado con el pie en el suelo no cuenta, ni una rodillada de frente', () => {
+    const d = crearDetectorLateral();
+    expect(d.abre({ fuera: 1.2, alza: 0.05 })).toBe(false);
+    expect(d.abre({ fuera: 0.2, alza: 1 })).toBe(false);
+  });
+  it('se reinicia', () => {
+    const d = crearDetectorLateral();
+    d.abre({ fuera: 1, alza: 0.4 }); d.reiniciar();
+    expect(d.abre({ fuera: 1, alza: 0.4 })).toBe(true);
+  });
+});
+
+describe('crearArbitroPatadas', () => {
+  const nada = { frontal: false, lateral: false }, F = { frontal: true, lateral: false }, L = { frontal: false, lateral: true };
+  it('la patada que toca siempre cuenta', () => {
+    const a = crearArbitroPatadas();
+    expect(a.cuenta('lateral', L, 1)).toBe(true);
+    expect(a.cuenta('frontal', F, 1.1)).toBe(true);
+  });
+  it('subir el pie camino de una lateral no es un golpe al aire, ni al revés', () => {
+    const a = crearArbitroPatadas();
+    expect(a.cuenta('frontal', L, 1)).toBe(false);
+    expect(a.cuenta('lateral', L, 1.1)).toBe(true);
+    expect(a.cuenta('frontal', nada, 1.2)).toBe(false);
+    expect(a.cuenta('lateral', F, 3)).toBe(false);
+  });
+  it('sin nada que golpear, una patada al aire cuenta una sola vez', () => {
+    const a = crearArbitroPatadas();
+    expect(a.cuenta('frontal', nada, 1)).toBe(true);
+    expect(a.cuenta('lateral', nada, 1.2)).toBe(false);
+    expect(a.cuenta('lateral', nada, 2)).toBe(true);
+    expect(a.cuenta('lateral', nada, 2.3)).toBe(true);
   });
 });

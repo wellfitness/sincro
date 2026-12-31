@@ -4,6 +4,7 @@
 // leer) se prueba aquí; el guardado en la base de datos vive en la página.
 import { describe, it, expect } from 'vitest';
 import pkg from '../stepmania-web/js/luchar-backup.js';
+import musica from '../stepmania-web/js/luchar-musica.js';
 import { makeZip, readZip } from '../stepmania-web/js/zip.js';
 const { VERSION_COPIA, empaquetarCopia, leerCopia } = pkg;
 
@@ -66,6 +67,10 @@ describe('leerCopia', () => {
     expect(copia.canciones[0].cancion.duration).toBe(150);
     expect(copia.canciones[0].cancion.audioBlob).toBeNull();
     expect(copia.canciones[0].cancion.coreos.normal.notas[0].carril).toBe(5);
+    // Una coreografía de antes sigue siendo de antes, para que el juego la renueve. Una nueva se queda como está.
+    expect(musica.coreosAntiguas(copia.canciones[0].cancion.coreos)).toBe(true);
+    const nueva = musica.empaquetarCoreografia({ notas: [{ t: 1, carril: 6 }] }), c = cancion(1, { coreos: { normal: nueva } });
+    expect(leerCopia((await copiar([c], [])).archivos).canciones[0].cancion.coreos).toEqual({ normal: nueva });
     expect(copia.canciones[0].audio).toEqual({ nombre: 'audio/1.mp3', bytes: new Uint8Array([1, 2, 3, 1]), tipo: 'audio/mpeg' });
     expect(copia.partidas.map((p) => p.songId)).toEqual([1, 2]);
     expect(copia.partidas[1].datos.chartKey).toBe('luchar-suave');
